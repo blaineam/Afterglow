@@ -61,8 +61,104 @@ struct HandOverlay {
         }
     }
 
-    /// Draws a hand: bones, joints, and the pinch point when pinching.
+    /// A disc of `radius` metres at p, facing `eye`, as a triangle fan.
+    mutating func addDisc(_ p: SIMD3<Float>, radius: Float, eye: SIMD3<Float>, color: SIMD4<Float>, segments: Int = 12) {
+        let n = simd_normalize(eye - p)
+        var up = SIMD3<Float>(0, 1, 0)
+        if abs(simd_dot(n, up)) > 0.99 { up = SIMD3(1, 0, 0) }
+        let right = simd_normalize(simd_cross(up, n))
+        let upv = simd_cross(n, right)
+        let centre = OverlayVertex(position: p, color: color)
+        var previous = p + right * radius
+        for i in 1...segments {
+            let angle = Float(i) / Float(segments) * 2 * .pi
+            let next = p + (right * cos(angle) + upv * sin(angle)) * radius
+            vertices += [centre, OverlayVertex(position: previous, color: color), OverlayVertex(position: next, color: color)]
+            previous = next
+        }
+    }
+
+    /// The joints' half-thickness in metres, so the fingers read as flesh rather than wire: fat at
+    /// the knuckle, tapering to the tip; the wrist is the widest.
+    static let jointRadius: [Float] = [
+        0.018,
+        0.0115, 0.0105, 0.0095, 0.0085,     // thumb
+        0.0100, 0.0090, 0.0080, 0.0072,     // index
+        0.0102, 0.0092, 0.0082, 0.0074,     // middle
+        0.0095, 0.0085, 0.0076, 0.0068,     // ring
+        0.0085, 0.0075, 0.0066, 0.0060,     // little
+    ]
+    /// The palm's outline, in drawing order around it: wrist, thumb base, then the knuckles.
+    private static let palmRing = [0, 1, 2, 5, 9, 13, 17]
+    /// The finger and thumb chains, wrist to tip.
+    private static let digits: [[Int]] = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]]
+
+    /// The hand's shape, grown by `grow` metres all round: the palm, each digit as a tapered
+    /// capsule, and a disc at every joint.
+    private mutating func addHandShape(_ hand: TrackedHandState, eye: SIMD3<Float>, grow: Float, color: SIMD4<Float>) {
+        let ring = Self.palmRing.map { hand.joints[$0] }
+        let centre = ring.reduce(SIMD3<Float>.zero, +) / Float(ring.count)
+        let pushed = ring.map { p -> SIMD3<Float> in
+            let out = p - centre
+            let length = simd_length(out)
+            return length > 1e-6 ? p + out / length * (grow + 0.004) : p
+        }
+        for i in 0..<pushed.count {
+            let a = pushed[i], b = pushed[(i + 1) % pushed.count]
+            vertices += [OverlayVertex(position: centre, color: color), OverlayVertex(position: a, color: color), OverlayVertex(position: b, color: color)]
+        }
+        for chain in Self.digits {
+            for k in 0..<(chain.count - 1) {
+                let a = chain[k], b = chain[k + 1]
+                let ra = Self.jointRadius[a] + grow, rb = Self.jointRadius[b] + grow
+                // A tapered ribbon: each end as wide as its joint.
+                let pa = hand.joints[a], pb = hand.joints[b]
+                let along = pb - pa
+                var side = simd_cross(along, eye - (pa + pb) / 2)
+                let length = simd_length(side)
+                if length < 1e-6 { continue }
+                side /= length
+                let p0 = pa - side * ra, p1 = pa + side * ra, p2 = pb + side * rb, p3 = pb - side * rb
+                vertices += [OverlayVertex(position: p0, color: color), OverlayVertex(position: p1, color: color), OverlayVertex(position: p2, color: color),
+                             OverlayVertex(position: p0, color: color), OverlayVertex(position: p2, color: color), OverlayVertex(position: p3, color: color)]
+            }
+            // Each digit's root is tied to the wrist, so the palm and the fingers read as one piece.
+            let root = chain[0]
+            let ra = Self.jointRadius[root] + grow
+            let pa = hand.joints[HandGeometry.wrist], pb = hand.joints[root]
+            let along = pb - pa
+            var side = simd_cross(along, eye - (pa + pb) / 2)
+            let length = simd_length(side)
+            if length > 1e-6 {
+                side /= length
+                let rw = ra * 0.9
+                let p0 = pa - side * rw, p1 = pa + side * rw, p2 = pb + side * ra, p3 = pb - side * ra
+                vertices += [OverlayVertex(position: p0, color: color), OverlayVertex(position: p1, color: color), OverlayVertex(position: p2, color: color),
+                             OverlayVertex(position: p0, color: color), OverlayVertex(position: p2, color: color), OverlayVertex(position: p3, color: color)]
+            }
+        }
+        for (i, joint) in hand.joints.enumerated() {
+            addDisc(joint, radius: Self.jointRadius[i] + grow, eye: eye, color: color)
+        }
+    }
+
+    /// Draws a hand as a solid shape with an outline, the way Quest shows hands: the pose's
+    /// silhouette (palm, fingers with their thickness) filled, not its joints and bones. The
+    /// outline goes first, a little larger, so the fill covers it to leave an even edge; it
+    /// turns magenta while pinching, with a dot at the pinch point.
     mutating func addHand(_ hand: TrackedHandState, eye: SIMD3<Float>) {
+        let base = hand.isRight ? Self.handColor * Self.rightTint : Self.handColor
+        let outline = hand.pinched ? Self.pinchColor : base
+        let fill = SIMD4<Float>(base.x * 0.35 + 0.6, base.y * 0.35 + 0.6, base.z * 0.35 + 0.6, 1)
+        addHandShape(hand, eye: eye, grow: 0.0035, color: outline)
+        addHandShape(hand, eye: eye, grow: 0, color: fill)
+        if hand.pinched {
+            addSquare(hand.pinchPoint, size: 0.02, eye: eye, color: Self.pinchColor)
+        }
+    }
+
+    /// The old wire look: bones and joints, for debugging the tracking itself.
+    mutating func addSkeleton(_ hand: TrackedHandState, eye: SIMD3<Float>) {
         let base = hand.isRight ? Self.handColor * Self.rightTint : Self.handColor
         for (a, b) in HandGeometry.bones {
             addBone(hand.joints[a], hand.joints[b], width: 0.006, eye: eye, color: base)
@@ -70,9 +166,6 @@ struct HandOverlay {
         for (i, joint) in hand.joints.enumerated() {
             let tip = i == HandGeometry.thumbTip || i == HandGeometry.indexTip
             addSquare(joint, size: tip ? 0.014 : 0.009, eye: eye, color: tip && hand.pinched ? Self.pinchColor : base)
-        }
-        if hand.pinched {
-            addSquare(hand.pinchPoint, size: 0.02, eye: eye, color: Self.pinchColor)
         }
     }
 }

@@ -39,7 +39,7 @@ A phone viewer you can put your iPhone in, and an iPhone with a LiDAR Scanner. F
 No account and no ads. It is open source, and it does not collect your data: your camera, your hands and your voice stay on your iPhone.
 
 ## whats_new
-Fixed a crash that could happen while the app was finding the surfaces in your room.
+Hands now look like hands: a solid outline of your hand's shape, following your real pose, instead of joints and bones.
 
 ## keywords
 vr,virtual reality,headset,webxr,ar,xr,passthrough,360,spatial,panorama,hand tracking,viewer,lidar
