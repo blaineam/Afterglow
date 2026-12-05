@@ -79,9 +79,9 @@ struct HandOverlay {
     }
 
     /// The joints' half-thickness in metres, so the fingers read as flesh rather than wire: fat at
-    /// the knuckle, tapering to the tip; the wrist is the widest.
+    /// the knuckle, tapering to the tip; the wrist is a plain end of the palm.
     static let jointRadius: [Float] = [
-        0.018,
+        0.010,
         0.0115, 0.0105, 0.0095, 0.0085,     // thumb
         0.0100, 0.0090, 0.0080, 0.0072,     // index
         0.0102, 0.0092, 0.0082, 0.0074,     // middle
@@ -137,7 +137,8 @@ struct HandOverlay {
                              OverlayVertex(position: p0, color: color), OverlayVertex(position: p2, color: color), OverlayVertex(position: p3, color: color)]
             }
         }
-        for (i, joint) in hand.joints.enumerated() {
+        // No disc at the wrist: the palm's own edge carries the shape down to it, with no knob.
+        for (i, joint) in hand.joints.enumerated() where i != HandGeometry.wrist {
             addDisc(joint, radius: Self.jointRadius[i] + grow, eye: eye, color: color)
         }
     }
