@@ -40,7 +40,7 @@ Eine Smartphone-Brille, in die dein iPhone passt, und ein iPhone mit LiDAR-Scann
 Ohne Konto und ohne Werbung. Die App ist Open Source und sammelt deine Daten nicht: Deine Kamera, deine Hände und deine Stimme bleiben auf deinem iPhone.
 
 ## whats_new
-Hände sehen jetzt wie Hände aus: eine ausgefüllte Umrissform deiner Hand, die deiner echten Haltung folgt, statt Gelenken und Knochen.
+Sanftere Hände: Die Handform läuft jetzt ohne Ausbuchtung zum Handgelenk hin aus.
 
 ## keywords
 VR,virtuelle Realität,VR-Brille,WebXR,AR,Passthrough,360,Panorama,Handtracking,Betrachter,LiDAR
