@@ -39,7 +39,7 @@ export default {
     },
     'watch-link': {
       type: 'cmd', cmd: 'zsh',
-      args: ['Tools/test_watch_link.sh'],
+      args: ['Tools/test_watch_link.sh'], lease: 'sim',
       description: 'A watch Select and crown scroll reach the phone\'s frame loop over paired Simulators',
       tags: ['regression'],
     },
