@@ -33,7 +33,8 @@ enum BrowserStore {
         var trimmed = state
         if trimmed.history.count > maxHistory { trimmed.history = Array(trimmed.history.prefix(maxHistory)) }
         if let data = try? JSONEncoder().encode(trimmed) {
-            try? data.write(to: url, options: .atomic)
+            // Browsing history and tabs: encrypted at rest once the phone has been unlocked after boot.
+            try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
     }
 

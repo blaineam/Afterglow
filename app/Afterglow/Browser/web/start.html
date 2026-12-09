@@ -52,7 +52,7 @@
   var afterglowLists = null;
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function items(list) {
-    return list.map(function (p) {
+    return list.filter(function (p) { return /^(https?|afterglow):/i.test(String(p.url)); }).map(function (p) {
       var letter = (p.host || p.label || '?').replace(/^www\./, '').charAt(0);
       return '<a class="tile" href="' + esc(p.url) + '"><div class="favicon">' + esc(letter) + '</div><div><div class="label">' + esc(p.label) + '</div><div class="host">' + esc(p.host) + '</div></div></a>';
     }).join('');

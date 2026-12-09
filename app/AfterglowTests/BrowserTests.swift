@@ -13,6 +13,16 @@ final class BrowserTests: XCTestCase {
         XCTAssertEqual(WebBridge.normalizeAddress("afterglow://start"), "afterglow://start")
     }
 
+    /// A login offer's host comes from the frame's real URL, in the Keychain's `location.host` form.
+    func testLoginHostIsTheRealOrigin() {
+        XCTAssertEqual(Browser.loginHost(of: URL(string: "https://Example.com/login")), "example.com")
+        XCTAssertEqual(Browser.loginHost(of: URL(string: "https://example.com:443/")), "example.com")
+        XCTAssertEqual(Browser.loginHost(of: URL(string: "http://localhost:8080/")), "localhost:8080")
+        XCTAssertNil(Browser.loginHost(of: URL(string: "file:///tmp/a.html")))
+        XCTAssertNil(Browser.loginHost(of: URL(string: "afterglow://start")))
+        XCTAssertNil(Browser.loginHost(of: nil))
+    }
+
     func testShorten() {
         XCTAssertEqual(WebBridge.shorten("https://www.example.com/"), "example.com")
         XCTAssertEqual(WebBridge.shorten("afterglow://start"), "Start")

@@ -259,7 +259,10 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
                 log("[WebXR] Password for \(credential.host) \(ok ? "saved" : "not saved")")
             }
         case .fill(_, let credentials):
-            if yes, let first = credentials.first { run(WebBridge.fill(first.username, first.password)) }
+            // Only into the page the login belongs to: the tab may have moved on since it was offered.
+            if yes, let first = credentials.first, Self.loginHost(of: current?.webView.url) == first.host {
+                run(WebBridge.fill(first.username, first.password))
+            }
         case .hands(let host, let ar):
             // "Not now": the session goes ahead, with the head pose and a plain select only.
             log("[WebXR] \(host): hand positions \(yes ? "allowed" : "not allowed") for this session")
@@ -586,9 +589,25 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     nonisolated func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         // WKScriptMessage is delivered on the main thread; read its body there.
         MainActor.assumeIsolated {
-            guard let body = message.body as? [String: Any], let event = body["event"] as? String else { return }
+            guard var body = message.body as? [String: Any], let event = body["event"] as? String else { return }
+            // Login events name a host. The page's own claim is never trusted: a page (or a frame
+            // inside one) could name a bank to be offered that bank's saved login, or to plant a
+            // password under it. The host is the main frame's real origin, as WebKit reports it.
+            if event == "credentials" || event == "login" {
+                guard message.frameInfo.isMainFrame, let host = Self.loginHost(of: message.frameInfo.request.url) else { return }
+                body["host"] = host
+            }
             self.handle(event, body)
         }
+    }
+
+    /// The Keychain host for a page: its host, and its port when not the scheme's default
+    /// (what `location.host` gives). Only http(s) pages have one.
+    nonisolated static func loginHost(of url: URL?) -> String? {
+        guard let url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        if let port = url.port, !(scheme == "https" && port == 443), !(scheme == "http" && port == 80) { return "\(host):\(port)" }
+        return host
     }
 
     private func handle(_ event: String, _ body: [String: Any]) {
