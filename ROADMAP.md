@@ -379,8 +379,10 @@ generator the owner likes is chosen.
 - Gamepad support for the games — started 2026-11-08: A selects in every game, and the left stick
   steers the drive and moves the pong paddle. Still to come: a controller's aim as a pointer in
   the games that want a hand (paint, golf, the blaster's punch).
-- SteamVR streaming as an ALVR client: seated and gamepad games only, since there are no
-  controllers.
+- ~~SteamVR streaming as an ALVR client~~ — **decided against 2026-12-14.** It needs lockstep with
+  Valve's and the streaming projects' protocols forever, and a phone viewer has no tracked
+  controllers, so most VR games would not be playable. Switch 2 controllers did not pair with the
+  phone at all. Gamepad support for Afterglow's own games stays on the list above.
 - HDMI capture is **not possible on iPhone** (no UVC); a network encoder to the flat screen is the
   route.
 
