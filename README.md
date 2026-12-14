@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/blaineam/Afterglow/actions/workflows/ci.yml"><img src="https://github.com/blaineam/Afterglow/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/iPhone-18%20Pro%20Max-ff3fa4" alt="iPhone 18 Pro Max">
-  <img src="https://img.shields.io/badge/licence-Apache--2.0-2de2e6" alt="Apache-2.0">
+  <img src="https://img.shields.io/badge/licence-AGPL--3.0--or--later-2de2e6" alt="AGPL-3.0-or-later">
   <img src="https://img.shields.io/badge/viewer-print%20it-b028d8" alt="Printable viewer">
 </p>
 
@@ -115,16 +115,20 @@ Song tempo data for the rhythm game is provided by [audiometa.io](https://audiom
 
 Afterglow is split across three licenses, by what each part is.
 
-- **The app** (`app/`, `Tools/`, `docs/`) is Apache-2.0, see [LICENSE](LICENSE). It began as a fork
-  of brenpoly's CardboardXR, but the Unity code is gone and the native Swift app is a rebuild.
-  The older Unity releases and their history stay Apache-2.0 for anyone who already has them.
+- **The app** (`app/`, `Tools/`, `docs/`) is GNU AGPL-3.0-or-later, see [LICENSE](LICENSE). It began
+  as a fork of brenpoly's CardboardXR, but the Unity code is gone and the native Swift app is a
+  rebuild. Changes you share, including a modified version offered as an online service, must stay
+  open under the same terms. An AGPL section 7 [app-store distribution exception](LICENSE-EXCEPTIONS.md)
+  makes store distribution safe for the official listings and for compliant forks. The older Unity
+  releases and their history stay Apache-2.0 for anyone who already has them
+  ([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)).
 - **The Cardboard SDK ports** in `app/Afterglow/Stereo/` are translated from Google's
-  [Cardboard SDK](https://github.com/googlevr/cardboard), Apache-2.0. Their copyright notice and
-  the list of changes are kept in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+  [Cardboard SDK](https://github.com/googlevr/cardboard), Apache-2.0, which is compatible with the AGPL
+  and stays under its own license in those files. Their copyright notice and the list of changes are kept in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **The printable viewer** in `Hardware/upstream-stretch/` and `Hardware/focus-brake/` derives from
   brenpoly's Mobile VR viewer and is CC BY-NC-SA 4.0: attribute, no commercial use, share
   derivatives alike. That license covers those files only, not the app, so an app purchase does
-  not touch it. Do not sell printed viewers made from them.
+  not touch it, and the AGPL does not apply to them. Do not sell printed viewers made from them.
 
 Other third-party notices, such as the audiometa.io data and the headset photos, are in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

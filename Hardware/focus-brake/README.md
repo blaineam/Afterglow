@@ -166,7 +166,7 @@ On the stretched meshes, by boolean intersection, with upstream's wheel as the c
 
 **CC BY-NC-SA 4.0**, the same as upstream's model, credit brenpoly. `focus-wheel.stl` contains upstream's
 pinion teeth, and the clip and slider are sized to its geometry, so this folder is treated as a derivative.
-As with [`../upstream-stretch/`](../upstream-stretch/), the rest of this repository is Apache-2.0 and this folder is the exception.
+As with [`../upstream-stretch/`](../upstream-stretch/), the rest of this repository is AGPL-3.0-or-later and this folder is the exception.
 
 ## Files and licence
 

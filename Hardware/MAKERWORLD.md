@@ -9,7 +9,7 @@ Two viewers live in this folder, and they go up differently:
   as a **Remix** of model 3511377 under **CC BY-NC-SA 4.0**, crediting brenpoly. Its STLs are
   generated, never committed (the licence is why).
 - **The parametric viewer** ([`viewer.scad`](viewer.scad), `body.stl`, `plate.stl`, `door.stl`):
-  this repository's own design, Apache-2.0, an original model under any licence you like. Simpler,
+  this repository's own design, AGPL-3.0-or-later like the rest of it, an original model. Simpler,
   and not what the app was tuned around.
 
 The rest of this file is the remix listing.

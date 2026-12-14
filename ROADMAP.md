@@ -5,7 +5,7 @@
 
 
 Fork of [brenpoly/CardboardXR](https://github.com/brenpoly/CardboardXR) (upstream `v1.0.0`,
-Apache-2.0), built for the **iPhone 18 Pro Max** in brenpoly's printed viewer. Upstream is a
+Apache-2.0; this repository is now AGPL-3.0-or-later), built for the **iPhone 18 Pro Max** in brenpoly's printed viewer. Upstream is a
 very good prototype: 6DoF, passthrough, camera-tracked hands and a handful of demos in a Cardboard
 viewer. The goal here is a **free, open-source product** that people can install, use every day
 and trust: a home screen with three browsers — **Media** (the Photos library and files), **Web**
@@ -421,7 +421,7 @@ profile is `VerticalAlignment.Center`.
 
 ## Licensing
 
-The code is Apache-2.0. brenpoly's printed viewer on MakerWorld is **CC BY-NC-SA**, so everything
+The code is AGPL-3.0-or-later (with an app-store exception). brenpoly's printed viewer on MakerWorld is **CC BY-NC-SA**, so everything
 in `Hardware/upstream-stretch/` that is derived from it is non-commercial and share-alike, and the
 generated STLs are not committed. `Hardware/viewer.scad` is this project's own.
 

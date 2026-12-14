@@ -18,7 +18,8 @@ http://www.apache.org/licenses/LICENSE-2.0
 ## CardboardXR
 
 Afterglow began as a fork of brenpoly's CardboardXR (https://github.com/brenpoly/CardboardXR), under
-the Apache License 2.0. The printed viewer in `Hardware/upstream-stretch/` and `Hardware/focus-brake/`
+the Apache License 2.0 (kept in `LICENSES/Apache-2.0.txt`). The Unity code is gone; the native app is
+licensed AGPL-3.0-or-later (`LICENSE`), and the Apache-2.0 history and releases stay Apache-2.0. The printed viewer in `Hardware/upstream-stretch/` and `Hardware/focus-brake/`
 derives from brenpoly's Mobile VR viewer for modern smartphones, under CC BY-NC-SA 4.0.
 
 ## Song tempo data

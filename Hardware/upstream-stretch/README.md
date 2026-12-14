@@ -11,7 +11,7 @@ how that was measured.
 The upstream model is **CC BY-NC-SA**. Anything these scripts produce is a derivative, so it
 carries the same terms: credit brenpoly, non-commercial only, and share alike. That is why the
 generated STLs are **not** committed here — only the scripts, which are instructions for
-reshaping a file you downloaded yourself. The rest of this repository is Apache-2.0; this folder
+reshaping a file you downloaded yourself. The rest of this repository is AGPL-3.0-or-later; this folder
 is the exception, and mixing the two in a published print would be a licence problem.
 
 ## The parts
