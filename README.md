@@ -113,5 +113,18 @@ Song tempo data for the rhythm game is provided by [audiometa.io](https://audiom
 
 ## License
 
-Apache-2.0, as the upstream project. Third-party notices
-are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Afterglow is split across three licenses, by what each part is.
+
+- **The app** (`app/`, `Tools/`, `docs/`) is Apache-2.0, see [LICENSE](LICENSE). It began as a fork
+  of brenpoly's CardboardXR, but the Unity code is gone and the native Swift app is a rebuild.
+  The older Unity releases and their history stay Apache-2.0 for anyone who already has them.
+- **The Cardboard SDK ports** in `app/Afterglow/Stereo/` are translated from Google's
+  [Cardboard SDK](https://github.com/googlevr/cardboard), Apache-2.0. Their copyright notice and
+  the list of changes are kept in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **The printable viewer** in `Hardware/upstream-stretch/` and `Hardware/focus-brake/` derives from
+  brenpoly's Mobile VR viewer and is CC BY-NC-SA 4.0: attribute, no commercial use, share
+  derivatives alike. That license covers those files only, not the app, so an app purchase does
+  not touch it. Do not sell printed viewers made from them.
+
+Other third-party notices, such as the audiometa.io data and the headset photos, are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
