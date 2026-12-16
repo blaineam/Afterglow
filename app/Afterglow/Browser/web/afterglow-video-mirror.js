@@ -10,7 +10,7 @@
 // Full screen is off in the web view (Browser keeps video inline), so a player's full-screen
 // button did nothing. Here it is answered instead: a video with an http(s) source goes to the
 // app's own player (Browser "videofullscreen"), which also shows SBS, 360 and 180; a stream the
-// page builds itself (a blob: source, as YouTube's) fills the browser window, and a player in
+// page builds itself (a blob: source) fills the browser window, and a player in
 // a frame asks the frames above it to fill the window with that frame.
 //
 // Logs [Afterglow] lines, which reach the app's log.
@@ -399,7 +399,7 @@
   // ---- Our own controls -----------------------------------------------------------------------
   //
   // The app's taps are synthetic events (afterglow-helper.js): pages may ignore them where they
-  // check isTrusted (YouTube's Skip, its scrubber, which also wants a drag). A bar of our own over
+  // check isTrusted (a site's Skip, its scrubber, which also wants a drag). A bar of our own over
   // the video's top edge answers them: back and forward 10 s, play/pause, a strip to tap to seek,
   // full screen, Skip when the site offers one, and the app's player for an http(s) video. It
   // shows for four seconds after a tap, and while the video is paused.

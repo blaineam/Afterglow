@@ -130,5 +130,9 @@ Afterglow is split across three licenses, by what each part is.
   derivatives alike. That license covers those files only, not the app, so an app purchase does
   not touch it, and the AGPL does not apply to them. Do not sell printed viewers made from them.
 
+- **Browser video playback** (the video mirror, the video bar, full screen, hand-off to the app's
+  player, WebGL players in the window) was written by [doctoravi8r](https://github.com/doctoravi8r)
+  in their fork and ported here with their authorship kept in the history (2026-12-16). Thank you.
+
 Other third-party notices, such as the audiometa.io data and the headset photos, are in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
