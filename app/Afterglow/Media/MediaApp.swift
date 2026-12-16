@@ -188,7 +188,7 @@ final class MediaApp {
         if files == nil {
             Task { @MainActor in
                 guard await library.requestAccess() else { return }
-                albums = library.albums()
+                albums = await library.loadAlbums()
                 gridVersion += 1
                 selectTab(.library)
             }

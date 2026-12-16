@@ -111,12 +111,7 @@ final class PlacesApp {
         // A world asked for before the list was in (the portal opens Places and steps through at once).
         if let pending = pendingWorld { pendingWorld = nil; showWorld(pending) }
         if await library.requestAccess() {
-            var items: [MediaItem] = []
-            for album in library.albums().prefix(4) {
-                items += library.items(in: album, limit: 300).filter { $0.kind == .photo360 }
-            }
-            var seen = Set<String>()
-            libraryItems = items.filter { seen.insert($0.id).inserted }
+            libraryItems = await library.loadImmersive360()
         }
         libraryLoaded = true
         applyPendingSaved()
