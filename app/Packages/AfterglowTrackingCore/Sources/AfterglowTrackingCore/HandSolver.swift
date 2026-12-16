@@ -178,8 +178,13 @@ public final class HandSolver {
 
     /// The hands as of `time`: the latest results moved on by their speed.
     public func hands(at time: Double) -> [TrackedHandState] {
-                var result: [TrackedHandState] = []
-        for slot in slots {
+        handsWithSlots(at: time).map(\.state)
+    }
+
+    /// The same hands with the slot (0 or 1) each lives in, for tools that follow identity.
+    public func handsWithSlots(at time: Double) -> [(slot: Int, state: TrackedHandState)] {
+        var result: [(slot: Int, state: TrackedHandState)] = []
+        for (slotIndex, slot) in slots.enumerated() {
             guard var state = slot.state else { continue }
             if time - slot.lastSeen > Self.graceSeconds {
                 let other = slots.first { $0 !== slot && $0.state != nil && time - $0.lastSeen <= Self.graceSeconds }
@@ -190,7 +195,7 @@ public final class HandSolver {
                     continue
                 }
                 // Hidden behind the other hand: shown where it was, not moved on.
-                result.append(state)
+                result.append((slotIndex, state))
                 continue
             }
             let dt = Float(min(max(time - slot.imageTime, 0), Self.maxPredictionSeconds)) * Self.predictionGain
@@ -199,7 +204,7 @@ public final class HandSolver {
                 state.joints = state.joints.map { $0 + shift }
                 state.pinchPoint += shift
             }
-            result.append(state)
+            result.append((slotIndex, state))
         }
         return result
     }

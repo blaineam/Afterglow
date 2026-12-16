@@ -24,6 +24,13 @@ export default {
         + 'with no Simulator, warnings as errors, and a check that it imports nothing device-bound',
       tags: ['regression'],
     },
+    'hands-scorer': {
+      type: 'cmd', cmd: 'zsh',
+      args: ['Tools/hand_score.sh', 'check'],
+      description: 'The synthetic hand scorer: seeded scenes through the real solver, no Simulator or device; '
+        + 'exits 1 if a gated metric is worse than Baselines/hands-baseline.json (direction-only, noise model unfitted)',
+      tags: ['regression'],
+    },
     l10n: {
       type: 'cmd', cmd: 'python3',
       args: ['-I', 'Tools/check_l10n.py'],
