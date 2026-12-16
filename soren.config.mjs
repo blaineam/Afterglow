@@ -17,6 +17,13 @@ export default {
       description: 'Game logic, the lock\'s spoken digits, speech and watch callbacks off the main actor',
       tags: ['regression'],
     },
+    'tracking-core': {
+      type: 'cmd', cmd: 'zsh',
+      args: ['Tools/test_tracking_core.sh'],
+      description: 'The hand solver, pinch detector, geometry and filters as a Swift package: plain swift test '
+        + 'with no Simulator, warnings as errors, and a check that it imports nothing device-bound',
+      tags: ['regression'],
+    },
     l10n: {
       type: 'cmd', cmd: 'python3',
       args: ['-I', 'Tools/check_l10n.py'],

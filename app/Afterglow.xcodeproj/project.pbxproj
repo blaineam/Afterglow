@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		00B2DB7C887E41AEAF9AB2C5 /* japanese-house-garden.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 4E8489A5E30A7DFA44A45374 /* japanese-house-garden.jpg */; };
 		0113CE32E718FC51FC3EBD4B /* ARController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27D58785E652A50828B3FA73 /* ARController.swift */; };
+		05893B40183B54CE50E865D2 /* AfterglowTrackingCore in Frameworks */ = {isa = PBXBuildFile; productRef = BF0F909B74385582FFCAB6F9 /* AfterglowTrackingCore */; };
 		0C56DF0C2BF03AA99439AD14 /* storybook-living-room.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2A54207BBF980E980927C4B /* storybook-living-room.jpg */; };
 		0D89C799428F9CFFFF206D6E /* PlacesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 229FF7FB92EB617B3FAE073F /* PlacesApp.swift */; };
 		0EAFCD29ABB6F398F2D5A100 /* japanese-garden-autumn.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BD814411B9CA51DA02EA8186 /* japanese-garden-autumn.jpg */; };
@@ -22,6 +23,7 @@
 		21ED85F6B9E48ADF702FFA39 /* beach-cottage-night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 8796DF6115EB58EFFCE33BF6 /* beach-cottage-night.jpg */; };
 		236DFF0648D3937CF4BA8D85 /* WindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44A831ACB0D368CC926A366F /* WindowManager.swift */; };
 		2DD06DB7B09858DE25C7D2C7 /* starship-cabin.jpg in Resources */ = {isa = PBXBuildFile; fileRef = DD058E5F1F960588FAF96C98 /* starship-cabin.jpg */; };
+		34452EBEDEB54FA40A2C108C /* AfterglowTrackingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 2C93AB8F68BC73E3335BC86C /* AfterglowTrackingCore */; };
 		347582F364588BCF278B1C27 /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E2E34385880FD6215E765AF /* AppLock.swift */; };
 		3720F035D5F83000098B192C /* baroque-church.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C24522852A68EEFCA5D68816 /* baroque-church.jpg */; };
 		394A0218C3895C0013CC40EC /* WatchReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B577727CAF3A49AE4D41D83 /* WatchReceiver.swift */; };
@@ -44,7 +46,6 @@
 		75ADA160809141FED2BF671A /* ExternalDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F1932938E01769D5BD70302 /* ExternalDisplay.swift */; };
 		75BE77AC84FBAB02AE1C6FB8 /* BrowserWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 407B733E5D15B248CD512A98 /* BrowserWindow.swift */; };
 		77C5951CAE44BFA58BE8C46A /* Toolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B81BBB54C49B3845F94E2832 /* Toolbar.swift */; };
-		7A38FB3AAA8E460C9F4F65D7 /* OneEuroFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B54E68953FBF0A4BF468CAE /* OneEuroFilter.swift */; };
 		80531BEAA4C2E3BD43B155AB /* FrameTimingLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D42BBF82DA32DCFE7BA0AD50 /* FrameTimingLog.swift */; };
 		807788B2D8EEBE3F6D84194F /* sequoia-ferns.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BE47F3737D0629A0F102BD8C /* sequoia-ferns.jpg */; };
 		81CE956448CD4D2CC6F3861F /* fjord-village.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 0E4D62799C1BFC30A6A04742 /* fjord-village.jpg */; };
@@ -63,15 +64,14 @@
 		97305D4E9B52CAA27CC13956 /* Browser.swift in Sources */ = {isa = PBXBuildFile; fileRef = D47EDB0FC1E0D6EF4E3D1AE0 /* Browser.swift */; };
 		998F8E4E9A185C881C5B74DC /* SessionLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D97890D6EB3536CA74C71E09 /* SessionLog.swift */; };
 		9CB61EB8DC68234EE67D85A2 /* HeadSmootherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B231E30F358ACE88A50B67AE /* HeadSmootherTests.swift */; };
+		A1E07B54B2BB3FD2A36C871B /* afterglow-video-mirror.js in Resources */ = {isa = PBXBuildFile; fileRef = 4989145AE748679A0B8A0B1C /* afterglow-video-mirror.js */; };
 		AA4124763EA8066921050E7A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DB726C448FF24E5BD33CEF68 /* Assets.xcassets */; };
 		AB550E17D32F12616F1B7D09 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2163DE711B058E29725B2454 /* InfoPlist.xcstrings */; };
 		ADFAB9F747817AFE897DE790 /* MediaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57EB9465CB5A756B4F53BEC0 /* MediaApp.swift */; };
-		AED9AC2DB5CA264371AF1869 /* HandGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A248C3FFD6F9A933F128173 /* HandGeometryTests.swift */; };
 		B11BEA3C83C4B14B3E457065 /* LensDistortion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4402EC68CCA81B671B468EE8 /* LensDistortion.swift */; };
 		B446BA54C32BA333B6EBFAC9 /* forest-cabin-night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 0012F54B13FA8505C2687B82 /* forest-cabin-night.jpg */; };
 		BA4BD6BE9A09CCCEFC49BB63 /* BrowserStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF67DFEAB12B2149E6F36069 /* BrowserStore.swift */; };
 		BACE2FF920E1A6E965CE609E /* MediaLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F9D56A9273E547BF13DE6FB /* MediaLibrary.swift */; };
-		BC2DD9993B328B9BFE55C0D8 /* PinchDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E2E0B57207F4DEAA2DF268C /* PinchDetector.swift */; };
 		C028E40140B5E682ED04B0EE /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 3697417D4E459E87FD52EAC2 /* PrivacyInfo.xcprivacy */; };
 		C41DAACF85D3845C8E068C10 /* WebTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9D14AF0F2015E62D345D07C /* WebTab.swift */; };
 		C61785CDCD7A825AC739933F /* start.html in Resources */ = {isa = PBXBuildFile; fileRef = 59B24A5435D6E0888F87049B /* start.html */; };
@@ -81,6 +81,7 @@
 		CD88B09669D877C78226AE06 /* CameraSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D94EC27CAA1FF1943486BB0 /* CameraSource.swift */; };
 		D0FFAE6ED53FBCC1A1BE163C /* HandAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = D394756F5B6B7845235BAC81 /* HandAccess.swift */; };
 		D151E7F53F6F570BD5827F0C /* evening-meadow.jpg in Resources */ = {isa = PBXBuildFile; fileRef = E430EDBD572B0C5A3B147DBA /* evening-meadow.jpg */; };
+		D2DE0CDB6F3606934460CD65 /* HandSilhouetteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FF03E1B459E1D5836DA6B32 /* HandSilhouetteTests.swift */; };
 		D2DF1EF2F8AE43E483DE4DA9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1DF1BAF17D795352DAC505E /* Assets.xcassets */; };
 		D3E556F704DAFE5891FA18ED /* WatchLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E14D1E5241D66D35D1F7E856 /* WatchLinkTests.swift */; };
 		D976EBA3580A60D1C9F2D0A2 /* ThermalLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57E2AA1E88E12E4FB80DBD66 /* ThermalLog.swift */; };
@@ -102,7 +103,6 @@
 		EE2AE67EB8156EB501AED089 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1BE27FFB5F7BF0CBB5D4956 /* SettingsWindow.swift */; };
 		EED18ACE5F4CD68F6C9AFE06 /* storybook-station.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 8AA45D6DDB4AD16C783197CB /* storybook-station.jpg */; };
 		EF5C731C036E356F9261CD31 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2123E0E322ADF6FB67541B77 /* Localizable.xcstrings */; };
-		F0433297A0D001C5C4CA77C7 /* HandGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12EF0275572665780B091BD3 /* HandGeometry.swift */; };
 		F36D3CB29CBD862A26231676 /* space-station.jpg in Resources */ = {isa = PBXBuildFile; fileRef = FCC83EA17C676F2D8C04C833 /* space-station.jpg */; };
 		F3B74C3204EEAC6ACF229472 /* storybook-coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 409FE7FB8B013D4751674CA7 /* storybook-coast.jpg */; };
 		F58E76BF5FD19FA16788B30F /* Scene3D.swift in Sources */ = {isa = PBXBuildFile; fileRef = 318D2A1B213CEF1FE5055CA0 /* Scene3D.swift */; };
@@ -151,7 +151,6 @@
 		0E4D62799C1BFC30A6A04742 /* fjord-village.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "fjord-village.jpg"; sourceTree = "<group>"; };
 		0F6DB3CC1730726AC2FC981E /* TextEdit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextEdit.swift; sourceTree = "<group>"; };
 		0F9D56A9273E547BF13DE6FB /* MediaLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaLibrary.swift; sourceTree = "<group>"; };
-		12EF0275572665780B091BD3 /* HandGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandGeometry.swift; sourceTree = "<group>"; };
 		135AAF215BBE3C9874DB7911 /* HandTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandTracker.swift; sourceTree = "<group>"; };
 		1558F78E920E5997115FF985 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		16BBDD1B2CF15D129C4B076F /* clear-night.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "clear-night.jpg"; sourceTree = "<group>"; };
@@ -163,8 +162,8 @@
 		229FF7FB92EB617B3FAE073F /* PlacesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacesApp.swift; sourceTree = "<group>"; };
 		27D58785E652A50828B3FA73 /* ARController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARController.swift; sourceTree = "<group>"; };
 		2934622527C2244ADFA7A160 /* TempoAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TempoAnalyzer.swift; sourceTree = "<group>"; };
-		2B54E68953FBF0A4BF468CAE /* OneEuroFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneEuroFilter.swift; sourceTree = "<group>"; };
 		2B9E0657D69D500D52FC6B5D /* FileSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSource.swift; sourceTree = "<group>"; };
+		2FF03E1B459E1D5836DA6B32 /* HandSilhouetteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandSilhouetteTests.swift; sourceTree = "<group>"; };
 		318D2A1B213CEF1FE5055CA0 /* Scene3D.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene3D.swift; sourceTree = "<group>"; };
 		3697417D4E459E87FD52EAC2 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		37D8895069D15A18068ACE71 /* BrowserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserTests.swift; sourceTree = "<group>"; };
@@ -172,15 +171,16 @@
 		4001DAD0B6652511C3752626 /* RoomModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomModelTests.swift; sourceTree = "<group>"; };
 		407B733E5D15B248CD512A98 /* BrowserWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserWindow.swift; sourceTree = "<group>"; };
 		409FE7FB8B013D4751674CA7 /* storybook-coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "storybook-coast.jpg"; sourceTree = "<group>"; };
+		416F0417A354167B94636B5F /* AfterglowTrackingCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AfterglowTrackingCore; path = Packages/AfterglowTrackingCore; sourceTree = SOURCE_ROOT; };
 		4402EC68CCA81B671B468EE8 /* LensDistortion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LensDistortion.swift; sourceTree = "<group>"; };
 		44A831ACB0D368CC926A366F /* WindowManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowManager.swift; sourceTree = "<group>"; };
 		45D18B331C2B01FABE57BF49 /* SkyboxGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyboxGenerator.swift; sourceTree = "<group>"; };
+		4989145AE748679A0B8A0B1C /* afterglow-video-mirror.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "afterglow-video-mirror.js"; sourceTree = "<group>"; };
 		4E8489A5E30A7DFA44A45374 /* japanese-house-garden.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "japanese-house-garden.jpg"; sourceTree = "<group>"; };
 		5703D6F0702885C2F804B15B /* GameHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameHost.swift; sourceTree = "<group>"; };
 		57E2AA1E88E12E4FB80DBD66 /* ThermalLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalLog.swift; sourceTree = "<group>"; };
 		57EB9465CB5A756B4F53BEC0 /* MediaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaApp.swift; sourceTree = "<group>"; };
 		59B24A5435D6E0888F87049B /* start.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = start.html; sourceTree = "<group>"; };
-		5A248C3FFD6F9A933F128173 /* HandGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandGeometryTests.swift; sourceTree = "<group>"; };
 		62905D062521A7CC64D592BA /* Panels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels.swift; sourceTree = "<group>"; };
 		67A818255D526B59948B967F /* ShaderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ShaderTypes.h; sourceTree = "<group>"; };
 		6DB0F8C26E7004832B7038F0 /* mountain-lake-dawn.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "mountain-lake-dawn.jpg"; sourceTree = "<group>"; };
@@ -198,7 +198,6 @@
 		959D50A1EB5EED9EC6FE9AF1 /* MediaMetadataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaMetadataTests.swift; sourceTree = "<group>"; };
 		9BF024C3B411C1CCCC0C7D01 /* MediaMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaMetadata.swift; sourceTree = "<group>"; };
 		9D94EC27CAA1FF1943486BB0 /* CameraSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraSource.swift; sourceTree = "<group>"; };
-		9E2E0B57207F4DEAA2DF268C /* PinchDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinchDetector.swift; sourceTree = "<group>"; };
 		A3675F8D2A8455F705C68C25 /* Renderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Renderer.swift; sourceTree = "<group>"; };
 		A7F27D509791361AD2011E47 /* ScreenMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenMetrics.swift; sourceTree = "<group>"; };
 		A988740926B41E19A4D4C598 /* RoomModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomModel.swift; sourceTree = "<group>"; };
@@ -250,13 +249,32 @@
 		FCC83EA17C676F2D8C04C833 /* space-station.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "space-station.jpg"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFrameworksBuildPhase section */
+		9C2AA0FA49A8B8568C20D4E8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				34452EBEDEB54FA40A2C108C /* AfterglowTrackingCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DCB774F33AB9FD12095E15AC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				05893B40183B54CE50E865D2 /* AfterglowTrackingCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
 /* Begin PBXGroup section */
 		1AFE8A8B31701757B0E378F8 /* AfterglowTests */ = {
 			isa = PBXGroup;
 			children = (
 				37D8895069D15A18068ACE71 /* BrowserTests.swift */,
 				F985A23AB158BB227036EFC0 /* GamesTests.swift */,
-				5A248C3FFD6F9A933F128173 /* HandGeometryTests.swift */,
+				2FF03E1B459E1D5836DA6B32 /* HandSilhouetteTests.swift */,
 				B231E30F358ACE88A50B67AE /* HeadSmootherTests.swift */,
 				DCF1B1551816943414CE5C4E /* LensDistortionTests.swift */,
 				959D50A1EB5EED9EC6FE9AF1 /* MediaMetadataTests.swift */,
@@ -278,12 +296,21 @@
 			path = Home;
 			sourceTree = "<group>";
 		};
+		210B85BDE9816B0D93FDFE9D /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				416F0417A354167B94636B5F /* AfterglowTrackingCore */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
 		3ACA2A5303130431042030D6 = {
 			isa = PBXGroup;
 			children = (
 				9BFC2DC2C15F790660B215F4 /* Afterglow */,
 				1AFE8A8B31701757B0E378F8 /* AfterglowTests */,
 				E14A0E1DFFDF7DA488C6205C /* AfterglowWatch */,
+				210B85BDE9816B0D93FDFE9D /* Packages */,
 				B9BDD00DF717B7759B21B2AC /* Products */,
 			);
 			sourceTree = "<group>";
@@ -305,6 +332,7 @@
 			isa = PBXGroup;
 			children = (
 				C4592C811D59569C81790593 /* afterglow-helper.js */,
+				4989145AE748679A0B8A0B1C /* afterglow-video-mirror.js */,
 				BB5BD4CD52BF44A8460DA506 /* afterglow-webxr.js */,
 				59B24A5435D6E0888F87049B /* start.html */,
 			);
@@ -471,11 +499,8 @@
 		EDA76F939C41E1DAB52320CA /* Hands */ = {
 			isa = PBXGroup;
 			children = (
-				12EF0275572665780B091BD3 /* HandGeometry.swift */,
 				7854AEB3ED92FB2970560611 /* HandOverlay.swift */,
 				135AAF215BBE3C9874DB7911 /* HandTracker.swift */,
-				2B54E68953FBF0A4BF468CAE /* OneEuroFilter.swift */,
-				9E2E0B57207F4DEAA2DF268C /* PinchDetector.swift */,
 			);
 			path = Hands;
 			sourceTree = "<group>";
@@ -523,6 +548,7 @@
 			buildConfigurationList = 10EEC93A69A34964A523BC9D /* Build configuration list for PBXNativeTarget "AfterglowTests" */;
 			buildPhases = (
 				CB1FB0B0660E7FE02621D00E /* Sources */,
+				DCB774F33AB9FD12095E15AC /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -531,6 +557,7 @@
 			);
 			name = AfterglowTests;
 			packageProductDependencies = (
+				BF0F909B74385582FFCAB6F9 /* AfterglowTrackingCore */,
 			);
 			productName = AfterglowTests;
 			productReference = 38B30CD74969D37109A6EC5B /* AfterglowTests.xctest */;
@@ -561,6 +588,7 @@
 				F3D3B77078171E5C5179C37B /* Sources */,
 				5C66F251AF0D2E33D651BB0B /* Embed the tempo catalogue key */,
 				8FE247492FFFC171B4A7E9E0 /* Resources */,
+				9C2AA0FA49A8B8568C20D4E8 /* Frameworks */,
 				47C047F7D351E19D1F2D43E8 /* Embed Watch Content */,
 			);
 			buildRules = (
@@ -570,6 +598,7 @@
 			);
 			name = Afterglow;
 			packageProductDependencies = (
+				2C93AB8F68BC73E3335BC86C /* AfterglowTrackingCore */,
 			);
 			productName = Afterglow;
 			productReference = 06F0D4D6403D9E0E7319F313 /* Afterglow.app */;
@@ -615,6 +644,9 @@
 			);
 			mainGroup = 3ACA2A5303130431042030D6;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				E51A41E29A951CF382D5D1A0 /* XCLocalSwiftPackageReference "Packages/AfterglowTrackingCore" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B9BDD00DF717B7759B21B2AC /* Products */;
 			projectDirPath = "";
@@ -647,6 +679,7 @@
 				5EEE72D16F54283324E12570 /* Places in Resources */,
 				C028E40140B5E682ED04B0EE /* PrivacyInfo.xcprivacy in Resources */,
 				85FC0F60F815AACB5EB653D6 /* afterglow-helper.js in Resources */,
+				A1E07B54B2BB3FD2A36C871B /* afterglow-video-mirror.js in Resources */,
 				6657C0197BF45E835AA34984 /* afterglow-webxr.js in Resources */,
 				3720F035D5F83000098B192C /* baroque-church.jpg in Resources */,
 				1D902A725EF3300FF36A28A2 /* beach-bungalows-sunset.jpg in Resources */,
@@ -716,7 +749,7 @@
 			files = (
 				8C25915865BFF7086BB43B56 /* BrowserTests.swift in Sources */,
 				CA5DD10BCE59171AD69681CF /* GamesTests.swift in Sources */,
-				AED9AC2DB5CA264371AF1869 /* HandGeometryTests.swift in Sources */,
+				D2DE0CDB6F3606934460CD65 /* HandSilhouetteTests.swift in Sources */,
 				9CB61EB8DC68234EE67D85A2 /* HeadSmootherTests.swift in Sources */,
 				4752687B06DCC27E53D2DE95 /* LensDistortionTests.swift in Sources */,
 				ED5D8F15E38998A94A259426 /* MediaMetadataTests.swift in Sources */,
@@ -747,7 +780,6 @@
 				63D96A7059EA72FC002BF7E8 /* GameHost.swift in Sources */,
 				DD58B4FD2C93E71F18D6592E /* Games.swift in Sources */,
 				D0FFAE6ED53FBCC1A1BE163C /* HandAccess.swift in Sources */,
-				F0433297A0D001C5C4CA77C7 /* HandGeometry.swift in Sources */,
 				5FADCF4942F922DF8FD0C5C4 /* HandOverlay.swift in Sources */,
 				F6FFC447E3208CC29FA6EAB3 /* HandTracker.swift in Sources */,
 				4D3F508B9617433579932D70 /* HeadSmoother.swift in Sources */,
@@ -758,9 +790,7 @@
 				11C794030430803513B767C4 /* MediaMetadata.swift in Sources */,
 				857EA4E5040D4B46FF3FEE21 /* MoreGames.swift in Sources */,
 				C98279B37E7AA0E328071EA7 /* MusicApp.swift in Sources */,
-				7A38FB3AAA8E460C9F4F65D7 /* OneEuroFilter.swift in Sources */,
 				1084C85F476B2C5EB0582CBF /* Panels.swift in Sources */,
-				BC2DD9993B328B9BFE55C0D8 /* PinchDetector.swift in Sources */,
 				0D89C799428F9CFFFF206D6E /* PlacesApp.swift in Sources */,
 				8600C1861C53352DF6521570 /* PolynomialRadialDistortion.swift in Sources */,
 				16D3E9D0732259261E2D92C5 /* PosePredictor.swift in Sources */,
@@ -1095,6 +1125,24 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		E51A41E29A951CF382D5D1A0 /* XCLocalSwiftPackageReference "Packages/AfterglowTrackingCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/AfterglowTrackingCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		2C93AB8F68BC73E3335BC86C /* AfterglowTrackingCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AfterglowTrackingCore;
+		};
+		BF0F909B74385582FFCAB6F9 /* AfterglowTrackingCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AfterglowTrackingCore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 4B2DB3C43A750CB236E73B8A /* Project object */;
 }

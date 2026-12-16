@@ -1,3 +1,4 @@
+import AfterglowTrackingCore
 import Metal
 import QuartzCore
 import simd
