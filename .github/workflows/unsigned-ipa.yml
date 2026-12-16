@@ -1,5 +1,5 @@
-# Fork-only: builds an UNSIGNED Afterglow.ipa for sideloading from Windows (Sideloadly) with a
-# free Apple ID; Sideloadly signs it with your own Apple ID.
+# Builds an UNSIGNED Afterglow.ipa for sideloading (Sideloadly, AltStore and similar) with a free
+# Apple ID, which signs it with your own team. Written by doctoravi8r; see the README's credits.
 # Start it from the Actions tab (Run workflow); the .ipa is under the run's Artifacts.
 #
 # Runner: the project needs Xcode 27 (app/project.yml, README). `macos-latest` does not carry it,
@@ -13,7 +13,7 @@ on:
       bundle_id:
         description: "Bundle id for the sideloaded app (must differ from the App Store app's)"
         required: true
-        default: com.doctoravi8r.afterglow
+        default: com.example.afterglow
 
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
       DERIVED: ${{ github.workspace }}/build/dd
       OUT: ${{ github.workspace }}/build/out
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Show the toolchain
         run: |

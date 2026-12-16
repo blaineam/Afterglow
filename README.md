@@ -107,6 +107,12 @@ MusicKit when you play it, and by the rhythm game's lookup of a song's tempo, wh
 title and artist to audiometa.io, and only when the song's own audio can't be read. Nothing is sent
 anywhere else.
 
+## Sideloading a free build
+
+Actions › *Unsigned IPA* › Run workflow builds `Afterglow-unsigned.ipa` (Xcode 27 runner, no
+signing, no Watch app, a bundle id you choose). Sideloadly, AltStore or similar signs it with your
+own Apple ID. The App Store build is the supported one; this is for people who build from source.
+
 ## Credits
 
 Song tempo data for the rhythm game is provided by [audiometa.io](https://audiometa.io).
