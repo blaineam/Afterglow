@@ -188,7 +188,7 @@ final class MediaApp {
         if files == nil {
             Task { @MainActor in
                 guard await library.requestAccess() else { return }
-                albums = library.albums()
+                albums = await library.albums()
                 gridVersion += 1
                 selectTab(.library)
             }
@@ -463,12 +463,17 @@ final class MediaApp {
 
     private func openAlbum(_ album: MediaAlbum, limit: Int = 400) {
         self.album = album
-        items = library.items(in: album, limit: limit)
-        row = 0
-        screen = .items
-        thumbnails.removeAll()
-        layoutGrid()
-        loadThumbnails()
+        Task { @MainActor in
+            let loaded = await library.items(in: album, limit: limit)
+            // Another album opened while this one was read: the newest wins.
+            guard self.album?.id == album.id else { return }
+            items = loaded
+            row = 0
+            screen = .items
+            thumbnails.removeAll()
+            layoutGrid()
+            loadThumbnails()
+        }
     }
 
     private var stripWanted: Set<String> = []

@@ -43,6 +43,8 @@ final class MediaLibrary {
     private let imageManager = PHCachingImageManager()
     private let device: MTLDevice
     private(set) var authorized = false
+    /// What reads an album's assets out of Photos. A seam for the tests.
+    var itemLoader: @Sendable (MediaAlbum, Int) -> [MediaItem] = { MediaLibrary.fetchItems(in: $0, limit: $1) }
 
     init(device: MTLDevice) {
         self.device = device
@@ -57,7 +59,13 @@ final class MediaLibrary {
 
     /// The albums worth showing: the smart albums with content (Recents, Favorites, Panoramas,
     /// Videos, Spatial), then the user's own, each with its item count.
-    func albums() -> [MediaAlbum] {
+    /// Read off the main thread: the 360 scan walks the whole library.
+    func albums() async -> [MediaAlbum] {
+        let load = itemLoader
+        return await Task.detached(priority: .userInitiated) { Self.fetchAlbums(itemLoader: load) }.value
+    }
+
+    private nonisolated static func fetchAlbums(itemLoader: @Sendable (MediaAlbum, Int) -> [MediaItem]) -> [MediaAlbum] {
         var result: [MediaAlbum] = []
         let options = PHFetchOptions()
         options.predicate = NSPredicate(format: "mediaType == %d || mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
@@ -82,7 +90,7 @@ final class MediaLibrary {
         // a headset (owner, 2026-11-07).
         // The whole library, by shape alone (2:1), since the owner's 360 pictures were older than
         // the newest two thousand (2026-11-07). Tens of thousands of assets take a second or two.
-        let threeSixty = items(in: MediaAlbum(id: Self.threeSixtyId, title: "360°", count: 0, collection: nil), limit: 0)
+        let threeSixty = itemLoader(MediaAlbum(id: Self.threeSixtyId, title: "360°", count: 0, collection: nil), 0)
         if !threeSixty.isEmpty { result.append(MediaAlbum(id: Self.threeSixtyId, title: "360°", count: threeSixty.count, collection: nil)) }
         let rank: (MediaAlbum) -> Int = { album in
             switch album.collection?.assetCollectionSubtype {
@@ -102,19 +110,26 @@ final class MediaLibrary {
 
     /// The album's cover: its newest item's thumbnail.
     func cover(for album: MediaAlbum) async -> UIImage? {
-        guard let first = items(in: album, limit: 1).first else { return nil }
+        guard let first = await items(in: album, limit: 1).first else { return nil }
         return await thumbnail(for: first)
     }
 
-    static let allId = "afterglow.all"
-    static let threeSixtyId = "afterglow.360"
+    nonisolated static let allId = "afterglow.all"
+    nonisolated static let threeSixtyId = "afterglow.360"
     /// Whether an album is made for the headset: spatial, panoramas or 360.
     static func isImmersive(_ album: MediaAlbum) -> Bool {
         album.id == threeSixtyId || album.collection?.assetCollectionSubtype == .smartAlbumSpatial || album.collection?.assetCollectionSubtype == .smartAlbumPanoramas
     }
 
     /// The items of an album, newest first.
-    func items(in album: MediaAlbum, limit: Int = 200) -> [MediaItem] {
+    /// Read off the main thread: a big library's fetch and classify took a third of a second
+    /// at launch (a 1.6 s hang, 2026-12-05).
+    func items(in album: MediaAlbum, limit: Int = 200) async -> [MediaItem] {
+        let load = itemLoader
+        return await Task.detached(priority: .userInitiated) { load(album, limit) }.value
+    }
+
+    nonisolated static func fetchItems(in album: MediaAlbum, limit: Int) -> [MediaItem] {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         options.predicate = NSPredicate(format: "mediaType == %d || mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
@@ -149,7 +164,7 @@ final class MediaLibrary {
     }
 
     /// What an asset is, from its subtypes and shape.
-    static func classify(_ asset: PHAsset) -> MediaItem {
+    nonisolated static func classify(_ asset: PHAsset) -> MediaItem {
         let size = CGSize(width: asset.pixelWidth, height: asset.pixelHeight)
         let aspect = size.height > 0 ? size.width / size.height : 1
         let kind: MediaItem.Kind
@@ -169,7 +184,7 @@ final class MediaLibrary {
                          date: asset.creationDate, pixelSize: size, duration: asset.duration, asset: asset, fileURL: nil)
     }
 
-    private static func dateText(_ date: Date) -> String {
+    private nonisolated static func dateText(_ date: Date) -> String {
         let f = DateFormatter()
         f.dateStyle = .medium
         f.timeStyle = .short
