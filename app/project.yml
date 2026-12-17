@@ -11,6 +11,9 @@ options:
   xcodeVersion: "27.0"
   createIntermediateGroups: true
   generateEmptyDirectories: false
+packages:
+  AfterglowTrackingCore:
+    path: Packages/AfterglowTrackingCore
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -45,6 +48,7 @@ targets:
         buildPhase: resources
     dependencies:
       - target: AfterglowWatch
+      - package: AfterglowTrackingCore
     # The tempo catalogue's key, from the builder's Keychain into the app, never into the repo.
     postCompileScripts:
       - name: Embed the tempo catalogue key
@@ -74,6 +78,7 @@ targets:
           - "**/* 2.*"
     dependencies:
       - target: Afterglow
+      - package: AfterglowTrackingCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wemiller.afterglow.tests

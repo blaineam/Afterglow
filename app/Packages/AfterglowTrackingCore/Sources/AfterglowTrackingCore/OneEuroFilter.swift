@@ -3,24 +3,24 @@ import simd
 /// The One Euro filter (Casiez, Roussel and Vogel, 2012): a low-pass filter whose cutoff rises with
 /// speed, so a still hand holds steady and a moving one keeps up. The cutoff is minCutoff Hz at
 /// rest and rises by beta Hz per unit per second of smoothed speed.
-struct OneEuroFilter {
-    let minCutoff: Float
-    let beta: Float
-    let derivativeCutoff: Float
+public struct OneEuroFilter {
+    public let minCutoff: Float
+    public let beta: Float
+    public let derivativeCutoff: Float
     private var value = SIMD3<Float>.zero
     private var derivative = SIMD3<Float>.zero
     private var lastTime: Double = 0
     private var hasValue = false
 
-    init(minCutoff: Float, beta: Float, derivativeCutoff: Float = 1) {
+    public init(minCutoff: Float, beta: Float, derivativeCutoff: Float = 1) {
         self.minCutoff = minCutoff
         self.beta = beta
         self.derivativeCutoff = derivativeCutoff
     }
 
-    mutating func reset() { hasValue = false }
+    public mutating func reset() { hasValue = false }
 
-    mutating func filter(_ sample: SIMD3<Float>, time: Double) -> SIMD3<Float> {
+    public mutating func filter(_ sample: SIMD3<Float>, time: Double) -> SIMD3<Float> {
         if !hasValue {
             value = sample
             derivative = .zero

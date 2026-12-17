@@ -1,0 +1,108 @@
+import Foundation
+
+/// The scorer's whole run: every scenario in every mode, averaged over three seeds, as stable JSON
+/// (sorted keys, four decimals) so two runs of the same code are byte-identical.
+public enum HandScorer {
+    /// Seeds the baseline is made on; `heldOutSeeds` are for judging a change tuned against these.
+    public static let seeds: [UInt64] = [11, 22, 33, 44]
+    public static let heldOutSeeds: [UInt64] = [101, 102, 103, 104]
+    /// Hand sizes against the template (palm about 6 cm at 1.0; the solver assumes 5.5 cm).
+    public static let subjectScales: [Float] = [0.88, 1.0, 1.12]
+    static let version = 2
+
+    public struct Row: Sendable {
+        public var key: String
+        public var note: String
+        public var metrics: Metrics
+    }
+
+    /// The default run, once per process, for the tests that read it.
+    public static let defaultRows: [Row] = run()
+
+    /// "scenario|depth|profile": depth is `none` or `lidar`, profile `native` or `webxr`.
+    public static func run(scenarios: [Scenario] = Scenarios.all, noise: DetectorNoise = DetectorNoise(), seeds: [UInt64] = HandScorer.seeds) -> [Row] {
+        var rows: [Row] = []
+        for scenario in scenarios {
+            for webxr in (scenario.webxr ? [false, true] : [false]) {
+                for lidar in [false, true] {
+                    var sums: [String: Double] = [:], counts: [String: Int] = [:]
+                    for seed in seeds {
+                        for scale in subjectScales {
+                            var config = RunConfig(seed: seed)
+                            config.lidar = lidar; config.webxr = webxr; config.noise = noise; config.subjectScale = scale
+                            for (k, v) in HandEval.evaluate(Runner.run(scenario, config: config)) {
+                                sums[k, default: 0] += v; counts[k, default: 0] += 1
+                            }
+                        }
+                    }
+                    var metrics: Metrics = [:]
+                    for (k, v) in sums { metrics[k] = v / Double(counts[k]!) }
+                    rows.append(Row(key: "\(scenario.name)|\(lidar ? "lidar" : "none")|\(webxr ? "webxr" : "native")", note: scenario.note, metrics: metrics))
+                }
+            }
+        }
+        return rows.sorted { $0.key < $1.key }
+    }
+
+    public static func json(_ rows: [Row]) -> String {
+        var out = "{\n  \"version\": \(version),\n  \"noiseModel\": \"optimistic detector v0, not fitted to real traces; direction-only\",\n  \"seeds\": [\(seeds.map(String.init).joined(separator: ", "))],\n  \"rows\": {\n"
+        for (i, row) in rows.enumerated() {
+            out += "    \"\(row.key)\": {\n"
+            let keys = row.metrics.keys.sorted()
+            for (j, k) in keys.enumerated() {
+                out += "      \"\(k)\": \(String(format: "%.4f", row.metrics[k]!))\(j == keys.count - 1 ? "" : ",")\n"
+            }
+            out += "    }\(i == rows.count - 1 ? "" : ",")\n"
+        }
+        return out + "  }\n}\n"
+    }
+
+    /// Parses what `json` wrote (it needs no general JSON reader).
+    public static func parse(_ text: String) -> [String: Metrics]? {
+        guard let data = text.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rows = root["rows"] as? [String: [String: Double]] else { return nil }
+        return rows
+    }
+
+    public struct Regression: Sendable { public var row: String, metric: String, was: Double, now: Double }
+
+    /// Metrics that got worse by more than `tolerance` relative (and by more than a small absolute
+    /// amount, so 0.00 to 0.01 is not a regression), and rows or metrics that vanished.
+    public static func compare(baseline: [String: Metrics], current: [Row], tolerance: Double = 0.05) -> (regressions: [Regression], missing: [String]) {
+        var regressions: [Regression] = [], missing: [String] = []
+        let now = Dictionary(uniqueKeysWithValues: current.map { ($0.key, $0.metrics) })
+        for (key, base) in baseline.sorted(by: { $0.key < $1.key }) {
+            guard let cur = now[key] else { missing.append(key); continue }
+            for (metric, was) in base.sorted(by: { $0.key < $1.key }) {
+                guard let better = HandEval.direction[metric] else { continue }
+                guard let value = cur[metric] else { missing.append("\(key) \(metric)"); continue }
+                let slack = max(abs(was) * relativeTolerance(metric, base: tolerance), absoluteSlack(metric))
+                if (better == .lower && value > was + slack) || (better == .higher && value < was - slack) {
+                    regressions.append(Regression(row: key, metric: metric, was: was, now: value))
+                }
+            }
+        }
+        return (regressions, missing)
+    }
+
+    /// Event-driven and quantised metrics move with where a few events land, so they get a wider band.
+    static func relativeTolerance(_ metric: String, base: Double) -> Double {
+        switch metric {
+        case "jitterMm", "lagMs", "onsetLatencyMeanMs", "onsetLatencyP95Ms", "releaseLatencyMeanMs", "lostRunMeanMs", "reacquireMeanMs": return max(base, 0.25)
+        default: return base
+        }
+    }
+
+    static func absoluteSlack(_ metric: String) -> Double {
+        switch metric {
+        case "trackedFraction", "handednessCorrect", "pinchPrecision", "pinchRecall", "pinchF1": return 0.005
+        case "slotSwaps", "onsetMissed", "releaseMissed", "reacquireNever": return 0.34   // a third of an event on the seed average
+        case "falsePinchesPerMin": return 0.2
+        case "stuckPinchSeconds", "ghostSeconds": return 0.03
+        case "jitterMm": return 0.1
+        case "lagMs", "onsetLatencyMeanMs", "onsetLatencyP95Ms", "releaseLatencyMeanMs", "lostRunMeanMs", "reacquireMeanMs": return 20
+        default: return 0.5   // millimetres and milliseconds
+        }
+    }
+}
