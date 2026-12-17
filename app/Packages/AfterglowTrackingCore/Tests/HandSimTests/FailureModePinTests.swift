@@ -1,0 +1,62 @@
+import XCTest
+@testable import HandSim
+
+/// What the scorer reproduces today of the failures in KNOWN_ISSUES.md and the plan, pinned so the
+/// scorer cannot quietly stop seeing them (a scorer that cannot reproduce a failure is not a
+/// trustworthy measure of its fix), and so a fix shows as a deliberate change here. When M2
+/// fixes one of these, change its pin in the same commit and say so.
+///
+/// Not reproduced (the scorer is blind to these until it can): a pinch lost across leaving the picture
+/// (edge_exit_return holds it, and the detector model cannot lose a half-out hand), the crossing swap
+/// with depth, the web bridge dropping a second hand on the same side (JavaScript, outside the solver),
+/// and bursty real chirality errors. The 2 s overlap-hold latch only appears when the hand is blind.
+final class FailureModePinTests: XCTestCase {
+    static let rows: [String: Metrics] = Dictionary(uniqueKeysWithValues: HandScorer.defaultRows.map { ($0.key, $0.metrics) })
+    func row(_ key: String) -> Metrics { Self.rows[key] ?? [:] }
+
+    func testAPinchLatchedByTheTwoSecondOverlapHoldOutlastsTheRealRelease() {
+        let m = row("pinch_hidden_behind_hand|none|native")
+        XCTAssertGreaterThan(m["releaseLatencyMeanMs"] ?? 0, 1000, "released only when the 2 s hold runs out")
+        XCTAssertGreaterThan(m["stuckPinchSeconds"] ?? 0, 0.8)
+    }
+
+    func testAnEdgeOnPalmGivesFalsePinchesEvenWithDepth() {
+        for depth in ["none", "lidar"] {
+            let m = row("edge_on_false_pinch|\(depth)|native")
+            XCTAssertGreaterThan(m["falsePinchesPerMin"] ?? 0, 6, depth)
+            XCTAssertGreaterThan(m["stuckPinchSeconds"] ?? 0, 1.5, depth)
+        }
+    }
+
+    func testWebXRsFourResultsCostFiftyMillisecondsOfOnsetLatency() {
+        let native = row("pinch_hold_drag|none|native")["onsetLatencyMeanMs"] ?? 0
+        let webxr = row("pinch_hold_drag|none|webxr")["onsetLatencyMeanMs"] ?? 0
+        XCTAssertEqual(webxr - native, 50, accuracy: 20)
+    }
+
+    func testOverlappingHandsSwapSlots() {
+        XCTAssertGreaterThanOrEqual(row("clasp_overlap|none|native")["slotSwaps"] ?? 0, 2)
+        XCTAssertGreaterThanOrEqual(row("clasp_overlap|lidar|native")["slotSwaps"] ?? 0, 2)
+    }
+
+    func testWithoutDepthTheHandIsPlacedFarWorseThanWithIt() {
+        let none = row("pinch_hold_drag|none|native")["jointErrP50Mm"] ?? 0
+        let lidar = row("pinch_hold_drag|lidar|native")["jointErrP50Mm"] ?? 0
+        XCTAssertGreaterThan(none, 2 * lidar, "the learned palm size alone puts it centimetres off a subject whose palm is not 5.5 cm")
+    }
+
+    func testACShapedHandTurnedSoItsTipsCrossGivesFalsePinches() {
+        for depth in ["none", "lidar"] {
+            XCTAssertGreaterThan(row("c_shape_false_pinch|\(depth)|native")["falsePinchesPerMin"] ?? 0, 6, depth)
+        }
+    }
+
+    func testTheOpennessGuardHoldsWhenTheFingersPointAtTheCamera() {
+        XCTAssertEqual(row("edge_on_pitch|lidar|native")["falsePinchesPerMin"] ?? -1, 0, "the guard works for pitch: a fix for yaw must keep it")
+    }
+
+    func testTheKnownBlindSpotsStayDocumented() {
+        XCTAssertGreaterThan(row("edge_exit_return|none|native")["pinchF1"] ?? 0, 0.8, "not reproduced: a pinch carried out of view and back survives")
+        XCTAssertEqual(row("two_hand_cross|lidar|native")["slotSwaps"] ?? -1, 0, "not reproduced with depth: the crossing swap")
+    }
+}

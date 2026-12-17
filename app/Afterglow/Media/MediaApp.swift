@@ -463,14 +463,16 @@ final class MediaApp {
 
     private func openAlbum(_ album: MediaAlbum, limit: Int = 400) {
         self.album = album
+        // The grid shows the album at once, empty, and fills in when the fetch is done.
+        items = []
+        row = 0
+        screen = .items
+        thumbnails.removeAll()
+        layoutGrid()
         Task { @MainActor in
-            let loaded = await library.items(in: album, limit: limit)
-            // Another album opened while this one was read: the newest wins.
-            guard self.album?.id == album.id else { return }
-            items = loaded
-            row = 0
-            screen = .items
-            thumbnails.removeAll()
+            let fetched = await library.items(in: album, limit: limit)
+            guard self.album?.id == album.id, screen == .items else { return }
+            items = fetched
             layoutGrid()
             loadThumbnails()
         }

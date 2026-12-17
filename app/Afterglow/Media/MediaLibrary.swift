@@ -43,11 +43,13 @@ final class MediaLibrary {
     private let imageManager = PHCachingImageManager()
     private let device: MTLDevice
     private(set) var authorized = false
-    /// What reads an album's assets out of Photos. A seam for the tests.
-    var itemLoader: @Sendable (MediaAlbum, Int) -> [MediaItem] = { MediaLibrary.fetchItems(in: $0, limit: $1) }
 
-    init(device: MTLDevice) {
+    /// What reads the album list from Photos; replaced in tests.
+    private let albumSource: @Sendable () -> [MediaAlbum]
+
+    init(device: MTLDevice, albumSource: @escaping @Sendable () -> [MediaAlbum] = { MediaLibrary.fetchAlbums() }) {
         self.device = device
+        self.albumSource = albumSource
     }
 
     func requestAccess() async -> Bool {
@@ -59,13 +61,16 @@ final class MediaLibrary {
 
     /// The albums worth showing: the smart albums with content (Recents, Favorites, Panoramas,
     /// Videos, Spatial), then the user's own, each with its item count.
-    /// Read off the main thread: the 360 scan walks the whole library.
+    ///
+    /// The Photos fetches are synchronous round trips to the photo library's process, a second or
+    /// two on a big library (the 360 scan alone reads every asset), so they run off the main actor:
+    /// on it they hung the app (Hopps hang report 07bfcbcd).
     func albums() async -> [MediaAlbum] {
-        let load = itemLoader
-        return await Task.detached(priority: .userInitiated) { Self.fetchAlbums(itemLoader: load) }.value
+        let source = albumSource
+        return await Task.detached(priority: .userInitiated) { source() }.value
     }
 
-    private nonisolated static func fetchAlbums(itemLoader: @Sendable (MediaAlbum, Int) -> [MediaItem]) -> [MediaAlbum] {
+    nonisolated static func fetchAlbums() -> [MediaAlbum] {
         var result: [MediaAlbum] = []
         let options = PHFetchOptions()
         options.predicate = NSPredicate(format: "mediaType == %d || mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
@@ -90,7 +95,7 @@ final class MediaLibrary {
         // a headset (owner, 2026-11-07).
         // The whole library, by shape alone (2:1), since the owner's 360 pictures were older than
         // the newest two thousand (2026-11-07). Tens of thousands of assets take a second or two.
-        let threeSixty = itemLoader(MediaAlbum(id: Self.threeSixtyId, title: "360°", count: 0, collection: nil), 0)
+        let threeSixty = fetchItems(in: MediaAlbum(id: Self.threeSixtyId, title: "360°", count: 0, collection: nil), limit: 0)
         if !threeSixty.isEmpty { result.append(MediaAlbum(id: Self.threeSixtyId, title: "360°", count: threeSixty.count, collection: nil)) }
         let rank: (MediaAlbum) -> Int = { album in
             switch album.collection?.assetCollectionSubtype {
@@ -122,31 +127,29 @@ final class MediaLibrary {
     }
 
     /// The items of an album, newest first.
-    /// Read off the main thread: a big library's fetch and classify took a third of a second
-    /// at launch (a 1.6 s hang, 2026-12-05).
+    /// Fetched off the main actor, like `albums()`.
     func items(in album: MediaAlbum, limit: Int = 200) async -> [MediaItem] {
-        let load = itemLoader
-        return await Task.detached(priority: .userInitiated) { load(album, limit) }.value
+        await Task.detached(priority: .userInitiated) { Self.fetchItems(in: album, limit: limit) }.value
     }
 
-    nonisolated static func fetchItems(in album: MediaAlbum, limit: Int) -> [MediaItem] {
+    nonisolated static func fetchItems(in album: MediaAlbum, limit: Int = 200) -> [MediaItem] {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         options.predicate = NSPredicate(format: "mediaType == %d || mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
         // The 360 collection is a scan of everything: a limit would cut it to the newest few hundred
         // assets, none of them 360 (the tab showed nothing while the scan had found 134, 2026-11-07).
-        if limit > 0 && album.id != Self.threeSixtyId { options.fetchLimit = limit }
+        if limit > 0 && album.id != threeSixtyId { options.fetchLimit = limit }
         let assets: PHFetchResult<PHAsset>
         if let collection = album.collection {
             assets = PHAsset.fetchAssets(in: collection, options: options)
-        } else if album.id == Self.threeSixtyId {
+        } else if album.id == threeSixtyId {
             var all: [MediaItem] = []
             let started = Date()
             let everything = PHAsset.fetchAssets(with: options)
             everything.enumerateObjects { asset, _, _ in
                 // The shape first, which is cheap; the full classification only for 2:1 assets.
                 let w = Float(asset.pixelWidth), h = Float(max(asset.pixelHeight, 1))
-                if abs(w / h - 2) < 0.06 { all.append(Self.classify(asset)) }
+                if abs(w / h - 2) < 0.06 { all.append(classify(asset)) }
             }
             let found = all.filter { $0.kind == .photo360 || $0.kind == .video360 }
             log(String(format: "[Photos] 360 scan: %d of %d assets are 2:1, %d are 360, in %.1f s", all.count, everything.count, found.count, Date().timeIntervalSince(started)))
@@ -156,7 +159,7 @@ final class MediaLibrary {
         }
         var items: [MediaItem] = []
         assets.enumerateObjects { asset, _, _ in
-            items.append(Self.classify(asset))
+            items.append(classify(asset))
         }
         let kinds = Dictionary(grouping: items, by: \.kind).mapValues(\.count)
         log("[Photos] \(album.title): \(items.count) items, " + kinds.map { "\($0.value) \($0.key.rawValue)" }.sorted().joined(separator: ", "))
