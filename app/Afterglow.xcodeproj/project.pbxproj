@@ -108,6 +108,7 @@
 		F58E76BF5FD19FA16788B30F /* Scene3D.swift in Sources */ = {isa = PBXBuildFile; fileRef = 318D2A1B213CEF1FE5055CA0 /* Scene3D.swift */; };
 		F6B76CD3BD4B02E11FDCA409 /* VideoPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8B3564A698DE6CBC60A74CF /* VideoPlayer.swift */; };
 		F6FFC447E3208CC29FA6EAB3 /* HandTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 135AAF215BBE3C9874DB7911 /* HandTracker.swift */; };
+		FDA0CA56E074D3123695F385 /* MediaLibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBECCDA84161A053FE0CD2B6 /* MediaLibraryTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -227,6 +228,7 @@
 		C92416996DB5208F771C8CBB /* treehouse-night.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "treehouse-night.jpg"; sourceTree = "<group>"; };
 		C9966FF18394C15E0D6C282F /* PosePredictor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PosePredictor.swift; sourceTree = "<group>"; };
 		C9D14AF0F2015E62D345D07C /* WebTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebTab.swift; sourceTree = "<group>"; };
+		CBECCDA84161A053FE0CD2B6 /* MediaLibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaLibraryTests.swift; sourceTree = "<group>"; };
 		CE734763626DCDC395851D92 /* CredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialStore.swift; sourceTree = "<group>"; };
 		D394756F5B6B7845235BAC81 /* HandAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandAccess.swift; sourceTree = "<group>"; };
 		D42BBF82DA32DCFE7BA0AD50 /* FrameTimingLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameTimingLog.swift; sourceTree = "<group>"; };
@@ -277,6 +279,7 @@
 				2FF03E1B459E1D5836DA6B32 /* HandSilhouetteTests.swift */,
 				B231E30F358ACE88A50B67AE /* HeadSmootherTests.swift */,
 				DCF1B1551816943414CE5C4E /* LensDistortionTests.swift */,
+				CBECCDA84161A053FE0CD2B6 /* MediaLibraryTests.swift */,
 				959D50A1EB5EED9EC6FE9AF1 /* MediaMetadataTests.swift */,
 				4001DAD0B6652511C3752626 /* RoomModelTests.swift */,
 				E14D1E5241D66D35D1F7E856 /* WatchLinkTests.swift */,
@@ -752,6 +755,7 @@
 				D2DE0CDB6F3606934460CD65 /* HandSilhouetteTests.swift in Sources */,
 				9CB61EB8DC68234EE67D85A2 /* HeadSmootherTests.swift in Sources */,
 				4752687B06DCC27E53D2DE95 /* LensDistortionTests.swift in Sources */,
+				FDA0CA56E074D3123695F385 /* MediaLibraryTests.swift in Sources */,
 				ED5D8F15E38998A94A259426 /* MediaMetadataTests.swift in Sources */,
 				5148AA7B6DE0D2061F6416DC /* RoomModelTests.swift in Sources */,
 				D3E556F704DAFE5891FA18ED /* WatchLinkTests.swift in Sources */,
