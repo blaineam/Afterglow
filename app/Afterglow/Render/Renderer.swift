@@ -1,3 +1,4 @@
+import AfterglowTrackingCore
 @preconcurrency import Metal
 import QuartzCore
 import UIKit

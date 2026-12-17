@@ -44,8 +44,12 @@ final class MediaLibrary {
     private let device: MTLDevice
     private(set) var authorized = false
 
-    init(device: MTLDevice) {
+    /// What reads the album list from Photos; replaced in tests.
+    private let albumSource: @Sendable () -> [MediaAlbum]
+
+    init(device: MTLDevice, albumSource: @escaping @Sendable () -> [MediaAlbum] = { MediaLibrary.fetchAlbums() }) {
         self.device = device
+        self.albumSource = albumSource
     }
 
     func requestAccess() async -> Bool {
@@ -57,30 +61,13 @@ final class MediaLibrary {
 
     /// The albums worth showing: the smart albums with content (Recents, Favorites, Panoramas,
     /// Videos, Spatial), then the user's own, each with its item count.
-    func albums() -> [MediaAlbum] { Self.fetchAlbums() }
-
-    /// What `loadAlbums()` runs off the main thread; a test swaps it.
-    var albumSource: @Sendable () -> [MediaAlbum] = { MediaLibrary.fetchAlbums() }
-
-    /// The albums, fetched on a background thread. The first Photos fetch opens the library over
-    /// XPC and blocks for a second or more, which on the main thread was a hang (1.0.3 (11)).
-    func loadAlbums() async -> [MediaAlbum] {
+    ///
+    /// The Photos fetches are synchronous round trips to the photo library's process, a second or
+    /// two on a big library (the 360 scan alone reads every asset), so they run off the main actor:
+    /// on it they hung the app (Hopps hang report 07bfcbcd).
+    func albums() async -> [MediaAlbum] {
         let source = albumSource
         return await Task.detached(priority: .userInitiated) { source() }.value
-    }
-
-    /// The 360 pictures in the first few albums, fetched on a background thread, newest first
-    /// within each album and without repeats.
-    func loadImmersive360(albumLimit: Int = 4, perAlbum: Int = 300) async -> [MediaItem] {
-        let source = albumSource
-        return await Task.detached(priority: .userInitiated) {
-            var items: [MediaItem] = []
-            for album in source().prefix(albumLimit) {
-                items += Self.fetchItems(in: album, limit: perAlbum).filter { $0.kind == .photo360 }
-            }
-            var seen = Set<String>()
-            return items.filter { seen.insert($0.id).inserted }
-        }.value
     }
 
     nonisolated static func fetchAlbums() -> [MediaAlbum] {
@@ -128,11 +115,11 @@ final class MediaLibrary {
 
     /// The album's cover: its newest item's thumbnail.
     func cover(for album: MediaAlbum) async -> UIImage? {
-        guard let first = items(in: album, limit: 1).first else { return nil }
+        guard let first = await items(in: album, limit: 1).first else { return nil }
         return await thumbnail(for: first)
     }
 
-    static let allId = "afterglow.all"
+    nonisolated static let allId = "afterglow.all"
     nonisolated static let threeSixtyId = "afterglow.360"
     /// Whether an album is made for the headset: spatial, panoramas or 360.
     static func isImmersive(_ album: MediaAlbum) -> Bool {
@@ -140,7 +127,10 @@ final class MediaLibrary {
     }
 
     /// The items of an album, newest first.
-    func items(in album: MediaAlbum, limit: Int = 200) -> [MediaItem] { Self.fetchItems(in: album, limit: limit) }
+    /// Fetched off the main actor, like `albums()`.
+    func items(in album: MediaAlbum, limit: Int = 200) async -> [MediaItem] {
+        await Task.detached(priority: .userInitiated) { Self.fetchItems(in: album, limit: limit) }.value
+    }
 
     nonisolated static func fetchItems(in album: MediaAlbum, limit: Int = 200) -> [MediaItem] {
         let options = PHFetchOptions()
@@ -148,18 +138,18 @@ final class MediaLibrary {
         options.predicate = NSPredicate(format: "mediaType == %d || mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
         // The 360 collection is a scan of everything: a limit would cut it to the newest few hundred
         // assets, none of them 360 (the tab showed nothing while the scan had found 134, 2026-11-07).
-        if limit > 0 && album.id != Self.threeSixtyId { options.fetchLimit = limit }
+        if limit > 0 && album.id != threeSixtyId { options.fetchLimit = limit }
         let assets: PHFetchResult<PHAsset>
         if let collection = album.collection {
             assets = PHAsset.fetchAssets(in: collection, options: options)
-        } else if album.id == Self.threeSixtyId {
+        } else if album.id == threeSixtyId {
             var all: [MediaItem] = []
             let started = Date()
             let everything = PHAsset.fetchAssets(with: options)
             everything.enumerateObjects { asset, _, _ in
                 // The shape first, which is cheap; the full classification only for 2:1 assets.
                 let w = Float(asset.pixelWidth), h = Float(max(asset.pixelHeight, 1))
-                if abs(w / h - 2) < 0.06 { all.append(Self.classify(asset)) }
+                if abs(w / h - 2) < 0.06 { all.append(classify(asset)) }
             }
             let found = all.filter { $0.kind == .photo360 || $0.kind == .video360 }
             log(String(format: "[Photos] 360 scan: %d of %d assets are 2:1, %d are 360, in %.1f s", all.count, everything.count, found.count, Date().timeIntervalSince(started)))
@@ -169,7 +159,7 @@ final class MediaLibrary {
         }
         var items: [MediaItem] = []
         assets.enumerateObjects { asset, _, _ in
-            items.append(Self.classify(asset))
+            items.append(classify(asset))
         }
         let kinds = Dictionary(grouping: items, by: \.kind).mapValues(\.count)
         log("[Photos] \(album.title): \(items.count) items, " + kinds.map { "\($0.value) \($0.key.rawValue)" }.sorted().joined(separator: ", "))
@@ -197,7 +187,7 @@ final class MediaLibrary {
                          date: asset.creationDate, pixelSize: size, duration: asset.duration, asset: asset, fileURL: nil)
     }
 
-    nonisolated private static func dateText(_ date: Date) -> String {
+    private nonisolated static func dateText(_ date: Date) -> String {
         let f = DateFormatter()
         f.dateStyle = .medium
         f.timeStyle = .short

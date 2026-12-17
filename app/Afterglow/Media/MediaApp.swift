@@ -188,7 +188,7 @@ final class MediaApp {
         if files == nil {
             Task { @MainActor in
                 guard await library.requestAccess() else { return }
-                albums = await library.loadAlbums()
+                albums = await library.albums()
                 gridVersion += 1
                 selectTab(.library)
             }
@@ -463,12 +463,19 @@ final class MediaApp {
 
     private func openAlbum(_ album: MediaAlbum, limit: Int = 400) {
         self.album = album
-        items = library.items(in: album, limit: limit)
+        // The grid shows the album at once, empty, and fills in when the fetch is done.
+        items = []
         row = 0
         screen = .items
         thumbnails.removeAll()
         layoutGrid()
-        loadThumbnails()
+        Task { @MainActor in
+            let fetched = await library.items(in: album, limit: limit)
+            guard self.album?.id == album.id, screen == .items else { return }
+            items = fetched
+            layoutGrid()
+            loadThumbnails()
+        }
     }
 
     private var stripWanted: Set<String> = []

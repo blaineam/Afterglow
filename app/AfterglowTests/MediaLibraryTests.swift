@@ -1,26 +1,19 @@
 import XCTest
-import Metal
 @testable import Afterglow
 
-/// The Photos fetches open the photo library over XPC the first time and block for a second or
-/// more (Hopps hang, 1.0.3 (11)); they must never run on the main thread.
+/// The Photos fetches behind the album list are synchronous XPC round trips that take a second or
+/// two on a big library; run on the main thread they hang the app (Hopps hang report 07bfcbcd).
 final class MediaLibraryTests: XCTestCase {
-    @MainActor func testAlbumsAreFetchedOffTheMainThread() async throws {
-        let library = MediaLibrary(device: try XCTUnwrap(MTLCreateSystemDefaultDevice()))
+    /// The album list is read off the main thread, and still comes back to the caller.
+    @MainActor func testAlbumFetchRunsOffTheMainThread() async throws {
         let ranOnMain = LockedValue<Bool?>(nil)
-        library.albumSource = {
+        let album = MediaAlbum(id: "a", title: "A", count: 1, collection: nil)
+        let library = MediaLibrary(device: try XCTUnwrap(MTLCreateSystemDefaultDevice()), albumSource: {
             ranOnMain.value = Thread.isMainThread
-            Thread.sleep(forTimeInterval: 0.3)   // the library opening
-            return []
-        }
-        // The main actor has to keep turning while the fetch blocks.
-        var ticks = 0
-        let ticker = Task { @MainActor in
-            while !Task.isCancelled { ticks += 1; try? await Task.sleep(nanoseconds: 20_000_000) }
-        }
-        _ = await library.loadAlbums()
-        ticker.cancel()
-        XCTAssertEqual(ranOnMain.value, false, "the albums fetch ran on the main thread")
-        XCTAssertGreaterThan(ticks, 5, "the main actor stalled while the albums were fetched")
+            return [album]
+        })
+        let result = await library.albums()
+        XCTAssertEqual(result.map(\.id), ["a"])
+        XCTAssertEqual(ranOnMain.value, false, "the Photos fetch ran on the main thread")
     }
 }

@@ -1,3 +1,4 @@
+import AfterglowTrackingCore
 import simd
 
 /// Builds the triangles that draw the tracked hands (bones as thin ribbons facing the eyes, joints

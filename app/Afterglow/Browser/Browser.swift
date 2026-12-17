@@ -1,3 +1,4 @@
+import AfterglowTrackingCore
 @preconcurrency import WebKit
 import Metal
 import UIKit
