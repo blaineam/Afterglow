@@ -30,4 +30,7 @@ struct HandImage {
     let height: Int
     let cameraTransform: simd_float4x4
     let sceneDepth: ARDepthData?
+    /// ARKit's tracking state as the hand-trace recorder writes it ("normal", "limited", "notAvailable"); the ultra-wide
+    /// path has no tracking state and says "normal".
+    var trackingState: String = "normal"
 }

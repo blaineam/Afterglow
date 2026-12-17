@@ -14,6 +14,7 @@
 		0D89C799428F9CFFFF206D6E /* PlacesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 229FF7FB92EB617B3FAE073F /* PlacesApp.swift */; };
 		0EAFCD29ABB6F398F2D5A100 /* japanese-garden-autumn.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BD814411B9CA51DA02EA8186 /* japanese-garden-autumn.jpg */; };
 		1084C85F476B2C5EB0582CBF /* Panels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62905D062521A7CC64D592BA /* Panels.swift */; };
+		1190E113DBE6000912834AA9 /* HandRecorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29F6CC16336809511C311BE0 /* HandRecorderTests.swift */; };
 		11C794030430803513B767C4 /* MediaMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BF024C3B411C1CCCC0C7D01 /* MediaMetadata.swift */; };
 		11DE11B2F262E90405DBEE7D /* Renderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3675F8D2A8455F705C68C25 /* Renderer.swift */; };
 		15ABF46890760A0AF897089C /* AfterglowWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C733774A6D18BA201F8F99F1 /* AfterglowWatchApp.swift */; };
@@ -52,11 +53,13 @@
 		857EA4E5040D4B46FF3FEE21 /* MoreGames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E5CFC81CF38C246ACC0B0C1 /* MoreGames.swift */; };
 		85FC0F60F815AACB5EB653D6 /* afterglow-helper.js in Resources */ = {isa = PBXBuildFile; fileRef = C4592C811D59569C81790593 /* afterglow-helper.js */; };
 		8600C1861C53352DF6521570 /* PolynomialRadialDistortion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 078E21E05BF54EC00E0F4308 /* PolynomialRadialDistortion.swift */; };
+		86F65B124ACBABDAB30DF4F6 /* HandRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4649A772A18A3841A8934513 /* HandRecorder.swift */; };
 		87FA55609E5C45D423B33A4C /* ViewerParams.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1258CEE15BE1B0F0A68046 /* ViewerParams.swift */; };
 		88FCEC9B63B18B6513909B86 /* TextEdit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F6DB3CC1730726AC2FC981E /* TextEdit.swift */; };
 		8A26420DC8EEC87E91BE44DA /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F383C9716F8214D0A4E65E7D /* Settings.swift */; };
 		8C25915865BFF7086BB43B56 /* BrowserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37D8895069D15A18068ACE71 /* BrowserTests.swift */; };
 		9053B9FD4E934468FB7313A1 /* RoomModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A988740926B41E19A4D4C598 /* RoomModel.swift */; };
+		90601BDD6F8C9C18EF89CCB5 /* HandRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = B34E470EBC8C6195D34AA4B7 /* HandRecording.swift */; };
 		9095BA84A3DC061A60F4CD65 /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9423C371E42B4C272012AA5 /* Dictation.swift */; };
 		91E95FC2F446BEEE1D5D8481 /* UltraWideController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F03EB15525A4EC358532B829 /* UltraWideController.swift */; };
 		92948FAE03293BBBA0990B08 /* AfterglowWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = C2CBEB733EE8BDABEA32779E /* AfterglowWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -163,6 +166,7 @@
 		229FF7FB92EB617B3FAE073F /* PlacesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacesApp.swift; sourceTree = "<group>"; };
 		27D58785E652A50828B3FA73 /* ARController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARController.swift; sourceTree = "<group>"; };
 		2934622527C2244ADFA7A160 /* TempoAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TempoAnalyzer.swift; sourceTree = "<group>"; };
+		29F6CC16336809511C311BE0 /* HandRecorderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandRecorderTests.swift; sourceTree = "<group>"; };
 		2B9E0657D69D500D52FC6B5D /* FileSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSource.swift; sourceTree = "<group>"; };
 		2FF03E1B459E1D5836DA6B32 /* HandSilhouetteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandSilhouetteTests.swift; sourceTree = "<group>"; };
 		318D2A1B213CEF1FE5055CA0 /* Scene3D.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene3D.swift; sourceTree = "<group>"; };
@@ -176,6 +180,7 @@
 		4402EC68CCA81B671B468EE8 /* LensDistortion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LensDistortion.swift; sourceTree = "<group>"; };
 		44A831ACB0D368CC926A366F /* WindowManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowManager.swift; sourceTree = "<group>"; };
 		45D18B331C2B01FABE57BF49 /* SkyboxGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyboxGenerator.swift; sourceTree = "<group>"; };
+		4649A772A18A3841A8934513 /* HandRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandRecorder.swift; sourceTree = "<group>"; };
 		4989145AE748679A0B8A0B1C /* afterglow-video-mirror.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "afterglow-video-mirror.js"; sourceTree = "<group>"; };
 		4E8489A5E30A7DFA44A45374 /* japanese-house-garden.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "japanese-house-garden.jpg"; sourceTree = "<group>"; };
 		5703D6F0702885C2F804B15B /* GameHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameHost.swift; sourceTree = "<group>"; };
@@ -208,6 +213,7 @@
 		B231E30F358ACE88A50B67AE /* HeadSmootherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadSmootherTests.swift; sourceTree = "<group>"; };
 		B2A07A7A60E0764F6995F5B5 /* AfterglowApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AfterglowApp.swift; sourceTree = "<group>"; };
 		B2EA5635963BE80E0B2E6C0B /* grand-library.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "grand-library.jpg"; sourceTree = "<group>"; };
+		B34E470EBC8C6195D34AA4B7 /* HandRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandRecording.swift; sourceTree = "<group>"; };
 		B3A196F31F5FF25325F5EEF5 /* beach-bungalows-sunset.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "beach-bungalows-sunset.jpg"; sourceTree = "<group>"; };
 		B6AC401557A336764D2FF405 /* pink-beach-town.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "pink-beach-town.jpg"; sourceTree = "<group>"; };
 		B81BBB54C49B3845F94E2832 /* Toolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Toolbar.swift; sourceTree = "<group>"; };
@@ -276,6 +282,7 @@
 			children = (
 				37D8895069D15A18068ACE71 /* BrowserTests.swift */,
 				F985A23AB158BB227036EFC0 /* GamesTests.swift */,
+				29F6CC16336809511C311BE0 /* HandRecorderTests.swift */,
 				2FF03E1B459E1D5836DA6B32 /* HandSilhouetteTests.swift */,
 				B231E30F358ACE88A50B67AE /* HeadSmootherTests.swift */,
 				DCF1B1551816943414CE5C4E /* LensDistortionTests.swift */,
@@ -503,6 +510,8 @@
 			isa = PBXGroup;
 			children = (
 				7854AEB3ED92FB2970560611 /* HandOverlay.swift */,
+				4649A772A18A3841A8934513 /* HandRecorder.swift */,
+				B34E470EBC8C6195D34AA4B7 /* HandRecording.swift */,
 				135AAF215BBE3C9874DB7911 /* HandTracker.swift */,
 			);
 			path = Hands;
@@ -752,6 +761,7 @@
 			files = (
 				8C25915865BFF7086BB43B56 /* BrowserTests.swift in Sources */,
 				CA5DD10BCE59171AD69681CF /* GamesTests.swift in Sources */,
+				1190E113DBE6000912834AA9 /* HandRecorderTests.swift in Sources */,
 				D2DE0CDB6F3606934460CD65 /* HandSilhouetteTests.swift in Sources */,
 				9CB61EB8DC68234EE67D85A2 /* HeadSmootherTests.swift in Sources */,
 				4752687B06DCC27E53D2DE95 /* LensDistortionTests.swift in Sources */,
@@ -785,6 +795,8 @@
 				DD58B4FD2C93E71F18D6592E /* Games.swift in Sources */,
 				D0FFAE6ED53FBCC1A1BE163C /* HandAccess.swift in Sources */,
 				5FADCF4942F922DF8FD0C5C4 /* HandOverlay.swift in Sources */,
+				86F65B124ACBABDAB30DF4F6 /* HandRecorder.swift in Sources */,
+				90601BDD6F8C9C18EF89CCB5 /* HandRecording.swift in Sources */,
 				F6FFC447E3208CC29FA6EAB3 /* HandTracker.swift in Sources */,
 				4D3F508B9617433579932D70 /* HeadSmoother.swift in Sources */,
 				E1962322F97DB95D45A90270 /* HeadsetTap.swift in Sources */,

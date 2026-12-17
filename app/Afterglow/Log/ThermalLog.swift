@@ -79,7 +79,8 @@ final class ThermalLog {
         }
     }
 
-    private static func name(_ state: ProcessInfo.ThermalState) -> String {
+    /// Also read off the main actor by the hand-trace recorder, which stamps each result with it.
+    nonisolated static func name(_ state: ProcessInfo.ThermalState) -> String {
         switch state {
         case .nominal: return "nominal"
         case .fair: return "fair"

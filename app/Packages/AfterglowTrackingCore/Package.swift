@@ -16,7 +16,8 @@ let package = Package(
         .target(name: "AfterglowTrackingCore"),
         .target(name: "HandSim", dependencies: ["AfterglowTrackingCore"]),
         .executableTarget(name: "handeval", dependencies: ["HandSim"]),
-        .testTarget(name: "AfterglowTrackingCoreTests", dependencies: ["AfterglowTrackingCore"]),
+        // Resources/ holds the committed golden trace; tests read it by path, so it is excluded from the target.
+        .testTarget(name: "AfterglowTrackingCoreTests", dependencies: ["AfterglowTrackingCore"], exclude: ["Resources"]),
         .testTarget(name: "HandSimTests", dependencies: ["HandSim", "AfterglowTrackingCore"]),
     ]
 )

@@ -69,48 +69,59 @@ final class Settings: ObservableObject {
     /// An experiment: open the ultra-wide camera through AVFoundation this many seconds after
     /// ARKit starts, to see whether ARKit keeps tracking beside it (0: never).
     let ultraTestSeconds: Int
+    /// Hand traces: record each detector result and what the solver made of it to Documents/HandTraces (landmarks and poses,
+    /// never images), to replay and score off the phone (docs/RECORDING.md). Off by default; on from the launch option
+    /// `TRACKREC` (`--ei TRACKREC 1`) or this switch in Settings. Not saved: a recording never starts by itself at a later launch.
+    @Published var trackRecording: Bool
     /// The phase-two grab demo (cubes to pinch), off unless asked for.
     let demo: Bool
     /// Phone view: a tap selects where it lands (1) instead of what the centre cursor is on (0).
     let tapAtPoint: Bool
 
     private var loading = true
+    private var persists = true
     private var options: [String: String] = [:]
 
-    private init() {
-        for (key, value) in ProcessInfo.processInfo.environment where key.hasPrefix("AFTERGLOW_") {
-            options[String(key.dropFirst("AFTERGLOW_".count))] = value
+    /// `launchOptions` replaces the `AFTERGLOW_*` environment and `persist: false` neither reads nor writes the saved values: for tests,
+    /// which build their own settings instead of touching the app's.
+    init(launchOptions: [String: String]? = nil, persist: Bool = true) {
+        persists = persist
+        if let launchOptions { options = launchOptions } else {
+            for (key, value) in ProcessInfo.processInfo.environment where key.hasPrefix("AFTERGLOW_") {
+                options[String(key.dropFirst("AFTERGLOW_".count))] = value
+            }
         }
-        passthrough = Self.read("passthrough", options: options, default: 0) != 0
-        renderScalePercent = min(max(Self.read("renderScale", options: options, default: 100), 25), 200)
-        targetFrameRate = Self.read("fps", options: options, default: 60)
-        extraPredictionMs = Self.read("predictionMs", options: options, default: 0)
-        headSmoothing = min(max(Self.read("headSmoothing", options: options, default: 50), 0), 100)
-        degreesOfFreedom = Self.read("dof", options: options, default: 6) == 3 ? 3 : 6
-        ultraWide = Self.read("camUltraWide", options: options, default: 1) != 0
-        occlusion = Self.read("occlusion", options: options, default: 1) != 0
-        depthPassthrough = Self.read("depthPassthrough", options: options, default: 1) != 0
-        surfaces = Self.read("surfaces", options: options, default: 0) != 0
-        thermalCap = Self.read("thermalCap", options: options, default: 1) != 0
-        cameraToEyesMm = SIMD3(Self.read("eyesX", options: options, default: 60),
-                               Self.read("eyesY", options: options, default: -10),
-                               Self.read("eyesZ", options: options, default: 66))
-        dumpAfterSeconds = Self.read("dump", options: options, default: 0)
+        passthrough = Self.read("passthrough", options: options, default: 0, saved: persist) != 0
+        renderScalePercent = min(max(Self.read("renderScale", options: options, default: 100, saved: persist), 25), 200)
+        targetFrameRate = Self.read("fps", options: options, default: 60, saved: persist)
+        extraPredictionMs = Self.read("predictionMs", options: options, default: 0, saved: persist)
+        headSmoothing = min(max(Self.read("headSmoothing", options: options, default: 50, saved: persist), 0), 100)
+        degreesOfFreedom = Self.read("dof", options: options, default: 6, saved: persist) == 3 ? 3 : 6
+        ultraWide = Self.read("camUltraWide", options: options, default: 1, saved: persist) != 0
+        occlusion = Self.read("occlusion", options: options, default: 1, saved: persist) != 0
+        depthPassthrough = Self.read("depthPassthrough", options: options, default: 1, saved: persist) != 0
+        surfaces = Self.read("surfaces", options: options, default: 0, saved: persist) != 0
+        thermalCap = Self.read("thermalCap", options: options, default: 1, saved: persist) != 0
+        cameraToEyesMm = SIMD3(Self.read("eyesX", options: options, default: 60, saved: persist),
+                               Self.read("eyesY", options: options, default: -10, saved: persist),
+                               Self.read("eyesZ", options: options, default: 66, saved: persist))
+        dumpAfterSeconds = Self.read("dump", options: options, default: 0, saved: persist)
         // A launch option only: the browser is an app the launcher opens, not a saved state.
         browserOpen = (options["web"].flatMap(Int.init) ?? 0) != 0
-        textScalePercent = min(max(Self.read("textScale", options: options, default: 220), 50), 300)
+        textScalePercent = min(max(Self.read("textScale", options: options, default: 220, saved: persist), 50), 300)
         launchURL = options["url"]
         actions = (options["actions"] ?? "").split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        assertedCold = Self.read("cold", options: options, default: 0) != 0
-        hands = Self.read("hands", options: options, default: 1) != 0
-        handHz = min(max(Self.read("handHz", options: options, default: 20), 1), 60)
-        handDepth = Self.read("handDepth", options: options, default: 1) != 0
-        showHands = Self.read("showHands", options: options, default: 1) != 0
+        assertedCold = Self.read("cold", options: options, default: 0, saved: persist) != 0
+        hands = Self.read("hands", options: options, default: 1, saved: persist) != 0
+        handHz = min(max(Self.read("handHz", options: options, default: 20, saved: persist), 1), 60)
+        handDepth = Self.read("handDepth", options: options, default: 1, saved: persist) != 0
+        showHands = Self.read("showHands", options: options, default: 1, saved: persist) != 0
         showHandsLive = showHands
-        handHzLive = min(max(Self.read("handHz", options: options, default: 20), 1), 60)
-        textScaleLive = min(max(Self.read("textScale", options: options, default: 220), 50), 300)
-        phoneView = Self.read("view", options: options, default: 0) != 0
-        ultraTestSeconds = Self.read("ultraTest", options: options, default: 0)
+        handHzLive = min(max(Self.read("handHz", options: options, default: 20, saved: persist), 1), 60)
+        textScaleLive = min(max(Self.read("textScale", options: options, default: 220, saved: persist), 50), 300)
+        phoneView = Self.read("view", options: options, default: 0, saved: persist) != 0
+        ultraTestSeconds = Self.read("ultraTest", options: options, default: 0, saved: persist)
+        trackRecording = ((options["TRACKREC"] ?? options["trackRec"]).flatMap(Int.init) ?? 0) != 0
         demo = (options["demo"].flatMap(Int.init) ?? 0) != 0
         tapAtPoint = (options["tapAtPoint"].flatMap(Int.init) ?? 0) != 0
         loading = false
@@ -118,14 +129,14 @@ final class Settings: ObservableObject {
         log("[Stereo] Launch options: \(given.isEmpty ? "none" : given)")
     }
 
-    private static func read(_ name: String, options: [String: String], default value: Int) -> Int {
+    private static func read(_ name: String, options: [String: String], default value: Int, saved persisted: Bool = true) -> Int {
         if let text = options[name], let number = Int(text) { return number }
-        if let saved = UserDefaults.standard.object(forKey: "setting." + name) as? Int { return saved }
+        if persisted, let saved = UserDefaults.standard.object(forKey: "setting." + name) as? Int { return saved }
         return value
     }
 
     private func save(_ name: String, _ value: Int) {
-        if loading { return }
+        if loading || !persists { return }
         UserDefaults.standard.set(value, forKey: "setting." + name)
     }
 }

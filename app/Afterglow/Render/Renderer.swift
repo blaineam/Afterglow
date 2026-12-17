@@ -51,6 +51,8 @@ final class Renderer {
     private(set) var windows: WindowManager?
     private var home: HomeMenu?
     private var settingsWindow: SettingsWindow?
+    /// Hand-trace recording: the switch, the badge and the label inputs (nil with hands off).
+    private(set) var handRecording: HandRecording?
     private var music: MusicApp?
     private(set) var lock: AppLock?
     private var pinchHeldFrames = 0
@@ -174,6 +176,7 @@ final class Renderer {
         let hands = settings.hands ? HandTracker(hertz: settings.handHz, useDepth: settings.handDepth) : nil
         self.source = Self.makeSource(dof: settings.degreesOfFreedom, device: device, hands: hands, settings: settings)
         self.sourceDof = settings.degreesOfFreedom
+        if hands != nil { handRecording = HandRecording(settings: settings, tracker: hands, device: device) }
 
         // The simulator's Metal has no vertex amplification: there each eye gets its own pass
         // into its slice (drawEyes), which is the same picture at twice the draw calls.
@@ -238,6 +241,7 @@ final class Renderer {
         if PlacesApp.hasSavedPlace, places == nil { makePlaces().restoreSaved() }
         keyboard = KeyboardPanel(device: device)
         controllers.start()
+        if let sink = handRecording?.sink { controllers.onLabel = { sink.press() } }
         watch.onSelect = { [weak self] in self?.tapRequests.value = 3 }
         watch.onScroll = { [weak self] dy in self?.crownTurned(dy: dy) }
         watch.start()
@@ -255,6 +259,8 @@ final class Renderer {
         settingsWindow.hasPasscode = { [weak self] in self?.lock?.isSet ?? false }
         settingsWindow.onSetPasscode = { [weak self] in self?.lock?.beginSettingNew() }
         settingsWindow.onRemovePasscode = { [weak self] in self?.lock?.removePasscode() }
+        settingsWindow.recording = handRecording
+        settingsWindow.onShareTraces = { [weak self] in self?.shareTraces() ?? .unavailable }
         self.settingsWindow = settingsWindow
         wireSource()
         let toolbar = Toolbar(device: device, settings: settings)
@@ -325,7 +331,7 @@ final class Renderer {
         case .games: aspect = 1600.0 / 760.0
         case .gameControls: aspect = 1600.0 / 300.0
         case .places: aspect = 1600.0 / 900.0
-        case .settings: aspect = 1.4
+        case .settings: aspect = SettingsWindow.aspect
         case .music: aspect = 1400.0 / 760.0
         case .home: aspect = 1600.0 / 900.0
         }
@@ -417,8 +423,25 @@ final class Renderer {
 
     var isPromptingForPlace: Bool { promptingForPlace }
     func endPlacePrompt() { promptingForPlace = false }
-    func appBackgrounded() { lock?.backgrounded() }
+    func appBackgrounded() { lock?.backgrounded(); handRecording?.appBackgrounded() }
     func appForegrounded() { lock?.foregrounded() }
+
+    /// Settings > Share traces: the system share sheet with every hand trace on the phone (AirDrop, Files, Mail). Nothing leaves the
+    /// phone unless the owner picks where here; the app itself never uploads. The sheet shows on the phone's screen, so take the
+    /// phone out of the viewer first (or fetch the files from Files > Afterglow > HandTraces).
+    @discardableResult
+    func shareTraces() -> TraceShareOutcome {
+        guard let handRecording, let root = uiWindow?.rootViewController else { return .unavailable }
+        let files = handRecording.files()
+        guard !files.isEmpty else { log("[TrackRec] Nothing to share: no traces yet"); return .nothingToShare }
+        var top = root
+        while let next = top.presentedViewController { top = next }
+        let sheet = UIActivityViewController(activityItems: files, applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = top.view
+        top.present(sheet, animated: true)
+        log("[TrackRec] Sharing \(files.count) trace file(s)")
+        return .presented
+    }
 
     func closeApp() {
         if let last = windows?.visible.last { windows?.close(last.kind) }
@@ -1376,6 +1399,10 @@ final class Renderer {
         }
         var quadBuffer: MTLBuffer?
         if lockedNow, let t = lock?.panel.texture { toolbarQuads.append((t, 23)) }
+        if let handRecording {
+            handRecording.tick(now: t2, head: headInWorld)
+            if let t = handRecording.badgeTexture { toolbarQuads.append((t, 29)) }
+        }
         for (texture, slot) in toolbarQuads { quads.append((nil, texture, SIMD4(1, 1, 1, 1), slot)) }
         if !quads.isEmpty {
             // Five quads' vertices in one buffer: the window, the chrome, the keyboard, the toolbar, the menu.
@@ -1402,6 +1429,7 @@ final class Renderer {
             vertices += games?.controlsPanel.pane.quad ?? BrowserWindow().quad  // 26
             vertices += games?.summaryPanel.pane.quad ?? BrowserWindow().quad   // 27
             vertices += toolbar?.tray.pane.quad ?? BrowserWindow().quad         // 28
+            vertices += handRecording?.badge.pane.quad ?? BrowserWindow().quad  // 29
             while quadBuffers.count < 3 { quadBuffers.append(device.makeBuffer(length: 65536, options: .storageModeShared)!) }
             quadBufferIndex = (quadBufferIndex + 1) % quadBuffers.count
             let buffer = quadBuffers[quadBufferIndex]

@@ -1,4 +1,5 @@
 import Metal
+import QuartzCore
 import SwiftUI
 
 /// The settings as a window of rows: each a name, a value and − and +, plus toggles. Display,
@@ -10,14 +11,38 @@ final class SettingsWindow {
     var onSetPasscode: (() -> Void)?
     var onRemovePasscode: (() -> Void)?
     var hasPasscode: () -> Bool = { false }
+    /// Hand-trace recording: its numbers for the rows, and the share sheet.
+    var recording: HandRecording?
+    /// Shares the traces and says what happened (the share sheet shows on the phone's screen, not in the viewer).
+    var onShareTraces: (() -> TraceShareOutcome)?
+    /// Seconds, for the arming timeout and the note; tests give their own.
+    var now: () -> Double = { CACurrentMediaTime() }
+    /// Delete takes two presses within `confirmWindow`: the first asks, the next does it; any other press, or the time running out, cancels.
+    private var confirmingDelete = false
+    private var armedAt = 0.0
+    static let confirmWindow = 3.0
+    /// What the Share row says for a moment after it was pressed (the sheet is on the phone's screen, which the viewer hides).
+    private var shareNote: String?
+    private var shareNoteAt = 0.0
+    static let noteSeconds = 3.0
+
+    /// The panel's size in pixels: the rows below are laid out in these units (they were fractions of 1100 before the recording rows).
+    static let pixelWidth: CGFloat = 1400
+    static let pixelHeight: CGFloat = 1320
+    /// The window's shape, for the renderer to open it with.
+    static let aspect = Float(pixelWidth / pixelHeight)
 
     init(device: MTLDevice, settings: Settings) {
         self.settings = settings
-        panel = ScenePanel(device: device, pixelWidth: 1400, pixelHeight: 1100)
+        panel = ScenePanel(device: device, pixelWidth: Int(Self.pixelWidth), pixelHeight: Int(Self.pixelHeight))
         layout()
     }
 
     func layout() {
+        // Time out a delete that was asked for and not confirmed, and the share note (this runs every frame while the window is open;
+        // a window closed meanwhile is covered by the time check in `press`).
+        if confirmingDelete, now() - armedAt > Self.confirmWindow { confirmingDelete = false }
+        if shareNote != nil, now() - shareNoteAt > Self.noteSeconds { shareNote = nil }
         var m: [ScenePanel.Button] = []
         let rows: [(String, String, String, String)] = [
             ("renderScale", String(localized: "Render scale"), "\(settings.renderScalePercent)%", "sparkles.tv"),
@@ -27,12 +52,15 @@ final class SettingsWindow {
             ("prediction", String(localized: "Head prediction"), String(localized: "+\(settings.extraPredictionMs) ms"), "clock"),
             ("smoothing", String(localized: "Head smoothing"), Self.smoothingName(settings.headSmoothing), "water.waves"),
         ]
-        var ry: CGFloat = 0.04
+        // Pixels, as fractions of the panel's height.
+        func y(_ px: CGFloat) -> CGFloat { px / Self.pixelHeight }
+        var ry: CGFloat = y(44)
+        let rowHeight = y(90.2)
         for (id, name, value, icon) in rows {
-            m.append(.init(id: "label:\(id)", rect: CGRect(x: 0.03, y: ry, width: 0.6, height: 0.082), label: name, wide: true, icon: icon, style: .row, value: value, accent: true))
-            m.append(.init(id: "minus:\(id)", rect: CGRect(x: 0.66, y: ry, width: 0.14, height: 0.082), label: "−", icon: "minus", style: .round))
-            m.append(.init(id: "plus:\(id)", rect: CGRect(x: 0.83, y: ry, width: 0.14, height: 0.082), label: "+", icon: "plus", style: .round))
-            ry += 0.092
+            m.append(.init(id: "label:\(id)", rect: CGRect(x: 0.03, y: ry, width: 0.6, height: rowHeight), label: name, wide: true, icon: icon, style: .row, value: value, accent: true))
+            m.append(.init(id: "minus:\(id)", rect: CGRect(x: 0.66, y: ry, width: 0.14, height: rowHeight), label: "−", icon: "minus", style: .round))
+            m.append(.init(id: "plus:\(id)", rect: CGRect(x: 0.83, y: ry, width: 0.14, height: rowHeight), label: "+", icon: "plus", style: .round))
+            ry += y(101.2)
         }
         let toggles: [(String, String, Bool)] = [
             ("passthrough", String(localized: "Passthrough"), settings.passthrough),
@@ -43,15 +71,26 @@ final class SettingsWindow {
             ("depth", String(localized: "3D passthrough"), settings.depthPassthrough),
             ("phone", String(localized: "Phone view"), settings.phoneView),
             ("passcode", String(localized: "Passcode"), hasPasscode()),
+            ("trackrec", String(localized: "Record hand traces"), settings.trackRecording),
         ]
         for (i, (id, label, on)) in toggles.enumerated() {
-            m.append(.init(id: "toggle:\(id)", rect: CGRect(x: 0.03 + CGFloat(i % 2) * 0.485, y: 0.60 + CGFloat(i / 2) * 0.095, width: 0.465, height: 0.088),
+            m.append(.init(id: "toggle:\(id)", rect: CGRect(x: 0.03 + CGFloat(i % 2) * 0.485, y: y(660 + CGFloat(i / 2) * 104.5), width: 0.465, height: y(96.8)),
                            label: label, wide: true, style: .row, value: on ? String(localized: "On") : String(localized: "Off"), accent: on))
         }
-        panel.set(buttons: m, version: "settings|\(rows.map { $0.2 }.joined())|\(toggles.map { "\($0.2)" }.joined())")
+        // The recording's files: how many and how big (a row that only shows), then share and delete (Documents/HandTraces, also in Files).
+        let saved = recording?.summary ?? "-"
+        m.append(.init(id: "traces:info", rect: CGRect(x: 0.03 + 0.485, y: y(660 + 4 * 104.5), width: 0.465, height: y(96.8)),
+                       label: String(localized: "Saved traces"), wide: true, style: .row, value: saved))
+        m.append(.init(id: "traces:share", rect: CGRect(x: 0.03, y: y(660 + 5 * 104.5), width: 0.465, height: y(96.8)),
+                       label: shareNote ?? String(localized: "Share traces"), wide: true, icon: "square.and.arrow.up", style: .row, accent: shareNote != nil))
+        m.append(.init(id: "traces:delete", rect: CGRect(x: 0.03 + 0.485, y: y(660 + 5 * 104.5), width: 0.465, height: y(96.8)),
+                       label: confirmingDelete ? String(localized: "Tap again to delete") : String(localized: "Delete traces"), wide: true, icon: "trash",
+                       style: .row, accent: confirmingDelete))
+        panel.set(buttons: m, version: "settings|\(rows.map { $0.2 }.joined())|\(toggles.map { "\($0.2)" }.joined())|\(saved)|\(confirmingDelete)|\(shareNote ?? "")")
     }
 
     func press(_ id: String) {
+        if id != "traces:delete" { confirmingDelete = false }
         switch id {
         case "minus:renderScale": settings.renderScalePercent = max(25, settings.renderScalePercent - 10)
         case "plus:renderScale": settings.renderScalePercent = min(200, settings.renderScalePercent + 10)
@@ -73,6 +112,22 @@ final class SettingsWindow {
         case "toggle:depth": settings.depthPassthrough.toggle()
         case "toggle:phone": settings.phoneView.toggle()
         case "toggle:passcode": if hasPasscode() { onRemovePasscode?() } else { onSetPasscode?() }
+        case "toggle:trackrec": settings.trackRecording.toggle()
+        case "traces:share":
+            switch onShareTraces?() {
+            case .presented: shareNote = String(localized: "Sheet is on the phone screen")
+            case .nothingToShare: shareNote = String(localized: "No traces yet")
+            case .unavailable, nil: shareNote = String(localized: "Share is not available here")
+            }
+            shareNoteAt = now()
+        case "traces:delete":
+            if confirmingDelete, now() - armedAt <= Self.confirmWindow {
+                recording?.deleteTraces()
+                confirmingDelete = false
+            } else {
+                confirmingDelete = true
+                armedAt = now()
+            }
         default: break
         }
         layout()
@@ -89,6 +144,6 @@ final class SettingsWindow {
     }
 
     func render() {
-        panel.render(ButtonsView(size: CGSize(width: 1400, height: 1100), buttons: panel.buttons, hovered: panel.hovered, title: nil, titleHighlight: false))
+        panel.render(ButtonsView(size: CGSize(width: Self.pixelWidth, height: Self.pixelHeight), buttons: panel.buttons, hovered: panel.hovered, title: nil, titleHighlight: false))
     }
 }

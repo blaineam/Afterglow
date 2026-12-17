@@ -37,19 +37,34 @@ public enum Runner {
     /// the fingertips touch under 1.5 cm and have parted past 3 cm, with the band between as a hold.
     public static let truthCloseDistance: Float = 0.015, truthOpenDistance: Float = 0.03
 
+    /// Runs a scenario and also exports it as a trace of the hands slice (with ground truth and
+    /// pinch labels made from it). The solver is given what the device recorder gives it (`TraceInput`:
+    /// rounded input, the depth it reads logged), so the exported fused output is what a replay
+    /// of the file gives, bit for bit.
+    public static func runTraced(_ scenario: Scenario, config: RunConfig) -> (frames: [Frame], trace: HandTrace) {
+        var recorder: TraceRecorder? = TraceRecorder(scenario: scenario, config: config)
+        let frames = run(scenario, config: config, recorder: &recorder)
+        return (frames, recorder!.trace)
+    }
+
     public static func run(_ scenario: Scenario, config: RunConfig) -> [Frame] {
+        var none: TraceRecorder? = nil
+        return run(scenario, config: config, recorder: &none)
+    }
+
+    static func run(_ scenario: Scenario, config: RunConfig, recorder: inout TraceRecorder?) -> [Frame] {
         let camera = SimCamera()
         var detector = DetectorModel(noise: config.noise, camera: camera, seed: config.seed)
         var delayRNG = SeededRNG(seed: config.seed ^ 0xD1CE)
         var depthRNG = SeededRNG(seed: config.seed ^ 0xDEE7)
-        let solver = HandSolver()
+        let solver = recorder.map { ReplayDriver.makeSolver($0.trace.header) } ?? HandSolver()
         if config.webxr { solver.pinchStartResults = 4 }
         let every = max(1, renderHz / config.detectorHz)
         let steps = Int(scenario.duration * Double(renderHz))
         let baseDelay = Int((config.noise.delaySeconds * Double(renderHz)).rounded())
         var frames: [Frame] = []
         var truthPinch: [Int: Bool] = [:]
-        var pending: [(deliverAt: Int, raws: [RawHand], context: FrameContext)] = []
+        var pending: [(deliverAt: Int, raws: [RawHand], context: FrameContext, truth: [Frame.Truth])] = []
         var lastDeliver = 0
         var depthHistory: [[(min: SIMD2<Float>, max: SIMD2<Float>, depth: Float)]] = []
         frames.reserveCapacity(steps)
@@ -92,10 +107,23 @@ public enum Runner {
                 let jitter = baseDelay > 0 ? Int(delayRNG.next() % 3) - 1 : 0
                 let at = max(k + max(baseDelay + jitter, 0), lastDeliver)
                 lastDeliver = at
-                pending.append((at, raws, context))
+                pending.append((at, raws, context, truth))
             }
             while let first = pending.first, first.deliverAt <= k {
-                solver.ingest(first.raws, frame: first.context, detectorMs: 5)
+                if recorder != nil {
+                    // The same path the device recorder takes: the solver is given the rounded input, the depth it reads is logged, and
+                    // the frame stored is built from what it was given and asked.
+                    let given = TraceInput.quantized(first.raws, frame: first.context)
+                    solver.ingest(given.seen, frame: given.frame, detectorMs: 5)
+                    let arrival = TraceInput.time(epoch + t)
+                    var frame = TraceFrame.capture(given.seen, frame: given.frame, arrivalTime: arrival)
+                    let output = solver.handsWithSlots(at: arrival)
+                    frame.fused = output.map { TraceFused(slot: $0.slot, state: $0.state) }
+                    frame.truth = first.truth.map { TraceTruth(id: $0.id, isRight: $0.isRight, inView: $0.inView, pinched: $0.pinched, depth: $0.depth, joints: $0.joints) }
+                    recorder!.add(frame)
+                } else {
+                    solver.ingest(first.raws, frame: first.context, detectorMs: 5)
+                }
                 pending.removeFirst()
             }
             frames.append(Frame(time: t, truth: truth, output: solver.handsWithSlots(at: epoch + t)))

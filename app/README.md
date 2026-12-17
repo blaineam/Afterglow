@@ -452,7 +452,10 @@ it reaches the camera's edge.
   the open ones), a lock button; launching closes Home.
 - **Settings** (`Home/SettingsWindow.swift`): render scale, frame rate, browser text, hand rate,
   head prediction as rows with − and +; passthrough, hands, 6DoF/3DoF, surfaces, occlusion and
-  the passcode as toggles.
+  the passcode as toggles. Hand-trace recording (see [docs/RECORDING.md](../docs/RECORDING.md)):
+  **Record hand traces** (a toggle, off at each launch), **Saved traces** (how many files and
+  how big), **Share traces** (the share sheet, which shows on the phone's screen: the row says so)
+  and **Delete traces** (press twice within 3 seconds; it spares the file being written).
 - **Lock** (`Home/AppLock.swift`): a six-digit passcode kept as `salt$hash` in the Keychain (the
   Unity app's format); asked for at launch, after a minute in the background, and when the
   phone is perfectly still for ten seconds (a head holding a viewer never is; a phone on a
@@ -713,6 +716,7 @@ screen shows a control strip for the first four, whose values are kept between r
 | `actions` | – | a test script: `wait N; press <button>; type <text>; key <Backspace\|Clear\|Enter>; look <yaw> <pitch>; tap; dump; screenshot; immersive; end; js <expr>; record <eye>; fakeplanes; fakehand <1\|0\|punch\|off>; open <window>; lock; voice; shot <name>; world <n>; press win:<window>:<move\|larger\|smaller\|minimize\|close>` |
 | `cold` | 0 | 1 vouches the phone is cold, so `[Thermal]` times the run from cold despite a recent run |
 | `hands`, `handHz`, `handDepth`, `showHands` | 1, 20, 1, 1 | hand tracking on, its image rate, LiDAR depth for the hands, the hands drawn |
+| `TRACKREC` | 0 | 1 records hand traces from launch (also Settings > Record hand traces): landmarks and poses to `Documents/HandTraces`, never images; see [docs/RECORDING.md](../docs/RECORDING.md) |
 
 ## Phase 1 run (iPhone 18 Pro Max, 2026-11-06)
 

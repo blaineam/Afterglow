@@ -176,6 +176,17 @@ public final class HandSolver {
         logger = log
     }
 
+    /// Back to a solver that has seen nothing: no hands, the typical palm size, no learned state. `pinchStartResults` stays. A recording
+    /// starts from this, so its file replays from a new solver exactly (everything the solver carries between results is cleared here).
+    public func reset() {
+        palmSize = Self.typicalPalmSize
+        slots = [Slot(), Slot()]
+        images = 0; visionMs = 0; handsSeen = 0
+        confidenceMin = 1; confidenceMax = 0; distanceMin = 100; distanceMax = 0
+        depthSamples = 0; wristsPutBack = 0; depthTaught = 0; pinches = 0; swaps = 0; edgeOn = 0; rejected = 0
+        lastBlockedLog = 0; loggedDepth = false; lastLog = 0
+    }
+
     /// The hands as of `time`: the latest results moved on by their speed.
     public func hands(at time: Double) -> [TrackedHandState] {
         handsWithSlots(at: time).map(\.state)
@@ -190,8 +201,9 @@ public final class HandSolver {
                 let other = slots.first { $0 !== slot && $0.state != nil && time - $0.lastSeen <= Self.graceSeconds }
                 let overlapping = other.map { simd_distance($0.state!.joints[HandGeometry.wrist], state.joints[HandGeometry.wrist]) < Self.overlapDistance } ?? false
                 if !(overlapping && time - slot.lastSeen <= Self.overlapHoldSeconds) {
-                    slot.state = nil
-                    slot.lostAt = time
+                    // Gone as of `time`. Not recorded here: reading must not change what the next
+                    // result sees, or the output would depend on how often the app polls
+                    // (found 2026-12-16 while building replay; `expireLostSlots` does it, at results).
                     continue
                 }
                 // Hidden behind the other hand: shown where it was, not moved on.
@@ -209,6 +221,22 @@ public final class HandSolver {
         return result
     }
 
+    /// Drops the slots whose grace (or overlap hold) has run out as of `now`, noting when.
+    private func expireLostSlots(at now: Double, except used: Set<Int>) {
+        for (s, slot) in slots.enumerated() where !used.contains(s) && slot.state != nil {
+            if now - slot.lastSeen > Self.graceSeconds {
+                let other = slots.first { $0 !== slot && $0.state != nil && now - $0.lastSeen <= Self.graceSeconds }
+                let overlapping = other.map { simd_distance($0.state!.joints[HandGeometry.wrist], slot.state!.joints[HandGeometry.wrist]) < Self.overlapDistance } ?? false
+                if !(overlapping && now - slot.lastSeen <= Self.overlapHoldSeconds) {
+                    slot.state = nil
+                    // When the grace ran out, not when this result came: it must not depend on
+                    // how long the detector was silent.
+                    slot.lostAt = slot.lastSeen + Self.graceSeconds
+                }
+            }
+        }
+    }
+
     /// Takes one image's detections. `visionMs` is what the detector took, for the log only.
     public func ingest(_ seen: [RawHand], frame: FrameContext, detectorMs ms: Double) {
         let width = frame.width
@@ -218,6 +246,11 @@ public final class HandSolver {
         let cameraToWorld = frame.cameraToWorld
         let now = frame.timestamp
         let depthGrid = frame.depth
+
+        // Slots whose grace has run out are gone before this result is matched, as they were when
+        // the app polled after every frame; done here, at the result's time, so it cannot depend
+        // on when anyone polled.
+        expireLostSlots(at: now, except: [])
 
         images += 1
         visionMs += ms
@@ -538,16 +571,7 @@ public final class HandSolver {
             distanceMax = max(distanceMax, depth)
         }
         // Slots not seen this image keep their state until the grace runs out (hands(at:)).
-        for (s, slot) in slots.enumerated() where !used.contains(s) && slot.state != nil {
-            if now - slot.lastSeen > Self.graceSeconds {
-                let other = slots.first { $0 !== slot && $0.state != nil && now - $0.lastSeen <= Self.graceSeconds }
-                let overlapping = other.map { simd_distance($0.state!.joints[HandGeometry.wrist], slot.state!.joints[HandGeometry.wrist]) < Self.overlapDistance } ?? false
-                if !(overlapping && now - slot.lastSeen <= Self.overlapHoldSeconds) {
-                    slot.state = nil
-                    slot.lostAt = now
-                }
-            }
-        }
+        expireLostSlots(at: now, except: used)
 
         if now - lastLog >= 5 {
             let elapsed = lastLog == 0 ? 5 : now - lastLog

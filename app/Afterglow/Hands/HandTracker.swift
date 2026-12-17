@@ -30,6 +30,20 @@ final class HandTracker: @unchecked Sendable {
     private var ciContext: CIContext?
     private var useCIImage = false
 
+    /// The hand-trace recorder while one is running (Settings > Record hand traces, or the launch option `TRACKREC`), else nil.
+    /// Set from the main actor, read on the hands queue under `lock`.
+    /// Attaching a recorder resets the solver (it starts from nothing, as a replay does), so a recording's file replays exactly: the live
+    /// solver otherwise carries a learned palm size, filters and slots that the file does not hold.
+    var recorder: HandRecorder? {
+        get { lock.lock(); defer { lock.unlock() }; return recorderStorage }
+        set {
+            lock.lock(); defer { lock.unlock() }
+            if newValue != nil, recorderStorage !== newValue { solver.reset() }
+            recorderStorage = newValue
+        }
+    }
+    private var recorderStorage: HandRecorder?
+
     /// Results in a row a pinch needs to start; three, four in a WebXR session.
     var pinchStartResults: Int {
         get { lock.lock(); defer { lock.unlock() }; return solver.pinchStartResults }
@@ -132,9 +146,25 @@ final class HandTracker: @unchecked Sendable {
                                    focalLength: SIMD2(k.columns.0.x, k.columns.1.y), principalPoint: SIMD2(k.columns.2.x, k.columns.2.y),
                                    cameraToWorld: frame.cameraTransform,
                                    depth: useDepth ? frame.sceneDepth.map { ARDepthGrid(sceneDepth: $0) } : nil)
+        // The solver and its output under the lock; the recorder's work (quantizing the landmarks and handing the result to its own
+        // queue) after it is released, so the render thread, which reads the hands under the same lock every frame, never waits on it.
+        var tap: (() -> Void)?
         lock.lock()
-        defer { lock.unlock() }
-        solver.ingest(seen, frame: context, detectorMs: ms)
+        if let recorder = recorderStorage {
+            // Recording: the solver is given what the file will hold (rounded to its fixed-point numbers, with the depth it is asked logged),
+            // so the file replays as exactly what the solver did, and the recorder gets the result and the output read at its arrival.
+            // Landmarks and numbers only: the pixel buffer never leaves this method.
+            let given = recorder.solverInput(seen, frame: context)
+            solver.ingest(given.seen, frame: given.frame, detectorMs: ms)
+            let arrival = recorder.arrivalTime()
+            let fused = solver.handsWithSlots(at: arrival)
+            let state = frame.trackingState
+            tap = { recorder.tap(seen: given.seen, frame: given.frame, arrival: arrival, fused: fused, trackingState: state) }
+        } else {
+            solver.ingest(seen, frame: context, detectorMs: ms)
+        }
+        lock.unlock()
+        tap?()
     }
 
     private func performThroughCoreImage(_ frame: HandImage) throws {

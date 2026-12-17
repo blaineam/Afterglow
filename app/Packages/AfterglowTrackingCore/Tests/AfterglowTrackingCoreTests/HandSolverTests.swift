@@ -154,10 +154,10 @@ final class HandSolverTests: XCTestCase {
         let a = R.hand(at: SIMD2(940, 720), chirality: .left), b = R.hand(at: SIMD2(980, 720), chirality: .right)
         let t = R.feed(solver, [a, b], count: 4)
         let last = t - 0.05
-        // Only one of them is seen from now on, and they are a few centimetres apart.
-        _ = R.feed(solver, [b], count: 1, from: last + 1.0)
+        // Only one of them is seen from now on (at 20 Hz, as a live detector would), and they are a few centimetres apart.
+        _ = R.feed(solver, [b], count: 21, from: last + 0.05)
         XCTAssertEqual(solver.hands(at: last + 1.0).count, 2, "kept past the 0.6 s grace: it is beside the other hand")
-        _ = R.feed(solver, [b], count: 1, from: last + 2.2)
+        _ = R.feed(solver, [b], count: 25, from: last + 1.05)
         XCTAssertEqual(solver.hands(at: last + 2.2).count, 1, "dropped after 2 s")
     }
 

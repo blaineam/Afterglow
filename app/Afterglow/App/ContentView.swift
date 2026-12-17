@@ -123,6 +123,7 @@ final class MetalLayerView: UIView, UIKeyInput {
             model?.renderer?.attach(window: window)
             if let device = model?.renderer?.device { metalLayer.device = device }
             installGestures()
+            model?.renderer?.handRecording?.installButtons(on: self)
             updateDrawableSize()
             startDisplayLink()
         } else {

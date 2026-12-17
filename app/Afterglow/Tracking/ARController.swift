@@ -164,12 +164,22 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
 
     // MARK: ARSessionDelegate
 
+    /// The names the hand-trace format uses for ARKit's tracking state.
+    static func trackingName(_ state: ARCamera.TrackingState) -> String {
+        switch state {
+        case .normal: return "normal"
+        case .notAvailable: return "notAvailable"
+        case .limited: return "limited"
+        }
+    }
+
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         let pose = PoseSample(timestamp: frame.timestamp, transform: frame.camera.transform)
         predictor.arrived(pose)
         hands?.submit(HandImage(pixelBuffer: frame.capturedImage, timestamp: frame.timestamp, intrinsics: frame.camera.intrinsics,
                                 width: CVPixelBufferGetWidth(frame.capturedImage), height: CVPixelBufferGetHeight(frame.capturedImage),
-                                cameraTransform: frame.camera.transform, sceneDepth: frame.sceneDepth))
+                                cameraTransform: frame.camera.transform, sceneDepth: frame.sceneDepth,
+                                trackingState: Self.trackingName(frame.camera.trackingState)))
 
         var captured: CapturedFrame?
         // The iPhone 18 Pro Max delivers x420, 10-bit video-range samples left-justified in 16-bit

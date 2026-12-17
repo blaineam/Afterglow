@@ -21,7 +21,13 @@ final class Controllers: @unchecked Sendable {
 
     private let lock = NSLock()
     private var state = State()
-    private var pressedA = false, pressedB = false, pressedMenu = false
+    private var pressedA = false, pressedB = false, pressedMenu = false, pressedX = false
+    /// The X button, while a hand-trace recording runs: the owner's pinch label (set by the recording; nil otherwise, so X does nothing).
+    var onLabel: (@Sendable () -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return labelHandler }
+        set { lock.lock(); labelHandler = newValue; lock.unlock() }
+    }
+    private var labelHandler: (@Sendable () -> Void)?
     private var observers: [NSObjectProtocol] = []
 
     func start() {
@@ -71,7 +77,11 @@ final class Controllers: @unchecked Sendable {
             self.pressedA = g.buttonA.isPressed
             self.pressedB = g.buttonB.isPressed
             self.pressedMenu = g.buttonMenu.isPressed
+            let labelPress = g.buttonX.isPressed && !self.pressedX
+            self.pressedX = g.buttonX.isPressed
+            let onLabel = self.labelHandler
             self.lock.unlock()
+            if labelPress { onLabel?() }
         }
     }
 
