@@ -38,9 +38,13 @@ final class FailureModePinTests: XCTestCase {
         XCTAssertEqual(webxr - native, 50, accuracy: 20)
     }
 
-    func testOverlappingHandsSwapSlots() {
-        XCTAssertGreaterThanOrEqual(row("clasp_overlap|none|native")["slotSwaps"] ?? 0, 2)
-        XCTAssertGreaterThanOrEqual(row("clasp_overlap|lidar|native")["slotSwaps"] ?? 0, 2)
+    /// Regression guard (was a pin on the failure: 4-7 swaps a clasp). M2 fix 2: the slots are paired by least total
+    /// distance on the predicted wrist, so the second hand cannot take the first one's slot. Some swaps remain (a hand
+    /// merged into the other's observation, then found again), so the bound is not zero.
+    func testOverlappingHandsSwapSlotsFarLessThanTheOneAtATimePairingDid() {
+        XCTAssertLessThan(row("clasp_overlap|none|native")["slotSwaps"] ?? .infinity, 3)
+        XCTAssertLessThan(row("clasp_overlap|lidar|native")["slotSwaps"] ?? .infinity, 3)
+        XCTAssertLessThan(row("pinch_hidden_behind_hand|lidar|native")["slotSwaps"] ?? .infinity, 1)
     }
 
     func testWithoutDepthTheHandIsPlacedFarWorseThanWithIt() {

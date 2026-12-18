@@ -67,6 +67,8 @@ public final class HandSolver {
     /// (owner, 2026-11-06; the Unity app notes the same). It is kept this long, where it was.
     private static let overlapHoldSeconds = 2.0
     private static let overlapDistance: Float = 0.15
+    /// Slot matching: a hand Vision calls the opposite side to a slot's settled handedness costs this share of the image's width.
+    private static let sideMismatchPixels: Float = 0.03
     private static let handednessBlend: Float = 0.1   // slower than the Unity app's 0.2: Vision's chirality flips more often than its landmarker's did
     private static let typicalPalmSize: Float = 0.055
     private static let minPalmSize: Float = 0.04
@@ -271,21 +273,43 @@ public final class HandSolver {
             assigned[0] = trackedSlots[0]
             used.insert(trackedSlots[0])
         } else {
+            // Minimum total cost over every way of pairing hands seen with slots (two of each at most,
+            // so every pairing is tried): the distance, in the image, from a slot's wrist moved on to this
+            // image's time to the hand's wrist, plus a penalty for a hand Vision calls the other side to
+            // the one the slot has settled on. Taken one hand at a time, two hands close together took
+            // each other's slot when the first one's nearest was the other's (found by the scorer's
+            // clasp and crossing scenes). More pairs beat fewer; a pair past the gate is not a pair.
+            var cost = [[Float?]](repeating: [Float?](repeating: nil, count: slots.count), count: seen.count)
+            let toCamera = cameraToWorld.inverse
             for (i, hand) in seen.enumerated() {
-                var best: (Int, Float)?
-                for (s, slot) in slots.enumerated() where !used.contains(s) {
+                let seenRight: Float? = hand.chirality == .right ? 1 : hand.chirality == .left ? 0 : nil
+                for (s, slot) in slots.enumerated() {
                     guard let state = slot.state else { continue }
-                    let wristWorld = state.joints[HandGeometry.wrist]
-                    let inCamera = (cameraToWorld.inverse * SIMD4(wristWorld, 1)).xyz
+                    let dt = Float(min(max(now - slot.imageTime, 0), Self.maxPredictionSeconds)) * Self.predictionGain
+                    let wristWorld = state.joints[HandGeometry.wrist] + slot.velocity * dt
+                    let inCamera = (toCamera * SIMD4(wristWorld, 1)).xyz
                     guard inCamera.z < 0 else { continue }
                     let projected = SIMD2(inCamera.x, -inCamera.y) / -inCamera.z * focal + principal
                     let d = simd_distance(projected, hand.landmarks[HandGeometry.wrist])
-                    if d < Float(width) * 0.4 && (best == nil || d < best!.1) { best = (s, d) }
+                    guard d < Float(width) * 0.4 else { continue }
+                    let sideMismatch = seenRight.map { abs(slot.handedness - $0) } ?? 0
+                    cost[i][s] = d + sideMismatch * Self.sideMismatchPixels * Float(width)
                 }
-                if let best {
-                    assigned[i] = best.0
-                    used.insert(best.0)
+            }
+            var best: (pairs: Int, cost: Float, choice: [Int?])?
+            func search(_ i: Int, _ taken: Set<Int>, _ pairs: Int, _ total: Float, _ choice: [Int?]) {
+                if i == seen.count {
+                    if best == nil || pairs > best!.pairs || (pairs == best!.pairs && total < best!.cost) { best = (pairs, total, choice) }
+                    return
                 }
+                search(i + 1, taken, pairs, total, choice + [nil])
+                for s in slots.indices where !taken.contains(s) {
+                    if let c = cost[i][s] { search(i + 1, taken.union([s]), pairs + 1, total + c, choice + [s]) }
+                }
+            }
+            search(0, [], 0, 0, [])
+            for (i, s) in (best?.choice ?? []).enumerated() {
+                if let s { assigned[i] = s; used.insert(s) }
             }
         }
         for i in seen.indices where assigned[i] == nil {

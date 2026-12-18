@@ -209,6 +209,18 @@ final class HandSolverTests: XCTestCase {
         XCTAssertGreaterThan(states[1].joints[HandGeometry.wrist].x, 0)
     }
 
+    func testSlotsArePairedByTheLeastTotalDistanceNotTheFirstHandsNearest() throws {
+        // Slot 0 at x 300 and slot 1 at x 900; then the hands are seen at 780 and 930. The first hand's nearest slot is slot 1
+        // (120 px against 480) but the second hand is 30 px from it and 630 from slot 0: one at a time the second hand took
+        // slot 0 and the slots swapped (the scorer's clasp scene); together, 480 + 30 beats 120 + 630.
+        let solver = HandSolver()
+        var t = R.feed(solver, [R.hand(at: SIMD2(300, 720)), R.hand(at: SIMD2(900, 720))], count: 4)
+        t = R.feed(solver, [R.hand(at: SIMD2(780, 720)), R.hand(at: SIMD2(930, 720))], count: 1, from: t)   // one result: the filters have not caught up
+        let states = solver.hands(at: t)
+        XCTAssertEqual(states.count, 2)
+        XCTAssertLessThan(states[0].joints[HandGeometry.wrist].x, states[1].joints[HandGeometry.wrist].x, "slot 0 kept the left hand")
+    }
+
     func testOneHandSeenAndOneTrackedAreTheSameHandWhereverItWent() throws {
         let solver = HandSolver()
         var t = R.feed(solver, [R.hand(at: SIMD2(700, 720))], count: 3)

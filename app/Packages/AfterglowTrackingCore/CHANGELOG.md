@@ -7,6 +7,17 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **Slots are paired by least total distance on the predicted wrist (M2 fix 2).** Hands seen are matched to slots
+  together (every pairing tried, two of each at most; more pairs beat fewer; the 0.4-width gate stays) with cost =
+  image distance from the slot's wrist moved on to the image's time, plus 0.03 of the image's width for a hand
+  Vision calls the other side to the slot's settled handedness. Before, each hand took its nearest slot in turn,
+  so two hands close together swapped when the first one's nearest slot was the second's. Held-out seeds 101-104,
+  slot swaps: clasp_overlap 3.8 to 1.5 (LiDAR) and 4.0 to 0.7 (no depth); pinch_hidden_behind_hand 3.0 to 0 and 1.7 to 0;
+  two_hand_cross stays 0. Baseline (seeds 11-44): clasp 3.7 and 5.7 to 1.8 and 1.8; handedness correct in clasp
+  0.75 to 0.98, pinch F1 0.61 to 0.76. Nothing regresses past tolerance. The 0.03 side weight was picked from
+  {0, 0.03, 0.1}: 0 swaps least on the baseline seeds but adds one false pinch in a held-out clasp run (past tolerance),
+  0.1 adds a swap in crossing; the choice looked at the held-out guard, so the held-out numbers are a little optimistic.
+
 - **Scorer: no lag for a hand whose slot swapped.** A swap puts the output on the hand at once, which reads as no
   lag: the clasp rows' 10-15 ms became 35-55 ms (the filters' real lag, with the same output between swaps) when a
   fix stopped the slots swapping. Such a hand is not given a lag; the clasp rows have none now.
