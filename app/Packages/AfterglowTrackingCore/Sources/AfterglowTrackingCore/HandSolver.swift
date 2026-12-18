@@ -71,6 +71,8 @@ public final class HandSolver {
     private static let sideMismatchPixels: Float = 0.03
     private static let handednessBlend: Float = 0.1   // slower than the Unity app's 0.2: Vision's chirality flips more often than its landmarker's did
     private static let typicalPalmSize: Float = 0.055
+    /// The index-to-little-finger knuckle line of the hand the palm size describes: 1.075 palm spans, as the sim's and MediaPipe's flat hands have it.
+    private static let typicalKnuckleWidth: Float = 0.055 * 1.075
     private static let minPalmSize: Float = 0.04
     private static let maxPalmSize: Float = 0.075
     private static let palmSizeRate: Float = 0.005   // slower than the Unity app's 0.02: a flat shape's span moves with the hand's tilt, and the size ran to its limits either way
@@ -133,6 +135,8 @@ public final class HandSolver {
         var boneLengths: [Float] = []
         var boneResults = 0
         var lastSpan: Float = 0
+        /// The widest the knuckle line has been against the wrist-to-knuckle length, for how far the palm is turned without a depth.
+        var aspectSeen: Float = 0
         var rejectedRun = 0
     }
 
@@ -356,6 +360,7 @@ public final class HandSolver {
                 slots[fresh].tipGaps = []
                 slots[fresh].boneResults = 0
                 slots[fresh].lastSpan = 0
+                slots[fresh].aspectSeen = 0
                 slots[fresh].rejectedRun = 0
             } else if let stale = slots.indices.first(where: { !used.contains($0) }) {
                 // Every slot is tracked and this hand matched none: the unmatched slot is the stale
@@ -576,15 +581,32 @@ public final class HandSolver {
             let tipConfidences = (hand.confidences[HandGeometry.thumbTip], hand.confidences[HandGeometry.indexTip])
             let tipsSeen = min(tipConfidences.0, tipConfidences.1) >= Self.seenTipConfidence
                 || (max(tipConfidences.0, tipConfidences.1) >= Self.sureTipConfidence && min(tipConfidences.0, tipConfidences.1) >= Self.hiddenTipConfidence)
+            // Turned about its long axis the palm's width shrinks and its length does not: the width against the length, over the
+            // largest this hand has shown, is how open to the camera it is when no depth is read, and the same story as above.
+            let knuckleWidth = simd_distance(hand.landmarks[5], hand.landmarks[17])
+            let palmLength = simd_distance(hand.landmarks[HandGeometry.wrist], hand.landmarks[9])
+            if palmLength > 1 && knuckleWidth > 0 {
+                let aspect = knuckleWidth / palmLength
+                let ceiling = slot.aspectSeen > 0 ? slot.aspectSeen * 1.03 : aspect
+                slot.aspectSeen = min(max(slot.aspectSeen * 0.995, aspect), ceiling)
+                openness = min(openness, aspect / slot.aspectSeen)
+            }
             let isEdgeOn = openness < Self.edgeOnOpenness
             if isEdgeOn { edgeOn += 1 }
             // Edge-on only stops a pinch starting; a held one still follows the tips, so it can end.
             // The tips' distance before smoothing: the smoothed joints lag by a tenth of a second
             // and a quick pinch's dip never reached the close distance in them; the results in a
             // row are what steady it.
-            let tipDistance = simd_distance(rawJoints[HandGeometry.thumbTip], rawJoints[HandGeometry.indexTip])
+            // Scale-free (M2 fix 4): the tips' distance in the image over the knuckles' width, in the metres a typical hand's knuckles
+            // make. The width turns with the palm as the tips' separation across it does, so a hand turned to the side keeps the ratio
+            // it had flat-on; the metric distance at a guessed palm size (5.5 cm; the subject's is 5-7) or a measured depth did not.
+            let tipPixels = simd_distance(hand.landmarks[HandGeometry.thumbTip], hand.landmarks[HandGeometry.indexTip])
+            let metricTipDistance = simd_distance(rawJoints[HandGeometry.thumbTip], rawJoints[HandGeometry.indexTip])
+            let scaleFreeTipDistance = knuckleWidth > 1 ? tipPixels / knuckleWidth * Self.typicalKnuckleWidth : metricTipDistance
+            // With a measured depth the metric distance is a second check: a pinch needs both to say close, and either saying far ends it.
+            let tipDistance = measuredDepth == nil ? scaleFreeTipDistance : max(scaleFreeTipDistance, metricTipDistance)
             slot.pinch.startResults = pinchStartResults
-            let pinched = slot.pinch.update(tipDistance: tipDistance, allowStart: tipsInside && !isEdgeOn && indexBent,
+            let pinched = slot.pinch.update(tipDistance: tipDistance, time: now, allowStart: tipsInside && !isEdgeOn && indexBent,
                                             tipsSure: tipsSure, startCounts: tipsSeen)
             // A pinch the tips are making that cannot start: say why, once a second, so a real pinch
             // that fails to register can be read off the log.

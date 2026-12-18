@@ -65,7 +65,7 @@ final class HandGeometryTests: XCTestCase {
     }
 
     func testPinchHysteresis() {
-        var pinch = PinchDetector()
+        var pinch = Clocked()
         XCTAssertFalse(pinch.update(tipDistance: 0.035))
         XCTAssertFalse(pinch.update(tipDistance: 0.025))    // fingers closing, not yet touching: no pinch (2026-11-08)
         XCTAssertFalse(pinch.update(tipDistance: 0.015))    // one close result is a hand passing through
@@ -93,21 +93,21 @@ final class HandGeometryTests: XCTestCase {
     /// A quick pinch: a wobble between the distances or a guessed tip pauses the count instead of
     /// clearing it (owner, 2026-11-08: pinches had to be held); a long pause or an open hand clears it.
     func testQuickPinchSurvivesAWobble() {
-        var pinch = PinchDetector()
+        var pinch = Clocked()
         XCTAssertFalse(pinch.update(tipDistance: 0.015))
         XCTAssertFalse(pinch.update(tipDistance: 0.03))                       // a wobble: paused
         XCTAssertFalse(pinch.update(tipDistance: 0.015))
         XCTAssertFalse(pinch.update(tipDistance: 0.015, startCounts: false))  // both tips guessed: paused
         XCTAssertTrue(pinch.update(tipDistance: 0.015))                       // the third close result
 
-        var hover = PinchDetector()
+        var hover = Clocked()
         XCTAssertFalse(hover.update(tipDistance: 0.015))
-        for _ in 0...PinchDetector.maxPausedResults { XCTAssertFalse(hover.update(tipDistance: 0.03)) }   // paused too long: cleared
+        for _ in 0...4 { XCTAssertFalse(hover.update(tipDistance: 0.03)) }   // paused too long: cleared
         XCTAssertFalse(hover.update(tipDistance: 0.015))
         XCTAssertFalse(hover.update(tipDistance: 0.015))
         XCTAssertTrue(hover.update(tipDistance: 0.015))
 
-        var opened = PinchDetector()
+        var opened = Clocked()
         XCTAssertFalse(opened.update(tipDistance: 0.015))
         XCTAssertFalse(opened.update(tipDistance: 0.015))
         XCTAssertFalse(opened.update(tipDistance: 0.05))                      // the hand opened: cleared

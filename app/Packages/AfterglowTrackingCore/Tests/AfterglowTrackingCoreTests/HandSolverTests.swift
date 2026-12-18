@@ -264,6 +264,37 @@ final class HandSolverTests: XCTestCase {
         XCTAssertLessThan(simd_distance(steady, after), 0.03, "the wrist stayed under the palm")
     }
 
+    // MARK: scale-free pinch (M2 fix 4)
+
+    /// The rig's hand with the picture squeezed to `width` of its width about the palm's centre: the hand turned about its long axis.
+    private func squeezed(_ hand: RawHand, to width: Float) -> RawHand {
+        var hand = hand
+        let cx = HandGeometry.palm.reduce(Float(0)) { $0 + hand.landmarks[$1].x } / Float(HandGeometry.palm.count)
+        hand.landmarks = hand.landmarks.map { SIMD2(cx + ($0.x - cx) * width, $0.y) }
+        return hand
+    }
+
+    func testAHandTurnedToTheSideReadsTheSameRatioOfTipsToKnucklesWithNoDepth() throws {
+        for (gap, expected) in [(Float(40), true), (Float(70), false)] {
+            for width in [Float(1), 0.6, 0.45] {
+                let solver = HandSolver()
+                let t = R.feed(solver, [squeezed(R.hand(tipGapPx: gap), to: width)], count: 6)
+                XCTAssertEqual(try XCTUnwrap(solver.hands(at: t - 0.05).first).pinched, expected, "gap \(gap) px, \(width) of the width")
+            }
+        }
+    }
+
+    func testTheSamePinchOnAHandHalfAgainAsBigIsStillAPinch() throws {
+        for scale in [Float(2), 3] {
+            let solver = HandSolver()
+            let t = R.feed(solver, [R.hand(scale: scale, tipGapPx: 20 * scale)], count: 6)
+            XCTAssertTrue(try XCTUnwrap(solver.hands(at: t - 0.05).first).pinched, "scale \(scale)")
+            let open = HandSolver()
+            let u = R.feed(open, [R.hand(scale: scale, tipGapPx: 45 * scale)], count: 6)
+            XCTAssertFalse(try XCTUnwrap(open.hands(at: u - 0.05).first).pinched, "scale \(scale), open")
+        }
+    }
+
     // MARK: handedness
 
     func testHandednessIsTakenAtOnceThenBlendedByATenth() throws {

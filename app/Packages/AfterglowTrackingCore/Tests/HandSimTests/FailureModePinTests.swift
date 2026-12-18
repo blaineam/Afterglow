@@ -24,11 +24,13 @@ final class FailureModePinTests: XCTestCase {
         }
     }
 
-    func testAnEdgeOnPalmGivesFalsePinchesEvenWithDepth() {
+    /// Regression guard (was a pin on the failure: 12 false pinches a minute, 2.9 s stuck, with and without depth). M2 fix 4: the
+    /// tips' distance is over the knuckles' width, which turns with the palm, and a palm turned past 60% of its width starts nothing.
+    func testAnEdgeOnPalmGivesNoFalsePinchesWithOrWithoutDepth() {
         for depth in ["none", "lidar"] {
             let m = row("edge_on_false_pinch|\(depth)|native")
-            XCTAssertGreaterThan(m["falsePinchesPerMin"] ?? 0, 6, depth)
-            XCTAssertGreaterThan(m["stuckPinchSeconds"] ?? 0, 1.5, depth)
+            XCTAssertEqual(m["falsePinchesPerMin"] ?? -1, 0, depth)
+            XCTAssertLessThan(m["stuckPinchSeconds"] ?? .infinity, 0.1, depth)
         }
     }
 
@@ -53,6 +55,9 @@ final class FailureModePinTests: XCTestCase {
         XCTAssertGreaterThan(none, 2 * lidar, "the learned palm size alone puts it centimetres off a subject whose palm is not 5.5 cm")
     }
 
+    /// Still a pin, M2 fix 4 did not win it: the C-shape's tips are 2.5 cm apart in space and sit at the close distance in the
+    /// image whatever the scaling, and only a depth cue could tell them from a pinch, which the owner took out in 2026-11-07
+    /// (LiDAR at 40 cm cannot see two fingertips apart).
     func testACShapedHandTurnedSoItsTipsCrossGivesFalsePinches() {
         for depth in ["none", "lidar"] {
             XCTAssertGreaterThan(row("c_shape_false_pinch|\(depth)|native")["falsePinchesPerMin"] ?? 0, 6, depth)

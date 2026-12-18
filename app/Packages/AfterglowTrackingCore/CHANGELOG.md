@@ -7,6 +7,20 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **Scale-free pinch with a debounce in time (M2 fix 4).** (a) The pinch's input is the tips' distance in the image over the
+  knuckle line's width, in the metres a typical hand's knuckles make (0.055 x 1.075), where it was the 3D distance at a guessed
+  palm size (5.5 cm; subjects are 5-7) or a measured depth. The knuckle line turns with the palm as the tips' separation across
+  it does, so a hand turned to the side keeps its ratio; and with a measured depth the metric distance is a second check (a pinch
+  needs both close, either far ends it). A palm turned to under 0.4 of its learned width-to-length ratio starts no pinch, with or
+  without depth (the old guard needed LiDAR). (b) The debounce counts time: each result adds the time since the one before it
+  (at most 0.075 s), so 0.1 s to start or release and 0.2 s of waiting through unclear results at any detector rate; at 20 Hz it
+  is the old three results and four, so the scorer does not move from this part alone (a test checks 20, 30, 60 and 120 Hz).
+  `pinchStartResults` (and the trace header) keep counting results at 20 Hz: 4 for WebXR is 0.15 s. Held-out seeds 101-104:
+  edge_on_false_pinch false pinches 12 to 0 a minute and stuck pinch 2.9 to 0 s, with and without depth. **Not won:**
+  c_shape_false_pinch stays at 15 a minute (its tips are 2.5 cm apart in space, at the close ratio in the image at any turn: only a
+  depth cue tells it from a pinch, and the owner took that out on 2026-11-07), and the WebXR onset latency is unchanged (the extra
+  50 ms was the owner's guard against pages acting on every select; the sim has no such false positive to judge it with).
+
 - **Same-side tie-break by spatial order (half of M2 fix 7).** When both hands are tracked and seen at this image and both
   read as the same side, the one further left in the camera's view (at least 8 cm apart) is turned to the left hand.
   Held-out seeds 101-104: clasp_overlap (LiDAR) handedness correct 0.946 to 0.972, false pinches 1.58 to 1.06, F1 0.76 to 0.77;

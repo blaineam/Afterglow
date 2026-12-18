@@ -56,3 +56,22 @@ struct FlatDepth: DepthGrid {
     func nearestDepth(at uv: SIMD2<Float>) -> Float? { near }
     func medianDepth(at uv: SIMD2<Float>) -> Float? { median }
 }
+
+/// A detector fed at a steady rate (20 Hz unless said), so the tests can say "results".
+struct Clocked {
+    var detector: PinchDetector
+    var time = 100.0
+    var step = 0.05
+    init(closeDistance: Float = 0.02, openDistance: Float = 0.045, releaseResults: Int = 3, startResults: Int = 3, hz: Double = 20) {
+        detector = PinchDetector(closeDistance: closeDistance, openDistance: openDistance, releaseResults: releaseResults, startResults: startResults)
+        step = 1 / hz
+    }
+    var isPinched: Bool { detector.isPinched }
+    @discardableResult
+    mutating func update(tipDistance: Float, allowStart: Bool = true, tipsSure: Bool = true, startCounts: Bool = true) -> Bool {
+        time += step
+        return detector.update(tipDistance: tipDistance, time: time, allowStart: allowStart, tipsSure: tipsSure, startCounts: startCounts)
+    }
+    mutating func resume(tipDistance: Float) { detector.resume(tipDistance: tipDistance) }
+}
+
