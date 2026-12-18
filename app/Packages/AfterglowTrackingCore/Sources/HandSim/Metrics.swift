@@ -122,9 +122,19 @@ public enum HandEval {
             }
             if !speeds.isEmpty, (speeds.reduce(0) { $0 + $1 * $1 } / Double(speeds.count)).squareRoot() > 0.15 {
                 var bestShift = 0, best = Double.infinity, worst = 0.0
-                for shift in 0...18 {
+                // The same frames for every shift: those within the longest shift after the truth moved (over 0.1 m/s). Frames of a hand
+                // standing still add the output's idle jitter to every shift alike and, where the shifted truth stands still and the
+                // output does not, a shift-dependent edge, which flattened the curve and let its minimum wander (2026-12-18).
+                let maxShift = 18
+                var recentlyMoved = [Bool](repeating: false, count: s.count)
+                var lastMoved = -1000
+                for k in s.indices {
+                    if k > 0, s[k].present, s[k - 1].present, Double(simd_distance(s[k].truthJoints[0], s[k - 1].truthJoints[0])) * renderHz > 0.1 { lastMoved = k }
+                    recentlyMoved[k] = k - lastMoved <= maxShift
+                }
+                for shift in 0...maxShift {
                     var total = 0.0, n = 0
-                    for k in (shift + 1)..<max(shift + 1, s.count) where s[k].matched && s[k - 1].matched && s[k - shift].present && s[k - shift - 1].present {
+                    for k in (maxShift + 1)..<max(maxShift + 1, s.count) where recentlyMoved[k] && s[k].matched && s[k - 1].matched && s[k - shift].present && s[k - shift - 1].present {
                         let out = s[k].outJoints[0] - s[k - 1].outJoints[0]
                         let truth = s[k - shift].truthJoints[0] - s[k - shift - 1].truthJoints[0]
                         total += Double(simd_distance(out, truth)); n += 1

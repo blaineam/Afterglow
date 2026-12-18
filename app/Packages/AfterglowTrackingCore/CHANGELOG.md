@@ -12,7 +12,9 @@ evidence until recorded phone traces agree.
   worst: a hand that only briefly moves, or is tracked in pieces) the minimum lands anywhere in the noise: in
   clasp_overlap a change that left the hand-1 output the same moved the figure from 25 to 58 ms. Such runs
   report no lag now. Baseline rewritten for the same solver: two rows lost a lag of about 300 ms that was
-  noise, one moved 15.28 to 15.15.
+  noise, one moved 15.28 to 15.15. The shifts are also scored on the same frames each (those within 18 frames after the
+  truth moved over 0.1 m/s): frames of a standing hand added the same idle jitter to every shift and a shift-dependent
+  edge, which let the minimum wander. Baseline rewritten again; lag moves under 10 ms in every row.
 
 - **Scorer: truth-to-output pairing is the least total distance (found while fixing slot assignment).**
   `HandEval.match` paired the single closest truth/output first, so with two hands a centimetre apart it
