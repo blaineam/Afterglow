@@ -265,3 +265,27 @@ final class ScorerTests: XCTestCase {
         XCTAssertTrue(result.missing.isEmpty, "\(result.missing)")
     }
 }
+
+final class TruthMatchingTests: XCTestCase {
+    private func truth(_ id: Int, _ x: Float, _ z: Float) -> Frame.Truth {
+        var joints = [SIMD3<Float>](repeating: SIMD3(x, 0, z), count: 21)
+        joints[0] = SIMD3(x, 0, z)
+        return Frame.Truth(id: id, isRight: true, joints: joints, inView: true, pinched: false, depth: -z)
+    }
+    private func state(_ x: Float, _ z: Float) -> TrackedHandState {
+        TrackedHandState(joints: [SIMD3<Float>](repeating: SIMD3(x, 0, z), count: 21), pinched: false, pinchPoint: .zero, handedness: 1, confidence: 1, distance: -z)
+    }
+
+    func testTwoHandsACentimetreApartArePairedByTheLeastTotalDistanceNotTheClosestPairFirst() {
+        // The truths are 0.05 m apart in depth and the outputs sit 0.04 m nearer than their truths, one of them
+        // drifted sideways: the closest single pair is truth 1 with output 0, which would leave truth 0 with output 1.
+        let frame = Frame(time: 0, truth: [truth(0, 0.060, -0.450), truth(1, 0.070, -0.400)],
+                          output: [(slot: 0, state: state(0.055, -0.411)), (slot: 1, state: state(0.064, -0.365))])
+        XCTAssertEqual(HandEval.match(frame), [0: 0, 1: 1])
+    }
+
+    func testMorePairsBeatAShorterTotal() {
+        let frame = Frame(time: 0, truth: [truth(0, 0, -0.4), truth(1, 0.25, -0.4)], output: [(slot: 0, state: state(0.12, -0.4)), (slot: 1, state: state(0.9, -0.4))])
+        XCTAssertEqual(HandEval.match(frame), [0: 0], "one output is out of reach of both truths: it is a ghost, not a pair")
+    }
+}

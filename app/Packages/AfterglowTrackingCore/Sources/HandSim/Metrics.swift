@@ -31,20 +31,32 @@ public enum HandEval {
         var slot = -1
     }
 
-    /// Truth index to output index for one frame: nearest wrists first, within 0.3 m (the pipeline's delay puts a fast hand's output that far behind).
+    /// Truth index to output index for one frame: the most pairs within 0.3 m (the pipeline's delay puts a fast hand's output that far
+    /// behind), and among those the least total wrist distance. Two hands a centimetre apart are told apart by the sum: pairing the
+    /// closest pair first (what this did) could take a hand's output for its neighbour's whenever the neighbour's was nearer, and
+    /// then call a correct tracker's slots swapped and its pinch false (found 2026-12-18 while fixing the solver's slot assignment).
     static func match(_ frame: Frame) -> [Int: Int] {
-        var pairs: [(d: Float, t: Int, o: Int)] = []
+        var cost = [[Float?]](repeating: [Float?](repeating: nil, count: frame.output.count), count: frame.truth.count)
         for (ti, t) in frame.truth.enumerated() {
             for (oi, o) in frame.output.enumerated() {
                 let d = simd_distance(t.joints[0], o.state.joints[0])
-                if d < matchRadius { pairs.append((d, ti, oi)) }
+                if d < matchRadius { cost[ti][oi] = d }
             }
         }
-        pairs.sort { $0.d < $1.d }
-        var usedT = Set<Int>(), usedO = Set<Int>(), result: [Int: Int] = [:]
-        for p in pairs where !usedT.contains(p.t) && !usedO.contains(p.o) {
-            usedT.insert(p.t); usedO.insert(p.o); result[p.t] = p.o
+        var best: (pairs: Int, cost: Float, choice: [Int?])?
+        func search(_ t: Int, _ taken: Set<Int>, _ pairs: Int, _ total: Float, _ choice: [Int?]) {
+            if t == frame.truth.count {
+                if best == nil || pairs > best!.pairs || (pairs == best!.pairs && total < best!.cost) { best = (pairs, total, choice) }
+                return
+            }
+            search(t + 1, taken, pairs, total, choice + [nil])
+            for o in frame.output.indices where !taken.contains(o) {
+                if let c = cost[t][o] { search(t + 1, taken.union([o]), pairs + 1, total + c, choice + [o]) }
+            }
         }
+        search(0, [], 0, 0, [])
+        var result: [Int: Int] = [:]
+        for (t, o) in (best?.choice ?? []).enumerated() { if let o { result[t] = o } }
         return result
     }
 

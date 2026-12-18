@@ -7,6 +7,14 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **Scorer: truth-to-output pairing is the least total distance (found while fixing slot assignment).**
+  `HandEval.match` paired the single closest truth/output first, so with two hands a centimetre apart it
+  could hand a tracker's correct slots to the wrong truths and count slot swaps and false pinches that
+  were not there (seed 101, clasp, no depth: the output of the hand 0.045 m nearer was closer to the
+  other truth). It now takes the most pairs within 0.3 m and, among those, the least total wrist
+  distance. Not a solver change: the baseline is rewritten for the same solver (clasp_overlap, no depth:
+  false pinches 5.28 to 0.53 /min, F1 0.50 to 0.62, slot swaps 7.8 to 5.7).
+
 - **Overlap hold keeps position, not the pinch (M2 fix 3).** A hand Vision stops reporting while beside the
   other hand is still shown where it was for up to 2 s, but no longer as pinching; when it is seen again its
   pinch is judged from the tips at once. Held-out `pinch_hidden_behind_hand`: release latency 1700 to 283 ms,
