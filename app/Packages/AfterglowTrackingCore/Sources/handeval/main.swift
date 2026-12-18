@@ -6,7 +6,7 @@ import AfterglowTrackingCore
 // handeval help                this list
 // handeval baseline <file>     write the baseline JSON
 // handeval check <file>        exit 1 if any gated metric is worse than the baseline by over 5%
-// handeval heldout              the table on seeds the baseline never saw (judge a tuned change here)
+// handeval heldout [--json f | --against f]   the table on seeds the baseline never saw (judge a tuned change here); save every metric, or diff against a saved run
 // handeval list                the scenarios
 // handeval stats <trace...>    the fidelity statistics of recorded or exported traces (afterglow-trace/1, hands slice)
 // handeval replay <trace...> [--score]   replay through the solver; check any recorded fused output; with --score, pinch latency against owner labels.
@@ -139,7 +139,30 @@ case "fit":
     print(report.text())
     exit(report.passes ? 0 : 1)
 case "heldout":
-    table(HandScorer.run(seeds: HandScorer.heldOutSeeds))
+    // heldout                      the table; heldout --json <file>  also save every metric; heldout --against <file>  compare with a saved run
+    let rest = Array(args.dropFirst())
+    let rows = HandScorer.run(seeds: HandScorer.heldOutSeeds)
+    if let path = option("--json", in: rest) {
+        try HandScorer.json(rows).write(toFile: path, atomically: true, encoding: .utf8)
+        print("wrote \(path)")
+    } else if let path = option("--against", in: rest) {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8), let before = HandScorer.parse(text) else { fail("--against needs a file made by heldout --json") }
+        let result = HandScorer.compare(baseline: before, current: rows)
+        // Every metric that moved by more than 1% (and is gated), so an improvement is visible as well as a regression.
+        for row in rows.sorted(by: { $0.key < $1.key }) {
+            guard let was = before[row.key] else { continue }
+            for (metric, now) in row.metrics.sorted(by: { $0.key < $1.key }) where HandEval.direction[metric] != nil {
+                guard let old = was[metric], abs(now - old) > max(abs(old) * 0.01, 1e-4) else { continue }
+                print("  \(row.key)  \(metric): \(String(format: "%.3f", old)) -> \(String(format: "%.3f", now))")
+            }
+        }
+        for r in result.regressions { print("REGRESSION \(r.row) \(r.metric): \(r.was) -> \(r.now)") }
+        for m in result.missing { print("MISSING \(m)") }
+        print(result.regressions.isEmpty && result.missing.isEmpty ? "no regression on held-out seeds" : "\(result.regressions.count) regression(s) on held-out seeds")
+        exit(result.regressions.isEmpty && result.missing.isEmpty ? 0 : 1)
+    } else {
+        table(rows)
+    }
 case "list":
     for s in Scenarios.all { print("\(s.name.padding(toLength: 22, withPad: " ", startingAt: 0)) \(s.note)") }
 case "baseline":

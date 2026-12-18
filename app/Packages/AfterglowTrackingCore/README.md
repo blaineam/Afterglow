@@ -16,7 +16,7 @@ Through `zsh Tools/hand_score.sh <command>` (it makes relative trace paths absol
 | command | what |
 |---|---|
 | `run` | the scorer's table (also with no command) |
-| `heldout` | the table on seeds the baseline never saw |
+| `heldout [--json f \| --against f]` | the table on seeds the baseline never saw; save every metric, or list what moved against a saved run (exit 1 on a regression) |
 | `list` | the simulator's scenarios |
 | `baseline <file>` / `check <file>` | write the baseline / exit 1 if a gated metric is over 5% worse |
 | `stats <trace...>` | fidelity statistics of recorded or exported traces |

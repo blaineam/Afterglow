@@ -161,6 +161,30 @@ final class HandSolverTests: XCTestCase {
         XCTAssertEqual(solver.hands(at: last + 2.2).count, 1, "dropped after 2 s")
     }
 
+    func testAHandHeldBesideTheOtherKeepsItsPlaceButNotItsPinch() throws {
+        let solver = HandSolver()
+        let a = R.hand(at: SIMD2(940, 720), tipGapPx: 10, chirality: .left), b = R.hand(at: SIMD2(980, 720), chirality: .right)
+        let t = R.feed(solver, [a, b], count: 8)
+        let last = t - 0.05
+        XCTAssertTrue(solver.hands(at: last).contains { $0.pinched }, "a pinch to start with")
+        let wrist = solver.hands(at: last).first { $0.pinched }!.joints[0]
+        _ = R.feed(solver, [b], count: 21, from: last + 0.05)
+        let held = solver.hands(at: last + 1.0)
+        XCTAssertEqual(held.count, 2, "still held")
+        XCTAssertFalse(held.contains { $0.pinched }, "the pinch is not carried through the hold")
+        XCTAssertTrue(held.contains { simd_distance($0.joints[0], wrist) < 0.001 }, "where it was")
+    }
+
+    func testAHandHeldBesideTheOtherIsJudgedAgainFromItsTipsWhenItReturns() throws {
+        let solver = HandSolver()
+        let a = R.hand(at: SIMD2(940, 720), tipGapPx: 10, chirality: .left), b = R.hand(at: SIMD2(980, 720), chirality: .right)
+        let t = R.feed(solver, [a, b], count: 8)
+        var now = R.feed(solver, [b], count: 21, from: t)
+        // Back, tips apart: open at once, not after the release debounce.
+        now = R.feed(solver, [R.hand(at: SIMD2(940, 720), tipGapPx: 200, chirality: .left), b], count: 1, from: now)
+        XCTAssertFalse(solver.hands(at: now).contains { $0.pinched })
+    }
+
     func testAHandAwayFromTheOtherIsNotHeld() throws {
         let solver = HandSolver()
         let a = R.hand(at: SIMD2(400, 720), chirality: .left), b = R.hand(at: SIMD2(1500, 720), chirality: .right)

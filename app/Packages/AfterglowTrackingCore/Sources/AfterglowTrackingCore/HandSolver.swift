@@ -206,7 +206,10 @@ public final class HandSolver {
                     // (found 2026-12-16 while building replay; `expireLostSlots` does it, at results).
                     continue
                 }
-                // Hidden behind the other hand: shown where it was, not moved on.
+                // Hidden behind the other hand: shown where it was, not moved on, and not pinching: a pinch
+                // that ended while the hand was out of sight stayed latched for the whole hold (1.7 s late
+                // in the scorer), and a pinch that goes on behind the other hand is the lesser loss.
+                state.pinched = false
                 result.append((slotIndex, state))
                 continue
             }
@@ -330,6 +333,9 @@ public final class HandSolver {
             guard let s = assigned[i] else { continue }
             let slot = slots[s]
             var hand = hand
+            // A hand still held from beside the other one (past the grace) is back: its pinch, shown
+            // released while it was held, is judged again from the tips.
+            if slot.state != nil && now - slot.lastSeen > Self.graceSeconds { slot.resumed = true }
 
             // Vision now and then puts the wrist past the fingertips, on the fingers' side of the
             // knuckles, where no wrist can be, and the drawn hand flipped there and back (owner,

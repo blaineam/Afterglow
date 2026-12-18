@@ -14,10 +14,14 @@ final class FailureModePinTests: XCTestCase {
     static let rows: [String: Metrics] = Dictionary(uniqueKeysWithValues: HandScorer.defaultRows.map { ($0.key, $0.metrics) })
     func row(_ key: String) -> Metrics { Self.rows[key] ?? [:] }
 
-    func testAPinchLatchedByTheTwoSecondOverlapHoldOutlastsTheRealRelease() {
-        let m = row("pinch_hidden_behind_hand|none|native")
-        XCTAssertGreaterThan(m["releaseLatencyMeanMs"] ?? 0, 1000, "released only when the 2 s hold runs out")
-        XCTAssertGreaterThan(m["stuckPinchSeconds"] ?? 0, 0.8)
+    /// Regression guard (was a pin on the failure: released 1.7 s late, 1.2 s stuck). M2 fix 3: a hand held beside
+    /// the other keeps its place but not its pinch.
+    func testAPinchEndedWhileHiddenBesideTheOtherHandIsReleasedWithinHalfASecond() {
+        for depth in ["none", "lidar"] {
+            let m = row("pinch_hidden_behind_hand|\(depth)|native")
+            XCTAssertLessThan(m["releaseLatencyMeanMs"] ?? .infinity, 500, depth)
+            XCTAssertLessThan(m["stuckPinchSeconds"] ?? .infinity, 0.1, depth)
+        }
     }
 
     func testAnEdgeOnPalmGivesFalsePinchesEvenWithDepth() {
