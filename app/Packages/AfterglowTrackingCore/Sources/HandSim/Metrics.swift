@@ -68,6 +68,7 @@ public enum HandEval {
         var ghostFrames = 0
         var swaps = 0
         var lastTruthOfSlot: [Int: Int] = [:]
+        var swapped = Set<Int>()   // truth ids that ever traded slots with another
         for (k, frame) in frames.enumerated() {
             let matches = match(frame)
             let matchedOutputs = Set(matches.values)
@@ -79,7 +80,7 @@ public enum HandEval {
                 if let oi = matches[ti] {
                     let o = frame.output[oi]
                     s.matched = true; s.predPinch = o.state.pinched; s.outRight = o.state.isRight; s.outJoints = o.state.joints; s.slot = o.slot
-                    if let before = lastTruthOfSlot[o.slot], before != t.id, presentIDs.contains(before) { swaps += 1 }
+                    if let before = lastTruthOfSlot[o.slot], before != t.id, presentIDs.contains(before) { swaps += 1; swapped.insert(t.id); swapped.insert(before) }
                     lastTruthOfSlot[o.slot] = t.id
                 }
                 series[t.id]![k] = s
@@ -120,7 +121,9 @@ public enum HandEval {
             for k in 1..<max(1, s.count) where s[k].present && s[k - 1].present {
                 speeds.append(Double(simd_distance(s[k].truthJoints[0], s[k - 1].truthJoints[0])) * renderHz)
             }
-            if !speeds.isEmpty, (speeds.reduce(0) { $0 + $1 * $1 } / Double(speeds.count)).squareRoot() > 0.15 {
+            // A hand whose slot was swapped is not measured: the swap puts the output on the hand at once, which reads as no lag at all
+            // (the clasp rows' 15 ms: 50 ms once the slots stopped swapping, with the output between swaps unchanged; 2026-12-18).
+            if !speeds.isEmpty, !swapped.contains(id), (speeds.reduce(0) { $0 + $1 * $1 } / Double(speeds.count)).squareRoot() > 0.15 {
                 var bestShift = 0, best = Double.infinity, worst = 0.0
                 // The same frames for every shift: those within the longest shift after the truth moved (over 0.1 m/s). Frames of a hand
                 // standing still add the output's idle jitter to every shift alike and, where the shifted truth stands still and the

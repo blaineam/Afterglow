@@ -306,4 +306,23 @@ final class LagMetricTests: XCTestCase {
     func testAnOutputThatDoesNotFollowTheMotionGivesNoLagFigure() {
         XCTAssertNil(HandEval.evaluate(frames(delay: 0, outputMotion: false))["lagMs"], "no shift fits better than another: no lag to report")
     }
+
+    func testAHandWhoseSlotSwappedIsNotGivenALag() {
+        func x(_ k: Int) -> Float { 0.2 * sinf(Float(k) / 60 * 2 * .pi * 1.5) }
+        func joints(_ x: Float, _ z: Float) -> [SIMD3<Float>] { [SIMD3<Float>](repeating: SIMD3(x, 0, z), count: 21) }
+        func state(_ j: [SIMD3<Float>]) -> TrackedHandState { TrackedHandState(joints: j, pinched: false, pinchPoint: .zero, handedness: 1, confidence: 1, distance: 0.4) }
+        func run(swapAt: Int) -> Metrics {
+            HandEval.evaluate((0..<240).map { k in
+                let moving = joints(x(k), -0.4), still = joints(0.5, -0.4)
+                let shown = joints(x(max(0, k - 3)), -0.4)
+                let swapped = k >= swapAt
+                return Frame(time: Double(k) / 60,
+                             truth: [Frame.Truth(id: 0, isRight: true, joints: moving, inView: true, pinched: false, depth: 0.4),
+                                     Frame.Truth(id: 1, isRight: false, joints: still, inView: true, pinched: false, depth: 0.4)],
+                             output: [(slot: swapped ? 1 : 0, state: state(shown)), (slot: swapped ? 0 : 1, state: state(still))])
+            })
+        }
+        XCTAssertNotNil(run(swapAt: 1000)["lagMs"], "no swap: measured")
+        XCTAssertNil(run(swapAt: 100)["lagMs"], "a swap teleports the output onto the hand: no lag to read")
+    }
 }

@@ -7,6 +7,10 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **Scorer: no lag for a hand whose slot swapped.** A swap puts the output on the hand at once, which reads as no
+  lag: the clasp rows' 10-15 ms became 35-55 ms (the filters' real lag, with the same output between swaps) when a
+  fix stopped the slots swapping. Such a hand is not given a lag; the clasp rows have none now.
+
 - **Scorer: a lag figure needs a lag to find.** The lag is the shift (in frames) that best lines the output's
   frame-to-frame motion up with the truth's. When the curve is flat across the shifts (best within 15% of the
   worst: a hand that only briefly moves, or is tracked in pieces) the minimum lands anywhere in the noise: in
