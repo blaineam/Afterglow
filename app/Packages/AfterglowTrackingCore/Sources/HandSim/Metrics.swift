@@ -121,7 +121,7 @@ public enum HandEval {
                 speeds.append(Double(simd_distance(s[k].truthJoints[0], s[k - 1].truthJoints[0])) * renderHz)
             }
             if !speeds.isEmpty, (speeds.reduce(0) { $0 + $1 * $1 } / Double(speeds.count)).squareRoot() > 0.15 {
-                var bestShift = 0, best = Double.infinity
+                var bestShift = 0, best = Double.infinity, worst = 0.0
                 for shift in 0...18 {
                     var total = 0.0, n = 0
                     for k in (shift + 1)..<max(shift + 1, s.count) where s[k].matched && s[k - 1].matched && s[k - shift].present && s[k - shift - 1].present {
@@ -130,8 +130,12 @@ public enum HandEval {
                         total += Double(simd_distance(out, truth)); n += 1
                     }
                     if n > 30, total / Double(n) < best { best = total / Double(n); bestShift = shift }
+                    if n > 30 { worst = max(worst, total / Double(n)) }
                 }
-                if best.isFinite { lagNumerator += Double(bestShift) / renderHz * 1000; lagCount += 1 }
+                // A curve that stays flat across the shifts says nothing about the lag (a hand briefly moving, or tracked in pieces):
+                // its minimum lands anywhere in the noise and a change of slots moved it by 50 ms with no change in the output
+                // (found 2026-12-18). Counted only when the best shift is at least 15% better than the worst.
+                if best.isFinite, best < 0.85 * worst { lagNumerator += Double(bestShift) / renderHz * 1000; lagCount += 1 }
             }
         }
         if detectable > 0 { m["trackedFraction"] = Double(tracked) / Double(detectable) }

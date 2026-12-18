@@ -7,6 +7,13 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **Scorer: a lag figure needs a lag to find.** The lag is the shift (in frames) that best lines the output's
+  frame-to-frame motion up with the truth's. When the curve is flat across the shifts (best within 15% of the
+  worst: a hand that only briefly moves, or is tracked in pieces) the minimum lands anywhere in the noise: in
+  clasp_overlap a change that left the hand-1 output the same moved the figure from 25 to 58 ms. Such runs
+  report no lag now. Baseline rewritten for the same solver: two rows lost a lag of about 300 ms that was
+  noise, one moved 15.28 to 15.15.
+
 - **Scorer: truth-to-output pairing is the least total distance (found while fixing slot assignment).**
   `HandEval.match` paired the single closest truth/output first, so with two hands a centimetre apart it
   could hand a tracker's correct slots to the wrong truths and count slot swaps and false pinches that

@@ -289,3 +289,21 @@ final class TruthMatchingTests: XCTestCase {
         XCTAssertEqual(HandEval.match(frame), [0: 0], "one output is out of reach of both truths: it is a ghost, not a pair")
     }
 }
+
+final class LagMetricTests: XCTestCase {
+    private func frames(delay: Int, outputMotion: Bool = true) -> [Frame] {
+        func x(_ k: Int) -> Float { 0.2 * sinf(Float(k) / 60 * 2 * .pi * 1.5) }
+        return (0..<240).map { k in
+            let joints = [SIMD3<Float>](repeating: SIMD3(x(k), 0, -0.4), count: 21)
+            let shown = [SIMD3<Float>](repeating: SIMD3(outputMotion ? x(max(0, k - delay)) : 0, 0, -0.4), count: 21)
+            let t = Frame.Truth(id: 0, isRight: true, joints: joints, inView: true, pinched: false, depth: 0.4)
+            return Frame(time: Double(k) / 60, truth: [t], output: [(slot: 0, state: TrackedHandState(joints: shown, pinched: false, pinchPoint: .zero, handedness: 1, confidence: 1, distance: 0.4))])
+        }
+    }
+    func testAnOutputThreeFramesBehindReadsFiftyMilliseconds() {
+        XCTAssertEqual(HandEval.evaluate(frames(delay: 3))["lagMs"] ?? -1, 50, accuracy: 1)
+    }
+    func testAnOutputThatDoesNotFollowTheMotionGivesNoLagFigure() {
+        XCTAssertNil(HandEval.evaluate(frames(delay: 0, outputMotion: false))["lagMs"], "no shift fits better than another: no lag to report")
+    }
+}
