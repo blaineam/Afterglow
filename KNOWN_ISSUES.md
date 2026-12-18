@@ -93,9 +93,11 @@
   Update), and at 30 camera frames a second (ARKit drops to 30 when the phone is hot) that was
   most images. The newest pose now stands in for an image up to 70 ms newer. The flat hand put
   every joint on the palm's plane, so a fingertip nearer the camera than the palm, which
-  projects far out in the image, was drawn stretched; the shape is now lifted (every finger
-  bone at its real length along its pixel's ray, `HandGeometry.LiftedShape`), and a pinch is a
-  3D fingertip distance again. The shown head position is low-passed, harder the faster the head
+  projects far out in the image, was drawn stretched; each joint now sits on its own pixel's
+  ray at the flat shape's depth (`HandGeometry.placeJoints`; there is no per-bone lifted shape,
+  an earlier version of this note named a `LiftedShape` that was never in the code), and a pinch
+  is the tips' distance in the image over the knuckle line's width (2 cm to start, 4.5 cm to
+  end, held 0.1 s; with LiDAR the 3D distance must agree). The shown head position is low-passed, harder the faster the head
   moves (`headSmooth 0` off). To be confirmed on the phone.
 - **Pinches at the image's edge, and two hands together.** With fingers partly out of view the
   model guessed a pinch; no pinch starts within the edge margin now. Two hands clapped or palm

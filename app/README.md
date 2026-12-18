@@ -46,11 +46,12 @@ app is no longer in the tree, only in git history.
   teaches the palm size for when there is no depth. The joints are smoothed with One Euro filters
   (the Unity app's settings), held for 0.6 s through a missed image, and moved on by the palm's
   speed for the time since their image.
-- **Pinch**: the thumb and index tips within 2.5 cm, open again past 4.5 cm for three results in
-  a row, never started with a tip at the image's edge, and held as it is while a tip is hidden
+- **Pinch**: the thumb and index tips within 2 cm for 0.1 s (about three results), open again past 4.5 cm for
+  0.1 s, the distance being the tips' distance in the image over the knuckle line's width (so a hand turned
+  to the side or of another size keeps its ratio; with LiDAR the 3D distance must agree too), never started with a tip at the image's edge, and held as it is while a tip is hidden
   (Vision's confidence under 0.4), since a turning hand hides a fingertip and a guessed tip broke
-  the pinch. No pinch starts while the palm is edge-on either (its size at the LiDAR depth under
-  60 % of the hand's own flat-on size): with the fingers in line the camera sees only the thumb
+  the pinch. No pinch starts while the palm is edge-on either (its size at the LiDAR depth, or its knuckle width against its
+  length, under 40 % of the hand's own flat-on value): with the fingers in line the camera sees only the thumb
   and Vision guesses the index tip beside it. A hand that leaves the view keeps its pinch and
   handedness for five seconds, so a pinch carried out of the camera's view and back is the same
   pinch, and the grab demo keeps the cube until the hand is seen open. A pinch begins only after

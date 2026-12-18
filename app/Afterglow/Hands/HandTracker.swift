@@ -10,9 +10,9 @@ import AfterglowTrackingCore
 /// second and one at a time, so no work queues up that cannot be used. Each result's landmarks are
 /// placed in 3D by `HandGeometry` as a flat hand at the learned palm size; where the phone has
 /// LiDAR the scene depth at the palm teaches that size (25-70 cm, within the fit's trust). The
-/// joints are smoothed with One Euro filters, held for 0.3 s through a missed image, and moved on
+/// joints are smoothed with One Euro filters, held for 0.6 s through a missed image, and moved on
 /// by the palm's speed for the time since their image. A pinch is the thumb and index tips within
-/// 2.5 cm (open again past 4.5 cm), never started with a tip at the image's edge. Logs [Hands] and
+/// 2 cm (open again past 4.5 cm; measured over the knuckles' width), never started with a tip at the image's edge. Logs [Hands] and
 /// [Pinch].
 final class HandTracker: @unchecked Sendable {
     private let solver: HandSolver

@@ -7,6 +7,16 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **Dead code out, docs corrected (M2 fix 8).** Removed `indexBent` (always true), the unused `tipGaps` and its `levelResults`
+  window, `maxTipDepthGap` and a discarded `maxStraightCurl` read; the ablation is the held-out table byte-identical before and
+  after (the baseline, too). Kept: the tip depth gap's four reads and the curl, which only feed the pinch log line, because the
+  trace format and its "the list of depth questions is complete" test are built on those reads (dropping them is a trace
+  format change, for a later version). `resume` (a hand back in view) now judges its pinch with the same tip distance as the
+  rest. Docs: the pinch's close distance is 2 cm (README, `HandTracker`, `PinchDetector` still said the Unity app's 2.5), the
+  edge-on guard's threshold is 40 % (README said 60 %), the hold after a miss is 0.6 s (the `HandTracker` doc said 0.3), and
+  KNOWN_ISSUES no longer names a `HandGeometry.LiftedShape` that never existed (the code lifts each joint along its pixel's ray,
+  `placeJoints`, on a flat shape).
+
 - **Scale-free pinch with a debounce in time (M2 fix 4).** (a) The pinch's input is the tips' distance in the image over the
   knuckle line's width, in the metres a typical hand's knuckles make (0.055 x 1.075), where it was the 3D distance at a guessed
   palm size (5.5 cm; subjects are 5-7) or a measured depth. The knuckle line turns with the palm as the tips' separation across
