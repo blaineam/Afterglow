@@ -32,7 +32,7 @@
     "clasp_overlap|lidar|native": {
       "falsePinchesPerMin": 0.0000,
       "ghostSeconds": 0.0000,
-      "handednessCorrect": 0.9834,
+      "handednessCorrect": 0.9855,
       "jitterMm": 2.4277,
       "jointErrP50Mm": 10.7440,
       "jointErrP95Mm": 39.8661,
@@ -55,7 +55,7 @@
     "clasp_overlap|none|native": {
       "falsePinchesPerMin": 0.0000,
       "ghostSeconds": 0.0000,
-      "handednessCorrect": 0.9896,
+      "handednessCorrect": 0.9917,
       "jitterMm": 1.7907,
       "jointErrP50Mm": 50.8560,
       "jointErrP95Mm": 63.5881,
@@ -345,7 +345,7 @@
     "pinch_hidden_behind_hand|lidar|native": {
       "falsePinchesPerMin": 0.0000,
       "ghostSeconds": 0.0000,
-      "handednessCorrect": 0.9780,
+      "handednessCorrect": 0.9674,
       "jitterMm": 1.0811,
       "jointErrP50Mm": 7.0407,
       "jointErrP95Mm": 13.7648,
@@ -367,7 +367,7 @@
     "pinch_hidden_behind_hand|none|native": {
       "falsePinchesPerMin": 0.0000,
       "ghostSeconds": 0.0000,
-      "handednessCorrect": 0.9780,
+      "handednessCorrect": 0.9674,
       "jitterMm": 0.8714,
       "jointErrP50Mm": 46.8799,
       "jointErrP95Mm": 55.9892,
@@ -641,7 +641,7 @@
     "two_hand_cross|lidar|native": {
       "falsePinchesPerMin": 0.0000,
       "ghostSeconds": 0.0000,
-      "handednessCorrect": 0.9969,
+      "handednessCorrect": 0.9938,
       "jitterMm": 0.7758,
       "jointErrP50Mm": 10.2572,
       "jointErrP95Mm": 19.9913,
@@ -654,7 +654,7 @@
     "two_hand_cross|none|native": {
       "falsePinchesPerMin": 0.0000,
       "ghostSeconds": 0.0000,
-      "handednessCorrect": 0.9969,
+      "handednessCorrect": 0.9938,
       "jitterMm": 0.3464,
       "jointErrP50Mm": 54.1122,
       "jointErrP95Mm": 58.3536,

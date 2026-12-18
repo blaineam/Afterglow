@@ -7,6 +7,14 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **Same-side tie-break by spatial order (half of M2 fix 7).** When both hands are tracked and seen at this image and both
+  read as the same side, the one further left in the camera's view (at least 8 cm apart) is turned to the left hand.
+  Held-out seeds 101-104: clasp_overlap (LiDAR) handedness correct 0.946 to 0.972, false pinches 1.58 to 1.06, F1 0.76 to 0.77;
+  nothing regresses. The evidence is weak and mixed: on the baseline seeds clasp moves +0.002, pinch_hidden_behind_hand
+  0.978 to 0.967 and two_hand_cross 0.997 to 0.994 (all inside tolerance). **The evidence-weighted half did not land:** the sim's
+  chirality errors are drawn independently of every confidence the solver can read, so a weighting by evidence cannot show a
+  win or a loss there; it needs recorded traces.
+
 - **Slots are paired by least total distance on the predicted wrist (M2 fix 2).** Hands seen are matched to slots
   together (every pairing tried, two of each at most; more pairs beat fewer; the 0.4-width gate stays) with cost =
   image distance from the slot's wrist moved on to the image's time, plus 0.03 of the image's width for a hand

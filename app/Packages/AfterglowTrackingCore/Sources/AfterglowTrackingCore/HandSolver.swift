@@ -242,6 +242,23 @@ public final class HandSolver {
         }
     }
 
+    /// Two hands cannot both be the same hand: when both are tracked, seen at this image and both read as one side, the one
+    /// further left in the camera's view is the left hand, if they are far enough apart for that to mean anything (clasped or
+    /// crossed hands are not ordered by where they are). Its handedness is turned to the other side of the middle.
+    private func settleSameSide(cameraToWorld: simd_float4x4, now: Double) {
+        guard slots.allSatisfy({ $0.state != nil && $0.lastSeen == now }), (slots[0].handedness >= 0.5) == (slots[1].handedness >= 0.5) else { return }
+        let toCamera = cameraToWorld.inverse
+        let x = slots.map { (toCamera * SIMD4($0.state!.joints[HandGeometry.wrist], 1)).x }
+        guard abs(x[0] - x[1]) >= Self.sideOrderMinSeparation else { return }
+        let leftmost = x[0] < x[1] ? 0 : 1
+        let slot = slots[leftmost]
+        // Turned over, not set: the side it was nearest to stays its weaker evidence, and the next results blend from there.
+        slot.handedness = min(max(1 - slot.handedness, 0), 1)
+        slot.state?.handedness = slot.handedness
+        swaps += 1
+    }
+    private static let sideOrderMinSeparation: Float = 0.08
+
     /// Takes one image's detections. `visionMs` is what the detector took, for the log only.
     public func ingest(_ seen: [RawHand], frame: FrameContext, detectorMs ms: Double) {
         let width = frame.width
@@ -602,6 +619,7 @@ public final class HandSolver {
         }
         // Slots not seen this image keep their state until the grace runs out (hands(at:)).
         expireLostSlots(at: now, except: used)
+        settleSameSide(cameraToWorld: cameraToWorld, now: now)
 
         if now - lastLog >= 5 {
             let elapsed = lastLog == 0 ? 5 : now - lastLog

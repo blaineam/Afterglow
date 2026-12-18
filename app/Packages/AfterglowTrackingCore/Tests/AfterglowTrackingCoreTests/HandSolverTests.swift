@@ -283,6 +283,21 @@ final class HandSolverTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(solver.hands(at: t).first).isRight)
     }
 
+    func testTwoHandsBothCalledRightAreOrderedByWhereTheyAre() throws {
+        let solver = HandSolver()
+        let t = R.feed(solver, [R.hand(at: SIMD2(500, 720), chirality: .right), R.hand(at: SIMD2(1400, 720), chirality: .right)], count: 3)
+        let states = solver.hands(at: t - 0.05).sorted { $0.joints[HandGeometry.wrist].x < $1.joints[HandGeometry.wrist].x }
+        XCTAssertEqual(states.count, 2)
+        XCTAssertFalse(states[0].isRight, "the one further left cannot also be the right hand")
+        XCTAssertTrue(states[1].isRight)
+    }
+
+    func testHandsTooCloseTogetherAreNotOrderedBySide() throws {
+        let solver = HandSolver()
+        let t = R.feed(solver, [R.hand(at: SIMD2(900, 720), chirality: .right), R.hand(at: SIMD2(1000, 720), chirality: .right)], count: 3)
+        XCTAssertTrue(solver.hands(at: t - 0.05).allSatisfy(\.isRight), "3 cm apart: clasped or crossed, where left and right says nothing")
+    }
+
     func testAnUnknownChiralityLeavesHandednessAlone() throws {
         let solver = HandSolver()
         var t = R.feed(solver, [R.hand(chirality: .left)], count: 2)
