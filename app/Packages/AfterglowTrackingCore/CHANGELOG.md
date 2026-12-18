@@ -7,6 +7,10 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **M2 fix 5 (velocity from the raw palm, one smoothing stage) was tried and not landed.** Raw-palm velocity raises LiDAR
+  static jitter 10-60 %; with a 3 cm/s deadband jitter falls in 21 of 25 rows but joint error rises (P95 +30 % in clasp with
+  LiDAR); dropping the solver's depth filter raises LiDAR jitter 40-250 %. Detail in docs/plans/hand-tracking.md (M2 status).
+
 - **Dead code out, docs corrected (M2 fix 8).** Removed `indexBent` (always true), the unused `tipGaps` and its `levelResults`
   window, `maxTipDepthGap` and a discarded `maxStraightCurl` read; the ablation is the held-out table byte-identical before and
   after (the baseline, too). Kept: the tip depth gap's four reads and the curl, which only feed the pinch log line, because the
