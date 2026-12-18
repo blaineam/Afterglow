@@ -1,6 +1,6 @@
 /// Whether the thumb and index fingertips are pinched together, from how far apart they are. A
 /// pinch starts closer than it ends, so the state doesn't flicker near the threshold (the Unity
-/// app's 2.5 cm to close, 4.5 cm to open), and ends only after the tips have stayed apart for a
+/// app's 2.5 cm to close, 4.5 cm to open; this port closes at 2.0 cm), and ends only after the tips have stayed apart for a
 /// moment, with the tips seen: a hand turning hides a fingertip, Vision then guesses it, and
 /// one guessed result broke a held pinch (2026-11-06). A guessed tip holds the state as it is.
 ///

@@ -164,6 +164,7 @@ public final class HandSolver {
     private var depthTaught = 0
     private var pinches = 0
     private var swaps = 0
+    private var sideOrderings = 0
     private var edgeOn = 0
     private var rejected = 0
     private var lastBlockedLog: Double = 0
@@ -181,7 +182,7 @@ public final class HandSolver {
         slots = [Slot(), Slot()]
         images = 0; visionMs = 0; handsSeen = 0
         confidenceMin = 1; confidenceMax = 0; distanceMin = 100; distanceMax = 0
-        depthSamples = 0; wristsPutBack = 0; depthTaught = 0; pinches = 0; swaps = 0; edgeOn = 0; rejected = 0
+        depthSamples = 0; wristsPutBack = 0; depthTaught = 0; pinches = 0; swaps = 0; sideOrderings = 0; edgeOn = 0; rejected = 0
         lastBlockedLog = 0; loggedDepth = false; lastLog = 0
     }
 
@@ -246,12 +247,17 @@ public final class HandSolver {
         let toCamera = cameraToWorld.inverse
         let x = slots.map { (toCamera * SIMD4($0.state!.joints[HandGeometry.wrist], 1)).x }
         guard abs(x[0] - x[1]) >= Self.sideOrderMinSeparation else { return }
+        // Both read right: the one further left is the left hand, so it is the one turned over. Both read left: the one
+        // further right is the right hand (turning the leftmost, as this first did, made the leftmost read right, the reverse).
+        let bothRight = slots[0].handedness >= 0.5
         let leftmost = x[0] < x[1] ? 0 : 1
-        let slot = slots[leftmost]
+        let slot = slots[bothRight ? leftmost : 1 - leftmost]
         // Turned over, not set: the side it was nearest to stays its weaker evidence, and the next results blend from there.
-        slot.handedness = min(max(1 - slot.handedness, 0), 1)
+        // Exactly 0.5 reads right and turns to 0.5: it is put just across the middle so the order really changes.
+        let turned = min(max(1 - slot.handedness, 0), 1)
+        slot.handedness = bothRight ? min(turned, 0.499) : max(turned, 0.5)
         slot.state?.handedness = slot.handedness
-        swaps += 1
+        sideOrderings += 1
     }
     private static let sideOrderMinSeparation: Float = 0.08
 
@@ -552,8 +558,10 @@ public final class HandSolver {
             let palmLength = simd_distance(hand.landmarks[HandGeometry.wrist], hand.landmarks[9])
             if palmLength > 1 && knuckleWidth > 0 {
                 let aspect = knuckleWidth / palmLength
-                let ceiling = slot.aspectSeen > 0 ? slot.aspectSeen * 1.03 : aspect
-                slot.aspectSeen = min(max(slot.aspectSeen * 0.995, aspect), ceiling)
+                // 3% up and 0.5% down per 50 ms of image time (the 20 Hz result), so the same at any detector rate.
+                let steps = Float(min(max(now - slot.imageTime, 0.001), 0.25) / 0.05)
+                let ceiling = slot.aspectSeen > 0 ? slot.aspectSeen * powf(1.03, steps) : aspect
+                slot.aspectSeen = min(max(slot.aspectSeen * powf(0.995, steps), aspect), ceiling)
                 openness = min(openness, aspect / slot.aspectSeen)
             }
             // The tips' distance before smoothing: the smoothed joints lag by a tenth of a second
@@ -633,13 +641,13 @@ public final class HandSolver {
             if handsSeen > 0 {
                 text += String(format: ", confidence %.2f-%.2f, %.2f-%.2f m away", confidenceMin, confidenceMax, distanceMin, distanceMax)
             }
-            text += String(format: ", palm %.1f cm (%d depth samples, %d taught), %d pinches, %d handedness swaps, %d edge-on results, %d impossible poses dropped, %d wrists put back", palmSize * 100,
-                           depthSamples, depthTaught, pinches, swaps, edgeOn, rejected, wristsPutBack)
+            text += String(format: ", palm %.1f cm (%d depth samples, %d taught), %d pinches, %d handedness swaps, %d same-side orderings, %d edge-on results, %d impossible poses dropped, %d wrists put back", palmSize * 100,
+                           depthSamples, depthTaught, pinches, swaps, sideOrderings, edgeOn, rejected, wristsPutBack)
             logger(text)
             lastLog = now
             images = 0; visionMs = 0; handsSeen = 0
             confidenceMin = 1; confidenceMax = 0; distanceMin = 100; distanceMax = 0
-            depthSamples = 0; depthTaught = 0; pinches = 0; swaps = 0; edgeOn = 0; rejected = 0; wristsPutBack = 0
+            depthSamples = 0; depthTaught = 0; pinches = 0; swaps = 0; sideOrderings = 0; edgeOn = 0; rejected = 0; wristsPutBack = 0
         }
     }
 }

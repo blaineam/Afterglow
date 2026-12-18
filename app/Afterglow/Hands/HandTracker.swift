@@ -12,8 +12,8 @@ import AfterglowTrackingCore
 /// LiDAR the scene depth at the palm teaches that size (25-70 cm, within the fit's trust). The
 /// joints are smoothed with One Euro filters, held for 0.6 s through a missed image, and moved on
 /// by the palm's speed for the time since their image. A pinch is the thumb and index tips within
-/// 2 cm (open again past 4.5 cm; measured over the knuckles' width), never started with a tip at the image's edge. Logs [Hands] and
-/// [Pinch].
+/// 2 cm (open again past 4.5 cm; the image distance over the knuckles' width), held 0.1 s to start or end, never started with a
+/// tip at the image's edge or a hand turned edge-on. Logs [Hands] and [Pinch].
 final class HandTracker: @unchecked Sendable {
     private let solver: HandSolver
     private let queue = DispatchQueue(label: "afterglow.hands", qos: .userInteractive)

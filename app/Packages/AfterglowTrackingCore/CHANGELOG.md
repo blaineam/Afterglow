@@ -7,6 +7,13 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **Same-side tie-break fixed for two left hands (review of M2 fix 7, direction-only evidence).** Two hands both read left had
+  the leftmost one turned over, making the leftmost read right, the reverse of the rule; now the rightmost is turned. Exactly
+  0.5 (both read right, a flip to 0.5 changed nothing) is put just across the middle. The forced re-ordering has its own
+  counter (log: "same-side orderings") and no longer inflates "handedness swaps". The edge-on guard's aspect ceiling and
+  decay are per 50 ms of image time, not per result. Held-out seeds 101-104: no metric moves (`heldout --against`, no
+  regression); the both-left case is covered by new unit tests, not by the sim.
+
 - **M2 fix 5 (velocity from the raw palm, one smoothing stage) was tried and not landed.** Raw-palm velocity raises LiDAR
   static jitter 10-60 %; with a 3 cm/s deadband jitter falls in 21 of 25 rows but joint error rises (P95 +30 % in clasp with
   LiDAR); dropping the solver's depth filter raises LiDAR jitter 40-250 %. Detail in docs/plans/hand-tracking.md (M2 status).
