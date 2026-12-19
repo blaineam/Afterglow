@@ -87,7 +87,63 @@ final class VideoPlayer: @unchecked Sendable {
         }
         guard let avAsset else { log("[Video] Nothing to play"); return }
         let playerItem = AVPlayerItem(asset: avAsset)
+        // The last video's item and outputs are let go before the tracks are loaded: loading
+        // waits (on the network, for a video from the browser), the frame loop runs meanwhile,
+        // and the watchdog would time the old item and spend the new one's retries on it.
+        forget()
+        var size = CGSize.zero
+        // An HLS stream has no tracks to ask until it plays: that is not "no video track".
+        var format = Self.formatWithoutTrack(remote: (avAsset as? AVURLAsset).map { !$0.url.isFileURL } ?? false)
+        if let track = try? await avAsset.loadTracks(withMediaType: .video).first {
+            size = (try? await track.load(.naturalSize)) ?? .zero
+            format = Self.describe((try? await track.load(.formatDescriptions))?.first)
+        }
+        if avAsset is AVComposition { format += ", a composition (an edited or slow-motion video)" }
+        // Again, now that nothing more is awaited: the watchdog's clock starts with this item.
+        forget()
+        naturalSize = size
+        videoFormat = format
+        if stereo {
+            // Both stereo views, as the Unity plugin asks: the stereoscopic preset first, the
+            // monoscopic as the fallback, BGRA and Metal-compatible, the output set before the item.
+            // In Swift a tag collection is an array of tags: the stereoscopic preset (both eyes)
+            // first, a monoscopic one (the left eye alone) as the fallback.
+            let collections: [[CMTag]] = [[.stereoView(.leftEye), .stereoView(.rightEye)], [.stereoView(.leftEye)]]
+            let specification = AVVideoOutputSpecification(tagCollections: collections)
+            specification.defaultPixelBufferAttributes = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                                                          kCVPixelBufferMetalCompatibilityKey as String: true]
+            let stereoOutput = AVPlayerVideoOutput(specification: specification)
+            player.videoOutput = stereoOutput
+            lock.withLock {
+                self.stereoOutput = stereoOutput
+                self.output = nil
+                self.playerItem = playerItem
+            }
+        } else {
+            let output = Self.flatOutput(kCVPixelFormatType_32BGRA)
+            playerItem.add(output)
+            player.videoOutput = nil
+            lock.withLock {
+                self.output = output
+                self.stereoOutput = nil
+                self.playerItem = playerItem
+            }
+        }
+        isLoading = true
+        player.replaceCurrentItem(with: playerItem)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player.play()
+        log("[Video] Playing \(item.kind.rawValue) \(Int(naturalSize.width))x\(Int(naturalSize.height)), \(Int(item.duration)) s\(stereo ? ", asking for both eyes" : ""), \(videoFormat)")
+    }
+
+    /// Lets go of the item, its outputs, the picture and the watchdog's state, so the frame loop
+    /// has nothing of the last video to time or to show.
+    private func forget() {
         lock.withLock {
+            playerItem = nil
+            output = nil
+            stereoOutput = nil
             current = nil
             eyes = nil
             eyeArray = nil
@@ -101,40 +157,12 @@ final class VideoPlayer: @unchecked Sendable {
         waitingSince = 0
         retryStage = 0
         failureLogged = false
-        videoFormat = "no video track"
-        if let track = try? await avAsset.loadTracks(withMediaType: .video).first {
-            naturalSize = (try? await track.load(.naturalSize)) ?? .zero
-            videoFormat = Self.describe((try? await track.load(.formatDescriptions))?.first)
-        }
-        if avAsset is AVComposition { videoFormat += ", a composition (an edited or slow-motion video)" }
-        if stereo {
-            // Both stereo views, as the Unity plugin asks: the stereoscopic preset first, the
-            // monoscopic as the fallback, BGRA and Metal-compatible, the output set before the item.
-            // In Swift a tag collection is an array of tags: the stereoscopic preset (both eyes)
-            // first, a monoscopic one (the left eye alone) as the fallback.
-            let collections: [[CMTag]] = [[.stereoView(.leftEye), .stereoView(.rightEye)], [.stereoView(.leftEye)]]
-            let specification = AVVideoOutputSpecification(tagCollections: collections)
-            specification.defaultPixelBufferAttributes = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                                                          kCVPixelBufferMetalCompatibilityKey as String: true]
-            let stereoOutput = AVPlayerVideoOutput(specification: specification)
-            player.videoOutput = stereoOutput
-            self.stereoOutput = stereoOutput
-            self.output = nil
-            stereoFellBack = false
-        } else {
-            let output = Self.flatOutput(kCVPixelFormatType_32BGRA)
-            playerItem.add(output)
-            self.output = output
-            player.videoOutput = nil
-            self.stereoOutput = nil
-        }
-        self.playerItem = playerItem
-        isLoading = true
-        player.replaceCurrentItem(with: playerItem)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        try? AVAudioSession.sharedInstance().setActive(true)
-        player.play()
-        log("[Video] Playing \(item.kind.rawValue) \(Int(naturalSize.width))x\(Int(naturalSize.height)), \(Int(item.duration)) s\(stereo ? ", asking for both eyes" : ""), \(videoFormat)")
+        stereoFellBack = false
+    }
+
+    /// What the log says of a video whose asset gave no video track when asked.
+    static func formatWithoutTrack(remote: Bool) -> String {
+        remote ? "a stream, its format not known before it plays" : "no video track"
     }
 
     private static func flatOutput(_ pixelFormat: OSType) -> AVPlayerItemVideoOutput {
@@ -167,7 +195,8 @@ final class VideoPlayer: @unchecked Sendable {
     }
 
     private func status(_ item: AVPlayerItem) -> String {
-        var text = "player \(player.status.rawValue), item \(item.status.rawValue), rate \(player.rate), at \(String(format: "%.1f", time)) s"
+        let shown = item.presentationSize
+        var text = "player \(player.status.rawValue), item \(item.status.rawValue), rate \(player.rate), at \(String(format: "%.1f", time)) s, presenting \(Int(shown.width))x\(Int(shown.height))"
         if let error = item.error ?? player.error { text += ", error: \(error.localizedDescription)" }
         return text
     }
@@ -192,11 +221,7 @@ final class VideoPlayer: @unchecked Sendable {
         player.pause()
         player.replaceCurrentItem(with: nil)
         player.videoOutput = nil
-        lock.withLock {
-            current = nil
-            eyes = nil
-            eyeArray = nil
-        }
+        forget()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
@@ -204,6 +229,9 @@ final class VideoPlayer: @unchecked Sendable {
     func frame(at hostTime: Double) -> (texture: MTLTexture?, eyes: MTLTexture?) {
         guard let cache else { return (nil, nil) }
         let wall = CACurrentMediaTime()
+        // The item and its outputs as they are now: open() and close() change them on the main
+        // thread while this runs on the render thread.
+        let (playerItem, output, stereoOutput) = lock.withLock { (self.playerItem, self.output, self.stereoOutput) }
         // The watchdog's clock: the wall clock, from when the item is ready and not buffering.
         // Playback time stands still for a paused player, and the picture is missing then too.
         if !loggedFirst, let playerItem {
@@ -225,8 +253,12 @@ final class VideoPlayer: @unchecked Sendable {
                 let output = Self.flatOutput(kCVPixelFormatType_32BGRA)
                 playerItem.add(output)
                 player.videoOutput = nil
-                self.stereoOutput = nil
-                self.output = output
+                lock.withLock {
+                    // Only if this is still the video being shown: a new one may have been opened meanwhile.
+                    guard self.playerItem === playerItem else { return }
+                    self.stereoOutput = nil
+                    self.output = output
+                }
                 return (nil, nil)
             }
             if let result = stereoOutput.taggedBuffers(forHostTime: CMClockGetTime(CMClockGetHostTimeClock())),
@@ -277,7 +309,7 @@ final class VideoPlayer: @unchecked Sendable {
                 playerItem.remove(output)
                 let next = Self.flatOutput(stage == 1 ? kCVPixelFormatType_32BGRA : kCVPixelFormatType_64RGBAHalf)
                 playerItem.add(next)
-                self.output = next
+                lock.withLock { if self.playerItem === playerItem { self.output = next } }
                 player.seek(to: player.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero)
                 log("[Video] No picture from the player in 2 s (\(status(playerItem)), \(videoFormat)): retry \(stage), "
                     + (stage == 1 ? "the output attached again" : "asking for half-float RGBA"))
