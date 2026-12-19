@@ -82,6 +82,17 @@ final class FailureModePinTests: XCTestCase {
         XCTAssertEqual(row("edge_on_pitch|lidar|native")["falsePinchesPerMin"] ?? -1, 0, "the guard works for pitch: a fix for yaw must keep it")
     }
 
+    /// M2b E: the clasp rows carry no lag (their hands swap slots, which the scorer leaves out), so the two-slot lag is guarded here,
+    /// by two hands that sweep side by side and never swap. The figure being present is what lets the baseline check see it.
+    func testTwoHandsSweepingSideBySideMeasureLagForTwoSlotsWithoutSwaps() {
+        for depth in ["none", "lidar"] {
+            let m = row("two_hands_sweep|\(depth)|native")
+            XCTAssertEqual(m["slotSwaps"] ?? -1, 0, depth)
+            XCTAssertGreaterThan(m["lagMs"] ?? 0, 50, "a lag figure exists, \(depth)")
+            XCTAssertLessThan(m["lagMs"] ?? .infinity, 250, depth)
+        }
+    }
+
     func testTheKnownBlindSpotsStayDocumented() {
         XCTAssertGreaterThan(row("edge_exit_return|none|native")["pinchF1"] ?? 0, 0.8, "not reproduced: a pinch carried out of view and back survives")
         XCTAssertEqual(row("two_hand_cross|lidar|native")["slotSwaps"] ?? -1, 0, "not reproduced with depth: the crossing swap")

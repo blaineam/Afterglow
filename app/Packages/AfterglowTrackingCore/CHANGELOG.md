@@ -7,6 +7,12 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **A lag guard for two slots (M2b E, scorer only, no solver change).** The clasp rows have no lag figure (their hands swap slots,
+  which the lag metric leaves out), so a change that slowed two-hand tracking could pass the gate. New scenario `two_hands_sweep`
+  (two hands sweeping side by side at 0.9 Hz, 32 cm apart, one pinch, never touching): 0 slot swaps, lag 151 / 143 ms
+  (LiDAR / no depth) on seeds 11-44, 154 / 143 on 201-204, 152 / 144 on 401-404, so the figure is stable and now in the baseline
+  and gated (25 % plus 20 ms). A unit test pins that the lag is present with no swaps.
+
 - **WebXR's extra result is asked of a marginal close only (M2b D, direction-only evidence).** The WebXR profile starts a pinch
   after 0.15 s (four results) where native takes 0.1 s, the owner's guard against pages acting on every select. The tips in
   contact (under 1.5 cm, a person's meaning of a pinch, the scorer's own truth distance) for the native 0.1 s now start a pinch

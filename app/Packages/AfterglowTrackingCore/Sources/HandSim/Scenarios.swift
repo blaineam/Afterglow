@@ -95,6 +95,11 @@ public enum Scenarios {
                                  pose(-0.3 + 0.37 * (Ramp.smooth(t, 0.8, 1.8) - Ramp.smooth(t, 3.4, 4.6)), 0.0, depth: 0.40) }],
                      note: "KNOWN_ISSUES 'two hands together' and the 2 s overlap hold: the pinched hand passes behind the other and comes back; the pinch may be lost or swapped (see pinch_hidden_behind_hand for the latch)."))
 
+        add(Scenario(name: "two_hands_sweep", duration: 6,
+                     hands: [HandScript(id: 0, isRight: true) { t in pose(0.16 + 0.12 * sinf(Float(t) * 2 * .pi * 0.9), 0.02, gap: Ramp.gap(t, [1.5...3.0])) },
+                             HandScript(id: 1, isRight: false) { t in pose(-0.16 - 0.12 * sinf(Float(t) * 2 * .pi * 0.9 + 0.7), -0.02, depth: 0.47) }],
+                     note: "Two hands moving side by side, never touching: no slot swaps, so the output's lag is measured for two slots (the clasp rows carry none, because their hands swap slots)."))
+
         add(Scenario(name: "edge_on_false_pinch", duration: 5,
                      hands: [HandScript(id: 0, isRight: true) { t in
                          pose(0, yaw: 1.4 * Ramp.smooth(t, 0.5, 2.5), gap: 0.045, curl: 0.15) }],
