@@ -10,11 +10,13 @@
 #include "dead_reckoning.hpp"
 #include "rate_estimator.hpp"
 #include "rotation_filter.hpp"
+#include "vio_filter.hpp"
 
 struct ag_vio {
     ag_config config;
     ag::DeadReckoning tracker;
     ag::RotationFilter rotation;
+    ag::VioFilter vio;
     int64_t frames = 0;
     ag::RateEstimator imuRate, frameRate;
     ag::BudgetController budget;
@@ -36,7 +38,7 @@ bool cameraOk(const ag_camera &c) {
 
 bool configOk(const ag_config &c) {
     if (c.struct_size != sizeof(ag_config)) return false;
-    if (c.tracker != AG_TRACKER_DEAD_RECKONING && c.tracker != AG_TRACKER_ROTATION) return false;
+    if (c.tracker != AG_TRACKER_DEAD_RECKONING && c.tracker != AG_TRACKER_ROTATION && c.tracker != AG_TRACKER_VIO) return false;
     if (!cameraOk(c.camera)) return false;
     double n = 0;
     for (double q : c.imu_from_camera.q) { if (!std::isfinite(q)) return false; n += q * q; }
@@ -44,6 +46,7 @@ bool configOk(const ag_config &c) {
     for (double p : c.imu_from_camera.p) if (!std::isfinite(p)) return false;
     if (!std::isfinite(c.td_guess_s)) return false;
     if (c.min_features < 1 || c.max_features < c.min_features) return false;
+    if (!(c.time_budget_share >= 0) || c.time_budget_share > 1) return false;
     return true;
 }
 
@@ -51,16 +54,21 @@ void resetState(ag_vio *h) {
     h->tracker.reset();
     const ag_transform &e = h->config.imu_from_camera;
     h->rotation.configure(h->config.camera, ag::Quat{e.q[0], e.q[1], e.q[2], e.q[3]}, h->config.td_guess_s);
+    h->vio.configure(h->config.camera, ag::Quat{e.q[0], e.q[1], e.q[2], e.q[3]}, ag::Vec3{e.p[0], e.p[1], e.p[2]}, h->config.td_guess_s);
     h->frames = 0;
     h->imuRate.reset();
     h->frameRate.reset();
     int thermal = h->budget.thermal();
-    h->budget.configure(h->config.min_features, h->config.max_features);
+    h->budget.configure(h->config.min_features, h->config.max_features, h->config.time_budget_share);
     h->budget.setThermal(thermal);
     h->lastFrameT = 0;
     h->haveFrame = false;
     h->rejected = 0;
 }
+
+// The 6DoF filter carries one landmark for every few features of the budget: its cost grows with
+// the square of the landmark count, and the rest of the features are its reserve.
+int landmarkBudget(const ag_vio *h) { return h->budget.features() / 4; }
 
 int pushFrameTime(ag_vio *h, int64_t t_ns, int64_t exposure_ns) {
     if (exposure_ns < 0) { ++h->rejected; return AG_ERR_VALUE; }
@@ -112,7 +120,8 @@ int ag_push_imu(ag_vio *h, int64_t t_ns, const double gyro[3], const double acce
     if (!h || !gyro || !accel) return AG_ERR_ARGUMENT;
     ag::Vec3 g{gyro[0], gyro[1], gyro[2]}, a{accel[0], accel[1], accel[2]};
     if (!ag::finite(g) || !ag::finite(a)) { ++h->rejected; return AG_ERR_VALUE; }
-    bool ok = h->config.tracker == AG_TRACKER_ROTATION ? h->rotation.pushImu(t_ns, g, a) : h->tracker.pushImu(t_ns, g, a);
+    bool ok = h->config.tracker == AG_TRACKER_VIO ? h->vio.pushImu(t_ns, g, a)
+        : h->config.tracker == AG_TRACKER_ROTATION ? h->rotation.pushImu(t_ns, g, a) : h->tracker.pushImu(t_ns, g, a);
     if (!ok) { ++h->rejected; return AG_ERR_TIME; }
     h->imuRate.push(t_ns);
     return AG_OK;
@@ -125,9 +134,11 @@ int ag_push_features(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t count
     }
     // Both trackers learn the frame timing from the stamps; dead reckoning ignores the tracks.
     int rc = pushFrameTime(h, t_ns, exposure_ns);
-    if (rc != AG_OK || h->config.tracker != AG_TRACKER_ROTATION) return rc;
+    if (rc != AG_OK || h->config.tracker == AG_TRACKER_DEAD_RECKONING) return rc;
     // The budget controller decides how many features are used and on which frames.
-    if (h->frames++ % std::max(1, h->budget.divisor()) == 0) h->rotation.pushFrame(t_ns, count, features, h->budget.features());
+    if (h->frames++ % std::max(1, h->budget.divisor()) != 0) return AG_OK;
+    if (h->config.tracker == AG_TRACKER_ROTATION) h->rotation.pushFrame(t_ns, count, features, h->budget.features());
+    else h->vio.pushFrame(t_ns, count, features, landmarkBudget(h));
     return AG_OK;
 }
 
@@ -151,7 +162,9 @@ int ag_report_frame_cost(ag_vio *h, int64_t cost_ns) {
 
 int ag_pose_at(const ag_vio *h, int64_t t_ns, ag_pose *out) {
     if (!h || !out) return AG_ERR_ARGUMENT;
-    if (h->config.tracker == AG_TRACKER_ROTATION) h->rotation.poseAt(t_ns, out); else h->tracker.poseAt(t_ns, out);
+    if (h->config.tracker == AG_TRACKER_VIO) h->vio.poseAt(t_ns, out);
+    else if (h->config.tracker == AG_TRACKER_ROTATION) h->rotation.poseAt(t_ns, out);
+    else h->tracker.poseAt(t_ns, out);
     return AG_OK;
 }
 
@@ -171,6 +184,8 @@ int ag_get_calibration(const ag_vio *h, ag_calibration *out) {
     out->update_divisor = h->budget.divisor();
     out->thermal = h->budget.thermal();
     out->rejected_samples = h->rejected;
+    out->scale_sigma = 1;
+    if (h->config.tracker == AG_TRACKER_VIO) h->vio.calibration(out);
     if (h->config.tracker == AG_TRACKER_ROTATION) {
         const ag::RotationFilter &r = h->rotation;
         out->td_s = r.tdS();

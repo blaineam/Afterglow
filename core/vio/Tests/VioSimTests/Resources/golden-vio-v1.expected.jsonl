@@ -1,4 +1,4 @@
-{"type":"header","format":"afterglow-vio-out/1","tracker":"dead-reckoning","abi":2}
+{"type":"header","format":"afterglow-vio-out/1","tracker":"dead-reckoning","abi":3}
 {"type":"pose","t":251466162141963,"health":0,"p":[0,0,0],"q":[0,0,0,1],"v":[0,0,0]}
 {"type":"pose","t":251466198576782,"health":0,"p":[0,0,0],"q":[0,0,0,1],"v":[0,0,0]}
 {"type":"pose","t":251466245860080,"health":0,"p":[0,0,0],"q":[0,0,0,1],"v":[0,0,0]}

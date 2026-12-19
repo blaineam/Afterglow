@@ -18,7 +18,8 @@ let package = Package(
             exclude: ["CMakeLists.txt", "README.md", "CHANGELOG.md", "Baselines", "swift", "Tests"],
             sources: ["src"],
             publicHeadersPath: "include",
-            cxxSettings: [.unsafeFlags(["-Wall", "-Wextra", "-Wconversion", "-Werror", "-fno-exceptions", "-fno-rtti", "-ffp-contract=off"])]
+            // -O2 in every configuration: the filters are the tests' run time, and the tests then run the code that ships.
+            cxxSettings: [.unsafeFlags(["-O2", "-Wall", "-Wextra", "-Wconversion", "-Werror", "-fno-exceptions", "-fno-rtti", "-ffp-contract=off"])]
         ),
         .target(name: "VioSim", dependencies: ["AGVio"], path: "swift/VioSim"),
         .executableTarget(name: "vioeval", dependencies: ["VioSim"], path: "swift/vioeval"),

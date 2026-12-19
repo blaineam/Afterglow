@@ -11,9 +11,12 @@ namespace ag {
 
 class BudgetController {
 public:
-    void configure(int minFeatures, int maxFeatures) {
+    // share: the part of one frame interval the tracker may use at the nominal thermal level;
+    // 0 keeps the default.
+    void configure(int minFeatures, int maxFeatures, double share = 0) {
         min_ = std::max(8, minFeatures);
         max_ = std::max(min_, maxFeatures);
+        scale_ = share > 0 ? share / kShare[0] : 1.0;
         reset();
     }
     void reset() {
@@ -28,10 +31,7 @@ public:
     int divisor() const { return divisor_; }
 
     // The share of one frame interval the tracker may use, by thermal level.
-    static double share(int thermal) {
-        static const double s[4] = {0.35, 0.28, 0.17, 0.10};
-        return s[std::min(3, std::max(0, thermal))];
-    }
+    static double share(int thermal) { return kShare[std::min(3, std::max(0, thermal))]; }
 
     // costS: measured processing time of the last update. periodS: the estimated frame interval
     // (0 if unknown yet, in which case nothing changes).
@@ -40,7 +40,7 @@ public:
         costEma_ = haveCost_ ? costEma_ + 0.2 * (costS - costEma_) : costS;
         haveCost_ = true;
         // Updates run on every divisor-th frame, so the time available to one is divisor frames.
-        double target = share(thermal_) * periodS * double(divisor_);
+        double target = scale_ * share(thermal_) * periodS * double(divisor_);
         if (costEma_ > target) {
             if (features_ > min_) {
                 features_ = std::max(min_, int(std::floor(double(features_) * 0.85)));
@@ -49,7 +49,7 @@ public:
             }
         } else if (costEma_ < 0.6 * target) {
             // Give back update rate first, but only if one frame fewer would still fit.
-            if (divisor_ > 1 && costEma_ < 0.6 * share(thermal_) * periodS * double(divisor_ - 1)) {
+            if (divisor_ > 1 && costEma_ < 0.6 * scale_ * share(thermal_) * periodS * double(divisor_ - 1)) {
                 --divisor_;
             } else if (divisor_ == 1 && features_ < max_) {
                 features_ = std::min(max_, features_ + std::max(1, features_ / 16));
@@ -59,6 +59,8 @@ public:
 
 private:
     static constexpr int kMaxDivisor = 4;
+    static constexpr double kShare[4] = {0.35, 0.28, 0.17, 0.10};
+    double scale_ = 1.0;
     int min_ = 40, max_ = 300, features_ = 170, divisor_ = 1, thermal_ = 0;
     double costEma_ = 0;
     bool haveCost_ = false;
