@@ -13,8 +13,8 @@ final class ImuCapture: @unchecked Sendable {
 
     /// Both sensors present.
     var isAvailable: Bool { motion.isGyroAvailable && motion.isAccelerometerAvailable }
-    var dropped: (outOfOrder: Int, overflow: Int, beforeAccel: Int) {
-        (pairer.droppedOutOfOrder, pairer.droppedOverflow, pairer.droppedBeforeAccel)
+    var dropped: (outOfOrder: Int, overflow: Int, beforeAccel: Int, late: Int, pairedLate: Int) {
+        (pairer.droppedOutOfOrder, pairer.droppedOverflow, pairer.droppedBeforeAccel, pairer.droppedLate, pairer.pairedLate)
     }
 
     /// Starts both sensors. `queue` is the serial queue every reading (and so every paired sample)

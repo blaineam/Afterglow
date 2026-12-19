@@ -109,6 +109,39 @@ final class ImuPairerTests: XCTestCase {
         XCTAssertEqual(p.droppedOutOfOrder, 3)
     }
 
+    /// The two streams are delivered separately: an accelerometer reading stamped after a gyro
+    /// reading may arrive first. With 100 Hz accelerometer and 200 Hz gyro, the accelerometer
+    /// always delivered one reading ahead, every gyro reading must still be paired, none
+    /// silently lost (the first pairer dropped every one of them without a count).
+    func testGyroDeliveredAfterALaterAccelerometerReadingIsStillPaired() {
+        var p = ImuPairer()
+        var out: [PairedImuSample] = []
+        let accelT = (0..<101).map { Int64($0) * 10_000_000 }, gyroT = (0..<200).map { Int64($0) * 5_000_000 + 2_500_000 }
+        func f(_ t: Int64) -> SIMD3<Double> { SIMD3(0, 0, Double(t) * 1e-9) }
+        // Delivery order: accelerometer k+1 before every gyro reading stamped before it.
+        var gi = 0
+        for (k, ta) in accelT.enumerated() {
+            out += p.addAccel(tNs: ta, specificForce: f(ta))
+            let upTo = k == 0 ? Int64.min : accelT[k - 1] + 10_000_000
+            while gi < gyroT.count && gyroT[gi] < upTo { out += p.addGyro(tNs: gyroT[gi], rate: SIMD3(1, 0, 0)); gi += 1 }
+        }
+        while gi < gyroT.count { out += p.addGyro(tNs: gyroT[gi], rate: SIMD3(1, 0, 0)); gi += 1 }
+        XCTAssertEqual(out.count, 200, "every gyro reading paired")
+        XCTAssertEqual(out.map(\.tNs), gyroT)
+        for s in out { XCTAssertEqual(s.accel.z, Double(s.tNs) * 1e-9, accuracy: 1e-12, "interpolated to its own stamp") }
+        XCTAssertEqual(p.droppedLate + p.droppedOverflow + p.droppedOutOfOrder + p.droppedBeforeAccel, 0)
+        XCTAssertGreaterThan(p.pairedLate, 0)
+    }
+
+    /// Later than the whole history: dropped, and counted.
+    func testGyroOlderThanTheHistoryIsCounted() {
+        var p = ImuPairer(accelHistory: 2)
+        for t in [0, 10, 20, 30] as [Int64] { _ = p.addAccel(tNs: t, specificForce: .zero) }
+        XCTAssertEqual(p.addGyro(tNs: 15, rate: .zero), [])
+        XCTAssertEqual(p.droppedLate, 1)
+        XCTAssertEqual(p.addGyro(tNs: 25, rate: .zero).count, 1)
+    }
+
     func testPlatformConventions() {
         // Lying screen-up at rest, CoreMotion's accelerometer reads z = -1 g; the core wants +g up.
         XCTAssertEqual(PlatformConvention.specificForce(fromAccelerometerG: SIMD3(0, 0, -1)), SIMD3(0, 0, 9.80665))

@@ -297,8 +297,8 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let display = shown == .core6DoF ? "6DoF from the tracker" : "3DoF attitude"
         lock.unlock()
         let d = imu.dropped
-        log(String(format: "[VIO] %@ camera %.1f fps, %d IMU samples (dropped %d out of order, %d overflow, %d before the accelerometer), %d camera drops, %d frames out of order; showing %@; core: %@",
-                   cameraName, elapsed > 0 ? Double(frames) / elapsed : 0, imuSamples, d.outOfOrder, d.overflow, d.beforeAccel, cameraDrops, outOfOrderFrames, display, status))
+        log(String(format: "[VIO] %@ camera %.1f fps, %d IMU samples (dropped %d out of order, %d overflow, %d before the accelerometer, %d late; %d paired late), %d camera drops, %d frames out of order; showing %@; core: %@",
+                   cameraName, elapsed > 0 ? Double(frames) / elapsed : 0, imuSamples, d.outOfOrder, d.overflow, d.beforeAccel, d.late, d.pairedLate, cameraDrops, outOfOrderFrames, display, status))
         frames = 0
         imuSamples = 0
         cameraDrops = 0
