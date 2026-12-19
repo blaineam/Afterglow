@@ -39,7 +39,7 @@ A phone viewer you can put your iPhone in, and an iPhone with a LiDAR Scanner. F
 No account and no ads. It is open source, and it does not collect your data: your camera, your hands and your voice stay on your iPhone.
 
 ## whats_new
-Smoother hands: the hand shape now flows down to the wrist without a bump.
+Videos play in the browser: a video that showed black while its sound played now shows its picture. Steadier hands: crossed and clasped hands keep their sides, a pinch no longer sticks when one hand covers the other, and a hand turned edge-on no longer pinches by itself.
 
 ## keywords
 vr,virtual reality,headset,webxr,ar,xr,passthrough,360,spatial,panorama,hand tracking,viewer,lidar

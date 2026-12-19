@@ -40,7 +40,7 @@ Un visore per telefono in cui inserire il tuo iPhone e un iPhone con scanner LiD
 Senza account e senza pubblicità. È open source e non raccoglie i tuoi dati: la fotocamera, le mani e la voce restano sul tuo iPhone.
 
 ## whats_new
-Mani più fluide: la forma della mano ora scende fino al polso senza alcun rigonfiamento.
+I video si vedono nel browser: un video che restava nero mentre l'audio andava ora mostra la sua immagine. Mani più stabili: le mani incrociate o intrecciate mantengono il loro lato, il pizzico non resta più bloccato quando una mano copre l'altra e una mano vista di taglio non pizzica più da sola.
 
 ## keywords
 vr,realtà virtuale,visore,webxr,ar,passthrough,360,spaziale,panorama,tracciamento mani,lidar

@@ -22,6 +22,12 @@ the Apache License 2.0 (kept in `LICENSES/Apache-2.0.txt`). The Unity code is go
 licensed AGPL-3.0-or-later (`LICENSE`), and the Apache-2.0 history and releases stay Apache-2.0. The printed viewer in `Hardware/upstream-stretch/` and `Hardware/focus-brake/`
 derives from brenpoly's Mobile VR viewer for modern smartphones, under CC BY-NC-SA 4.0.
 
+## Browser video fixes
+
+The browser's video mirror and full-screen handling (`app/Afterglow/Browser/web/afterglow-video-mirror.js`
+and the related browser changes) come from doctoravi8r's fork of Afterglow. The commits keep their
+original authorship and dates, and the code stays under this project's AGPL-3.0-or-later licence.
+
 ## Song tempo data
 
 The rhythm game's tempo lookup uses the free [audiometa.io](https://audiometa.io) music data API.

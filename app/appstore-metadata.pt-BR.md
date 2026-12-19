@@ -40,7 +40,7 @@ Um visor em que caiba o seu iPhone e um iPhone com scanner LiDAR. Para a melhor 
 Sem conta e sem anúncios. É de código aberto e não coleta seus dados: sua câmera, suas mãos e sua voz ficam no seu iPhone.
 
 ## whats_new
-Mãos mais suaves: o formato da mão agora desce até o pulso sem nenhum calombo.
+Os vídeos aparecem no navegador: um vídeo que ficava preto enquanto o som tocava agora mostra a imagem. Mãos mais estáveis: mãos cruzadas ou entrelaçadas mantêm o lado, o gesto de pinça não fica mais preso quando uma mão cobre a outra e uma mão de lado não faz pinça sozinha.
 
 ## keywords
 vr,realidade virtual,óculos,webxr,ar,ra,passthrough,360,espacial,panorama,visualizador,lidar,mãos

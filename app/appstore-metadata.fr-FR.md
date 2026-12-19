@@ -40,7 +40,7 @@ Une visionneuse pouvant accueillir votre iPhone, et un iPhone équipé d'un scan
 Sans compte et sans publicité. L'app est open source et ne collecte aucune donnée : votre caméra, vos mains et votre voix restent sur votre iPhone.
 
 ## whats_new
-Des mains plus fluides : la forme de la main rejoint maintenant le poignet sans bosse.
+Les vidéos s'affichent dans le navigateur : une vidéo qui restait noire pendant que le son jouait montre désormais son image. Des mains plus stables : les mains croisées ou entrelacées gardent leur côté, un pincement ne reste plus bloqué quand une main cache l'autre, et une main vue de chant ne pince plus toute seule.
 
 ## keywords
 vr,réalité virtuelle,casque,webxr,ar,passthrough,360,spatial,panorama,suivi mains,lidar,visionneuse
