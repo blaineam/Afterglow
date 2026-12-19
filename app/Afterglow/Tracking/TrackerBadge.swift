@@ -105,3 +105,69 @@ struct TrackerBadgeView: View {
         }
     }
 }
+
+/// The small pill that shows a tracker recording is running (the person switched recording on):
+/// a red dot, the elapsed time, and a camera glyph while images are being recorded. It hangs in
+/// front of the head (below and to the right, mirroring the status pill), takes no layout space,
+/// and is drawn for as long as a recording runs, whatever the status pill's setting says.
+@MainActor
+final class TrackerRecordPill {
+    let panel: ScenePanel
+    private var key = ""
+    static let iconExtra = 100
+
+    init(device: MTLDevice) {
+        let width = TrackerBadgeLayout.pixelWidth(for: [String(localized: "REC \("88:88")")]) + Self.iconExtra
+        panel = ScenePanel(device: device, pixelWidth: width, pixelHeight: TrackerBadgeLayout.pixelHeight)
+        panel.pane.widthMeters = Float(Double(width) * TrackerBadgeLayout.metersPerPixel)
+    }
+
+    static func clock(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds))
+        return "\(s / 60):" + (s % 60 < 10 ? "0" : "") + "\(s % 60)"
+    }
+
+    func tick(seconds: Double, images: Bool, head: simd_float4x4) {
+        let clock = Self.clock(seconds)
+        let k = "\(clock)|\(images)"
+        if k != key {
+            key = k
+            panel.set(buttons: [], version: k)
+            panel.render(TrackerRecordPillView(clock: clock, images: images))
+        }
+        let position = head.columns.3.xyz, right = head.columns.0.xyz, up = head.columns.1.xyz, forward = -head.columns.2.xyz
+        panel.pane.centre = position + forward * Float(TrackerBadgeLayout.distance) - up * Float(TrackerBadgeLayout.dropMeters)
+            + right * Float(TrackerBadgeLayout.leftMeters)
+        panel.pane.right = right
+        panel.pane.up = up
+    }
+
+    var texture: MTLTexture? { panel.texture }
+}
+
+struct TrackerRecordPillView: View {
+    let clock: String
+    let images: Bool
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 75, style: .continuous)
+                .fill(Color.black.opacity(0.55))
+                .overlay(RoundedRectangle(cornerRadius: 75, style: .continuous).strokeBorder(Color.white.opacity(0.3), lineWidth: 4))
+            HStack(spacing: CGFloat(TrackerBadgeLayout.spacing)) {
+                Circle().fill(Color(red: 1.0, green: 0.25, blue: 0.3)).frame(width: CGFloat(TrackerBadgeLayout.dotSize), height: CGFloat(TrackerBadgeLayout.dotSize))
+                Text(String(localized: "REC \(clock)"))
+                    .font(.system(size: CGFloat(TrackerBadgeLayout.fontPoints), weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .fixedSize()
+                if images {
+                    Image(systemName: "camera.fill")
+                        .font(.system(size: CGFloat(TrackerBadgeLayout.fontPoints) * 0.8, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .padding(.horizontal, CGFloat(TrackerBadgeLayout.horizontalPadding))
+        }
+    }
+}

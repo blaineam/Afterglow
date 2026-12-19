@@ -82,17 +82,28 @@ final class Settings: ObservableObject {
     /// Settings window's switch, off by default, saved. Experimental. Switching while running
     /// stops one source and starts the other (the renderer's swap, as for the DoF switch).
     /// The rule and the saved key are OwnTrackerSetting's (tested in the seam package).
-    @Published var ownTracker: Bool { didSet { if !loading && persists { OwnTrackerSetting.write(ownTracker, defaults: .standard) } } }
+    @Published var ownTracker: Bool {
+        didSet {
+            if !loading && persists { OwnTrackerSetting.write(ownTracker, defaults: .standard) }
+            // Recording is only for the own tracker: switching it off ends any recording and the switches go back off.
+            if !ownTracker { recordTrackerSession = false; recordTrackerImages = false }
+        }
+    }
+    /// The tracker's health pill is a debugging aid: hidden unless this is on (saved, off by
+    /// default), and its row exists only while the own tracker is on. The rule is the seam's.
+    @Published var showTrackerStatus: Bool { didSet { if !loading && persists { TrackerStatusSetting.write(showTrackerStatus, defaults: .standard) } } }
+    /// The opt-in tracker recording (Settings > Own tracker > Record tracker session): on starts
+    /// one, off stops it. NEVER saved: every launch starts with it off, so a recording only ever
+    /// starts by the person turning it on. (A developer build may start it from the launch option
+    /// `vioTrace 1`; a release build ignores the option, see TrackerRecordingRules.initialSwitch.)
+    @Published var recordTrackerSession: Bool
+    /// A second, separate opt-in: also keep small grayscale camera images (they can show the
+    /// room and people). Never saved, off at every launch; fixed for the length of a recording.
+    /// A developer build may preset it with `vioTracePixels 1` together with `vioTrace 1`.
+    @Published var recordTrackerImages: Bool
     /// The same as a hidden developer launch option (`poseSource 2`), whatever the switch says;
     /// nil leaves it to the switch and the DoF setting (ARKit for 6, the ultra-wide for 3). Never saved.
     let poseSourceOption: Int?
-    /// Debug only, launch options only, never saved: with the own tracker, record its camera and
-    /// IMU input to Documents/VioTraces in the afterglow-trace/1 vio format (`vioTrace 1`: stamps,
-    /// motion samples and what the platform reported, no pixels). Pixels are written only when
-    /// `vioTracePixels 1` is given as well (8-bit luma at the tracker's working size).
-    let vioTrace: Bool
-    let vioTracePixels: Bool
-
     private var loading = true
     private var persists = true
     private var options: [String: String] = [:]
@@ -139,10 +150,19 @@ final class Settings: ObservableObject {
         trackRecording = ((options["TRACKREC"] ?? options["trackRec"]).flatMap(Int.init) ?? 0) != 0
         demo = (options["demo"].flatMap(Int.init) ?? 0) != 0
         tapAtPoint = (options["tapAtPoint"].flatMap(Int.init) ?? 0) != 0
-        ownTracker = OwnTrackerSetting.read(launchOptions: options, defaults: .standard, persisted: persist)
+        let ownTrackerAtLaunch = OwnTrackerSetting.read(launchOptions: options, defaults: .standard, persisted: persist)
+        ownTracker = ownTrackerAtLaunch
         poseSourceOption = options["poseSource"].flatMap(Int.init)
-        vioTrace = (options["vioTrace"].flatMap(Int.init) ?? 0) != 0
-        vioTracePixels = vioTrace && (options["vioTracePixels"].flatMap(Int.init) ?? 0) != 0
+        showTrackerStatus = TrackerStatusSetting.read(defaults: .standard) && persist
+        #if DEBUG
+        let developerBuild = true
+        #else
+        let developerBuild = false
+        #endif
+        let launchRecord = (options["vioTrace"].flatMap(Int.init) ?? 0) != 0
+        let recordAtLaunch = TrackerRecordingRules.initialSwitch(launchOption: launchRecord, developerBuild: developerBuild)
+        recordTrackerSession = recordAtLaunch
+        recordTrackerImages = recordAtLaunch && (options["vioTracePixels"].flatMap(Int.init) ?? 0) != 0
         loading = false
         let given = options.keys.sorted().map { "\($0) \(options[$0]!)" }.joined(separator: ", ")
         log("[Stereo] Launch options: \(given.isEmpty ? "none" : given)")

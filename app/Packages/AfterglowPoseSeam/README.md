@@ -3,7 +3,7 @@
 The app side of the pose-source seam of the own 6DoF tracker (plan `docs/plans/own-6dof-tracker.md`, milestone M1). Foundation and simd only, with time passed in, so it all runs under `swift test` on the host with no Simulator. The capture code that feeds it is in `app/Afterglow/Tracking` (`VIOController`, `ImuCapture`, `VioTraceRecorder`). The portable core is `core/vio` (C++ behind a C ABI, no Apple APIs); this package is the Apple-side adapter and is not part of the core.
 
 ```
-zsh Tools/test_pose_seam.sh     # 39 tests, about 25 s (the recorded-image replay renders its images)
+zsh Tools/test_pose_seam.sh     # 75 tests, about 50 s (the replay tests render their images)
 ```
 
 ## What is here
@@ -22,6 +22,12 @@ zsh Tools/test_pose_seam.sh     # 39 tests, about 25 s (the recorded-image repla
 | `VioTraceLines`, `LumaExport` | afterglow-trace/1 vio lines from a phone (the simulator's reader reads them back bit for bit); optional luma images. |
 | `OwnTrackerSetting` | The Settings switch's rule: launch option, else saved value, else off; the saved key. |
 | `TrackerBadgeState`, `TrackerLogLine` | What the app's small tracker-health pill shows, and the app's `[VIO] tracker:` log line. |
+| `TrackerStatusSetting` | The Settings switch "Show tracker status": the health pill is hidden by default, drawn only while the own tracker runs and the switch is on; the row exists only while the own tracker is on. |
+| `TrackerRecordingRules` | The rules of the opt-in tracker recording, in one tested place: what is captured and what never is (the lists the manifest carries), the caps (512 MB a recording, 1 GB the folder, 300 s, or 60 s with images), expiry (14 days from making or last sharing), when one may start (never from a launch option alone in a release build; only while the own tracker runs), images as a separate second opt-in (grayscale, at most 480 wide), the note's cleaning, and the model and version sanitisers. |
+| `TrackerRecordingWriter`, `TrackerRecordingStore` | Writes one recording (`trace.jsonl`, `health.jsonl`, `trace-cam0/` only with images, `meta.json`) with a bounded backlog and the byte and time caps; the store lists, deletes, expires and trims recordings, excludes the folder from backups, and builds the archive and a thumbnail. Foundation only. |
+| `RecordingManifest`, `RecordingMeta` | The small human-readable `manifest.json` of an archive, built only from an allow-listed set of keys (no account, name, serial, location or network field exists), with the recording day (no time of day), phone model class, OS and app version, an optional note. |
+| `StoredZip` | A zip of stored entries, written (streaming, so a large recording never sits in memory) and read in pure Swift, with safe entry names, CRC checks and no timestamps; the Mac's `unzip` reads it (tested). |
+| `DeveloperContact` | The ONE place a developer mail address may be set; it is a nil TODO constant (nothing invented). With it nil the app offers only the plain share sheet. |
 
 ## Conventions (axis definitions, not measurements)
 
@@ -38,10 +44,12 @@ App-side tests in `app/AfterglowTests/PoseSourceSettingsTests.swift` (launch opt
 
 ## Not done
 
+- The in-app tracker recording (Settings > Own tracker options) is built and compiled, and its rules, writer, store, archive and replay are tested on the host, but none of it has run on a phone or in the viewer: the Settings pages, the review and share sheets (phone screen), the recording pill, the mail composer path and the 14-day purge at launch are unrun. No developer address is set (`DeveloperContact.address` is a TODO), so "Send to developer" is not offered yet.
+
 - The image front-end (core/vio, ABI 5) now gets each frame's luma plane as the camera gives it (the core reduces it when its budget asks), but it is measured on rendered images only: nothing has run on a phone, so whether the core reaches good health there (and shows its 6DoF pose instead of the 3DoF attitude) is unknown. Switching the source while running stops one source and starts the other (the renderer's swap, as for the DoF switch); the switch itself is tested, the swap on a phone is not.
 - The neutral depth type (`HandImage.sceneDepth` as a `DepthFrame`) is not done: it changes the hand tracker, which another team owns right now.
 - `room` on `CameraSource` is the concrete `RoomModel` (optional), not a `RoomProviding` protocol; a protocol waits for a second room implementation (plan M6).
 - `CMBatchedSensorManager` is not used; the raw `CMMotionManager` streams are.
 - Exposure per frame is the device's current exposure duration when the frame arrives, not a per-frame value from the frame's metadata.
 - Open from the 2026-12-18 review, not done: no switch to ARKit when the own tracker's quality is poor (the only fallback is the 3DoF attitude, although the plan asks for ARKit where world tracking works; a product decision as much as code); focus is not locked and the per-frame intrinsic matrix is used only when the bridge is created, so a refocus (the wide camera always autofocuses, and it is the fallback without an ultra-wide) is a focal step the core models as nearly constant; two `CMMotionManager` instances run in VIO mode (the predictor's and `ImuCapture`'s) and every IMU callback, the camera delegate and trace writes share one serial queue: untested on a phone; the hand recorder still labels its camera from the DoF setting, not from the pose source (with `poseSource 2` traces say "wide" while the ultra-wide is open). That file belongs to the hands team and is left to them.
-- Not compiled in the app since the review fixes: `ImuCapture`, `VIOController` (two more counters in the status log) and `VioTraceRecorder` (type-checked alone against this package on macOS; no `xcodebuild` was run).
+- Not compiled in the app since the review fixes: `ImuCapture`, `VIOController` (two more counters in the status log) (these two are now compiled in the app by `xcodebuild build` for the generic iOS Simulator; none of it has run on a phone). `VioTraceRecorder` no longer exists: `TrackerRecordingWriter` replaced it.

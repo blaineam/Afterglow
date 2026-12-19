@@ -107,6 +107,12 @@ MusicKit when you play it, and by the rhythm game's lookup of a song's tempo, wh
 title and artist to audiometa.io, and only when the song's own audio can't be read. Nothing is sent
 anywhere else.
 
+The own 6DoF tracker is experimental and off by default. If you switch it on, you may also choose
+to record a debugging session (Settings > Own tracker options) and to send it to the developer:
+that is opt-in at every step, stored only on your phone (not backed up, deleted after 14 days),
+camera images are a separate second choice, and nothing is sent unless you pick where it goes in
+the share sheet. What is recorded and what never is: [docs/TRACKER-RECORDING.md](docs/TRACKER-RECORDING.md).
+
 ## Sideloading a free build
 
 Actions › *Unsigned IPA* › Run workflow builds `Afterglow-unsigned.ipa` (Xcode 27 runner, no

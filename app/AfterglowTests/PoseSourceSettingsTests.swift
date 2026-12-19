@@ -13,8 +13,9 @@ final class PoseSourceSettingsTests: XCTestCase {
     func testDefaultsLeaveARKitInChargeAndRecordNothing() {
         let s = Settings(launchOptions: [:], persist: false)
         XCTAssertNil(s.poseSourceOption)
-        XCTAssertFalse(s.vioTrace)
-        XCTAssertFalse(s.vioTracePixels)
+        XCTAssertFalse(s.recordTrackerSession, "nothing records unless the person switches it on")
+        XCTAssertFalse(s.recordTrackerImages)
+        XCTAssertFalse(s.showTrackerStatus, "the tracker's status pill is hidden by default")
         XCTAssertFalse(s.ownTracker, "the own tracker's switch is off by default")
         XCTAssertEqual(PoseSourceKind.resolve(requested: s.poseSourceOption, degreesOfFreedom: s.degreesOfFreedom, ownTracker: s.ownTracker), .arkit)
     }
@@ -42,12 +43,56 @@ final class PoseSourceSettingsTests: XCTestCase {
     func testHiddenOptionsSelectTheTrackerAndPixelsNeedTheirOwnOption() {
         let vio = Settings(launchOptions: ["poseSource": "2", "vioTrace": "1"], persist: false)
         XCTAssertEqual(PoseSourceKind.resolve(requested: vio.poseSourceOption, degreesOfFreedom: vio.degreesOfFreedom), .vio)
-        XCTAssertTrue(vio.vioTrace)
-        XCTAssertFalse(vio.vioTracePixels, "no pixels unless separately asked for")
-        let pixels = Settings(launchOptions: ["vioTrace": "1", "vioTracePixels": "1"], persist: false)
-        XCTAssertTrue(pixels.vioTracePixels)
+        #if DEBUG
+        XCTAssertTrue(vio.recordTrackerSession, "a developer build may start a recording from the launch option")
+        #else
+        XCTAssertFalse(vio.recordTrackerSession, "a release build never starts one from a launch option alone")
+        #endif
+        XCTAssertFalse(vio.recordTrackerImages, "no images unless separately asked for")
         let pixelsAlone = Settings(launchOptions: ["vioTracePixels": "1"], persist: false)
-        XCTAssertFalse(pixelsAlone.vioTracePixels, "pixels only go with a trace")
+        XCTAssertFalse(pixelsAlone.recordTrackerImages, "images only go with a recording")
+        XCTAssertFalse(pixelsAlone.recordTrackerSession)
+    }
+
+    /// The recording switches never come back on by themselves, and leave with the own tracker.
+    func testRecordingSwitchesGoOffWithTheOwnTracker() {
+        let s = Settings(launchOptions: ["ownTracker": "1"], persist: false)
+        s.recordTrackerSession = true
+        s.recordTrackerImages = true
+        s.ownTracker = false
+        XCTAssertFalse(s.recordTrackerSession)
+        XCTAssertFalse(s.recordTrackerImages)
+    }
+
+    /// The tracker page: the status row and the recording rows exist only while the own tracker is on,
+    /// recording and images are two separate switches, and images cannot be changed during a recording.
+    func testTheTrackerPageHoldsTheOptInSwitches() throws {
+        let s = Settings(launchOptions: [:], persist: false)
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        let window = SettingsWindow(device: device, settings: s)
+        XCTAssertNil(window.panel.buttons.first { $0.id == "nav:tracker" }, "no tracker page while the own tracker is off")
+        window.press("nav:tracker")
+        XCTAssertEqual(window.page, .main)
+        s.ownTracker = true
+        window.layout()
+        XCTAssertNotNil(window.panel.buttons.first { $0.id == "nav:tracker" })
+        window.press("nav:tracker")
+        XCTAssertEqual(window.page, .tracker)
+        window.press("toggle:status")
+        XCTAssertTrue(s.showTrackerStatus)
+        window.press("toggle:images")
+        XCTAssertTrue(s.recordTrackerImages)
+        XCTAssertFalse(s.recordTrackerSession, "images alone record nothing")
+        window.press("toggle:record")
+        XCTAssertTrue(s.recordTrackerSession)
+        window.press("toggle:images")
+        XCTAssertTrue(s.recordTrackerImages, "locked while recording")
+        window.press("toggle:record")
+        XCTAssertFalse(s.recordTrackerSession)
+        XCTAssertFalse(s.recordTrackerImages, "each recording asks for images again")
+        s.ownTracker = false
+        window.layout()
+        XCTAssertEqual(window.page, .main, "the page closes with the own tracker")
     }
 
     /// A scripted motion source drives the predictor: the attitude it reports and the taps it

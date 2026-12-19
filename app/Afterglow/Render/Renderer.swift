@@ -56,6 +56,8 @@ final class Renderer {
     private(set) var handRecording: HandRecording?
     /// The own tracker's health pill (made the first time the own tracker runs).
     private var trackerBadge: TrackerBadge?
+    private var trackerRecordPill: TrackerRecordPill?
+    private let recordingSender = TrackerRecordingSender()
     private var music: MusicApp?
     private(set) var lock: AppLock?
     private var pinchHeldFrames = 0
@@ -206,7 +208,7 @@ final class Renderer {
         case .ultraWide3DoF:
             return UltraWideController(device: device, hands: hands)
         case .vio:
-            return VIOController(device: device, hands: hands, recordTrace: settings.vioTrace, recordPixels: settings.vioTracePixels)
+            return VIOController(device: device, hands: hands)
         case .arkit:
             return ARController(device: device, preferUltraWide: settings.ultraWide, hands: hands, wantsDepth: settings.handDepth)
         }
@@ -274,6 +276,13 @@ final class Renderer {
         settingsWindow.onRemovePasscode = { [weak self] in self?.lock?.removePasscode() }
         settingsWindow.recording = handRecording
         settingsWindow.onShareTraces = { [weak self] in self?.shareTraces() ?? .unavailable }
+        settingsWindow.onSendRecording = { [weak self] id, toDeveloper in
+            guard let self, let root = self.uiWindow?.rootViewController else { return .unavailable }
+            return self.recordingSender.send(id: id, toDeveloper: toDeveloper, from: root)
+        }
+        recordingSender.onShared = { [weak settingsWindow] in settingsWindow?.refreshRecordings(synchronously: true) }
+        // Tracker recordings the person never sent (or sent long ago) are deleted after the rules' days.
+        Task.detached(priority: .utility) { TrackerRecordingStore.app.purgeExpired(now: Date()) }
         self.settingsWindow = settingsWindow
         wireSource()
         let toolbar = Toolbar(device: device, settings: settings)
@@ -1416,12 +1425,31 @@ final class Renderer {
             handRecording.tick(now: t2, head: headInWorld)
             if let t = handRecording.badgeTexture { toolbarQuads.append((t, 29)) }
         }
-        // The own tracker's health pill, only while it is the pose source (never for ARKit).
         if sourceKind == .vio, let vio = source as? VIOController {
-            let badge = trackerBadge ?? TrackerBadge(device: device)
-            trackerBadge = badge
-            badge.tick(state: vio.badgeState, head: headInWorld)
-            if let t = badge.texture { toolbarQuads.append((t, 30)) }
+            // The tracker recording follows the person's switches: it starts when the switch goes on,
+            // stops when it goes off, and when it ended by itself (a cap, the camera stopping) the
+            // switch is turned off here so nothing restarts without them.
+            if vio.reconcileRecording(switchOn: settings.recordTrackerSession, imagesOn: settings.recordTrackerImages) != nil {
+                settings.recordTrackerSession = false
+                settings.recordTrackerImages = false
+            }
+            // The health pill is a debugging aid: drawn only while the own tracker is the pose source AND the person turned it on.
+            if TrackerStatusSetting.visible(ownTrackerRunning: true, showStatus: settings.showTrackerStatus) {
+                let badge = trackerBadge ?? TrackerBadge(device: device)
+                trackerBadge = badge
+                badge.tick(state: vio.badgeState, head: headInWorld)
+                if let t = badge.texture { toolbarQuads.append((t, 30)) }
+            }
+            // The recording pill: drawn for as long as a recording runs, whatever the status setting says.
+            if let progress = vio.recordingProgress {
+                let pill = trackerRecordPill ?? TrackerRecordPill(device: device)
+                trackerRecordPill = pill
+                pill.tick(seconds: progress.seconds, images: progress.images, head: headInWorld)
+                if let t = pill.texture { toolbarQuads.append((t, 31)) }
+            }
+        } else if settings.recordTrackerSession {
+            settings.recordTrackerSession = false
+            settings.recordTrackerImages = false
         }
         for (texture, slot) in toolbarQuads { quads.append((nil, texture, SIMD4(1, 1, 1, 1), slot)) }
         if !quads.isEmpty {
@@ -1451,6 +1479,7 @@ final class Renderer {
             vertices += toolbar?.tray.pane.quad ?? BrowserWindow().quad         // 28
             vertices += handRecording?.badge.pane.quad ?? BrowserWindow().quad  // 29
             vertices += trackerBadge?.panel.pane.quad ?? BrowserWindow().quad  // 30
+            vertices += trackerRecordPill?.panel.pane.quad ?? BrowserWindow().quad  // 31
             while quadBuffers.count < 3 { quadBuffers.append(device.makeBuffer(length: 65536, options: .storageModeShared)!) }
             quadBufferIndex = (quadBufferIndex + 1) % quadBuffers.count
             let buffer = quadBuffers[quadBufferIndex]

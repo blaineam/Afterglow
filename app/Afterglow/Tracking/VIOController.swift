@@ -38,7 +38,12 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "afterglow.vio", qos: .userInteractive)
     private let imu = ImuCapture()
-    private let recorder: VioTraceRecorder?
+    // The person's tracker recording (Settings > Own tracker > Record tracker session): only while
+    // their switch is on, started and stopped here on the capture queue. nil when nothing records.
+    private var recorder: TrackerRecordingWriter?
+    private var recordingRequested = false          // under `lock`
+    private var recordingEnd: TrackerRecordingRules.StopReason?   // under `lock`: set when a recording ended by itself, until taken
+    private var recordingShown: (seconds: Double, images: Bool)?   // under `lock`
 
     // The core: capture queue only (never locked; the render thread never calls it).
     private var bridge: VioBridge?
@@ -72,10 +77,9 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private weak var camera: AVCaptureDevice?
     private let deviceName: String
 
-    init(device: MTLDevice, hands: HandTracker?, recordTrace: Bool, recordPixels: Bool) {
+    init(device: MTLDevice, hands: HandTracker?) {
         self.hands = hands
         textures = CameraTextures(device: device)
-        recorder = recordTrace ? VioTraceRecorder(pixels: recordPixels) : nil
         deviceName = Self.machine()
         super.init()
     }
@@ -125,10 +129,15 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     func stop() {
+        // A recording does not survive the camera stopping (backgrounded, switched away): it ends
+        // now and the switch is turned off by the renderer, so it never restarts without the person.
+        lock.lock()
+        if recordingRequested { recordingEnd = .appStopped; recordingRequested = false }
+        lock.unlock()
         queue.async { [self] in
             session.stopRunning()
             imu.stop()
-            recorder?.finish()
+            endRecording(.appStopped)
             log("[VIO] Session stopped")
         }
         // A resume starts from the attitude again: a snapshot from before the pause is stale and
@@ -139,6 +148,56 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         displayChangesLogged = 0
         lock.unlock()
         predictor.stop()
+    }
+
+    // MARK: Tracker recording (the person's opt-in)
+
+    /// What the pill shows: nil when nothing records.
+    var recordingProgress: (seconds: Double, images: Bool)? {
+        lock.lock(); defer { lock.unlock() }
+        return recordingShown
+    }
+
+    /// Called every frame by the renderer with the person's switches. Starts a recording only on
+    /// the switch going on (never by itself), stops it on the switch going off, and says when it
+    /// ended by itself (size or time cap, the camera stopping, a write failure) so the renderer
+    /// can turn the switch off. Images are decided at the start and stay as they were.
+    func reconcileRecording(switchOn: Bool, imagesOn: Bool) -> TrackerRecordingRules.StopReason? {
+        lock.lock()
+        if let ended = recordingEnd { recordingEnd = nil; recordingRequested = false; lock.unlock(); return ended }
+        let change = switchOn != recordingRequested
+        if change { recordingRequested = switchOn }
+        lock.unlock()
+        guard change else { return nil }
+        queue.async { [self] in
+            if switchOn { startRecording(images: imagesOn) } else { endRecording(.user) }
+        }
+        return nil
+    }
+
+    /// Capture queue.
+    private func startRecording(images: Bool) {
+        guard recorder == nil else { return }
+        do {
+            let made = try TrackerRecordingStore.app.create(now: Date(), imagesIncluded: images, deviceModel: deviceName,
+                                                            osVersion: RecordingFacts.osVersion, appVersion: RecordingFacts.appVersion)
+            recorder = TrackerRecordingWriter(folder: made.folder, images: images, meta: made.meta, log: { log($0) })
+            lock.lock(); recordingShown = (0, images); lock.unlock()
+        } catch {
+            log("[VIO] Tracker recording could not start: \(error.localizedDescription)")
+            lock.lock(); recordingEnd = .failed; lock.unlock()
+        }
+    }
+
+    /// Capture queue.
+    private func endRecording(_ reason: TrackerRecordingRules.StopReason) {
+        guard let writer = recorder else { return }
+        recorder = nil
+        let meta = writer.finish(reason: reason)
+        lock.lock()
+        recordingShown = nil
+        if reason != .user, recordingEnd == nil { recordingEnd = TrackerRecordingRules.StopReason(rawValue: meta.stoppedBecause) ?? reason }
+        lock.unlock()
     }
 
     // MARK: Inputs (capture queue)
@@ -227,6 +286,7 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         // About two seconds of frames without a usable image: the pill says so ("no camera").
         let unusable = refusedInARow > 60
         lock.lock()
+        let shownDoF = gate.display == .core6DoF ? 6 : 3
         snapshot = snap
         if !unsupportedFormatLogged { cameraUnusable = unusable }
         // The hands' camera pose: what would be shown at the frame's time, without moving the
@@ -237,15 +297,19 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         if let recorder {
             recorder.begin(device: deviceName, camera: reported)
             if thermalChanged { recorder.thermal(tNs: tNs, level: level) }
-            recorder.frame(tNs: tNs, exposureNs: exposureNs, points: [])
+            recorder.frame(tNs: tNs, exposureNs: exposureNs)
             recorder.cost(tNs: tNs, ns: cost)
-            // Pixels only when asked for: a copy reduced for the file (the tracker reads the plane in place).
-            if recorder.pixels, let plane {
+            recorder.health(tNs: tNs, health: "\(health)", features: pushedImage ? feLastFeatures : 0, tracked: pushedImage ? Int(bridge?.frontEndStats.tracked ?? 0) : 0, shownDoF: shownDoF)
+            // Images only when the person opted into them: a grayscale copy, reduced for the file (the tracker reads the plane in place).
+            if recorder.images, let plane {
                 let bytes = UnsafeBufferPointer(start: plane.assumingMemoryBound(to: UInt8.self), count: planeStride * planeHeight)
                 let small = LumaExport.downscale(bytes, width: planeWidth, height: planeHeight, stride: planeStride,
-                                                 factor: LumaExport.factor(width: planeWidth, maxWidth: VioTraceRecorder.pixelMaxWidth))
+                                                 factor: LumaExport.factor(width: planeWidth, maxWidth: TrackerRecordingRules.imageMaxWidth))
                 recorder.luma(tNs: tNs, width: small.width, height: small.height, bytes: small.pixels)
             }
+            let status = recorder.status
+            lock.lock(); recordingShown = (status.seconds, recorder.images); lock.unlock()
+            if let why = status.mustStop { endRecording(why) }
         }
         thermalLevel = level
 

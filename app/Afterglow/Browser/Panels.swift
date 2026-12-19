@@ -17,6 +17,8 @@ final class ScenePanel {
         var value: String? = nil     // a row's value, on the right
         var accent: Bool = false     // stands out: the current choice, the primary action
         var light: Int = 0           // a window's traffic light: 1 red (close), 2 yellow (minimize), 3 green (size)
+        var lines: Int = 2           // a plain label's line limit
+        var fontPoints: CGFloat? = nil   // a plain label's type size (else it follows the height, 60 to 84)
     }
 
     var pane = BrowserWindow()
@@ -234,8 +236,8 @@ struct ButtonBody: View {
                 }.padding(.horizontal, 32))
         case .label:
             Text(button.label)
-                .font(.system(size: max(60, min(h * 0.55, 84)), weight: .regular, design: PanelStyle.font))
-                .foregroundStyle(button.accent ? PanelStyle.accent : PanelStyle.text).minimumScaleFactor(0.5).lineLimit(2)
+                .font(.system(size: button.fontPoints ?? max(60, min(h * 0.55, 84)), weight: .regular, design: PanelStyle.font))
+                .foregroundStyle(button.accent ? PanelStyle.accent : PanelStyle.text).minimumScaleFactor(0.5).lineLimit(button.lines)
                 .frame(width: rect.width, height: rect.height, alignment: .leading)
         }
     }

@@ -57,7 +57,21 @@ zsh Tools/vio_score.sh inspect img_room_fast_turns --tracker vio --images --seed
 zsh Tools/vio_score.sh cost [--seeds 1]                                          # cost per image on this computer, one thread
 ```
 
-`vioeval` exit codes: 0 ok, 1 regression or non-deterministic replay, 2 usage, 3 unreadable input.
+`vioeval` exit codes: 0 ok, 1 regression or non-deterministic replay, 2 usage, 3 unreadable input. A recording a person sent: `zsh Tools/vio_replay_recording.sh <archive.zip>` (see "Replaying a user recording").
+
+## Replaying a user recording
+
+The app can make a tracker recording that a person chooses to send (Settings > Own tracker options > Record tracker session, then Recordings > Send; what it holds and the rules are in `docs/TRACKER-RECORDING.md`). It arrives as one zip. The archive is somebody's data (head motion, and room images if they opted in): treat it as private, keep it out of the repo and out of anything public, and delete it when the bug is understood.
+
+```
+zsh Tools/vio_replay_recording.sh ~/Downloads/afterglow-recording-20261219-ab12.zip [--out /some/new/folder]
+```
+
+The script checks every entry name before it unpacks (all under `afterglow-recording/`, no `..`, no absolute or backslash names; it refuses anything else with exit 3), unpacks into a new folder (printed), prints the manifest's facts (phone model, iOS and app version, duration, frames, why it stopped, whether images are included, and the optional note), then runs `vioeval replay` on `trace.jsonl` with `--images` when the manifest says images are included (the images are `trace-cam0/<stamp>.pgm`, the layout `vioeval` already reads), writes `poses.jsonl` beside it, and prints the tracker's own health by frame from `health.jsonl`. Exit codes are `vioeval`'s: 0 replayed twice identically, 1 the two replays differ, 3 unreadable or unsafe input (2 usage).
+
+What is in the archive: `manifest.json` (human-readable, pretty-printed: read it first), `trace.jsonl` (afterglow-trace/1, slice `vio`: the header with the camera the platform reported, IMU lines, one frame line per camera frame with its stamp and exposure, thermal and cost lines; no ground truth, so `--score` does not apply), `health.jsonl` (one line per frame: the tracker's health word, how many feature tracks it held and how many were followed from the image before, which pose was shown; counts only, not part of the trace format and ignored by replay), and `trace-cam0/` only when images are included (8-bit luma, at most 480 wide, whole-number reduction, binary PGM). The replay from images runs the front-end on the recorded size, which is smaller than what the phone's tracker worked on live, so it shows the tracker's behaviour on that data, not a bit-exact rerun of the live session. Without images the filter has no feature tracks to use: the replay then checks the motion data and timing (rates, time offset, gaps) only.
+
+The test `TrackerRecordingReplayTests` in the seam package builds an archive the way the app does (the same store, writer and archive code), unpacks it with the system `unzip` as the script does, and replays it with and without images. Nothing has been replayed from a real phone yet.
 
 ## The simulator
 

@@ -33,10 +33,10 @@
 		3B611AB1D9B01C012F739B97 /* WebBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C758612B9495CD314D59EF61 /* WebBridge.swift */; };
 		3C5D52A1580439FA628A5336 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1558F78E920E5997115FF985 /* ContentView.swift */; };
 		3EED057EC73F471DAD79DE07 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = BA39D35C6F2C71D52E01C46D /* Localizable.xcstrings */; };
+		3F7DECA56FAF4B912859926C /* TrackerRecordingSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D9395CDFD6A849FA24EAF15 /* TrackerRecordingSupport.swift */; };
 		3FBEDB08580FF0180038B5BF /* CameraTextures.swift in Sources */ = {isa = PBXBuildFile; fileRef = D83C19CD36DBB9D45A18922D /* CameraTextures.swift */; };
 		41D13DAC96C560971D3E2F8C /* CredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE734763626DCDC395851D92 /* CredentialStore.swift */; };
 		44349A8E8C2D2B5B72308FA2 /* FileSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9E0657D69D500D52FC6B5D /* FileSource.swift */; };
-		46EAEEC7D1E94CCB8CF440C7 /* VioTraceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B79A40C50DF5E3CD0AAF8C43 /* VioTraceRecorder.swift */; };
 		4752687B06DCC27E53D2DE95 /* LensDistortionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCF1B1551816943414CE5C4E /* LensDistortionTests.swift */; };
 		4D3F508B9617433579932D70 /* HeadSmoother.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93FF80591784545974B83FB2 /* HeadSmoother.swift */; };
 		5148AA7B6DE0D2061F6416DC /* RoomModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4001DAD0B6652511C3752626 /* RoomModelTests.swift */; };
@@ -198,6 +198,7 @@
 		57E2AA1E88E12E4FB80DBD66 /* ThermalLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalLog.swift; sourceTree = "<group>"; };
 		57EB9465CB5A756B4F53BEC0 /* MediaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaApp.swift; sourceTree = "<group>"; };
 		59B24A5435D6E0888F87049B /* start.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = start.html; sourceTree = "<group>"; };
+		5D9395CDFD6A849FA24EAF15 /* TrackerRecordingSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerRecordingSupport.swift; sourceTree = "<group>"; };
 		62905D062521A7CC64D592BA /* Panels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels.swift; sourceTree = "<group>"; };
 		67A818255D526B59948B967F /* ShaderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ShaderTypes.h; sourceTree = "<group>"; };
 		6DB0F8C26E7004832B7038F0 /* mountain-lake-dawn.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "mountain-lake-dawn.jpg"; sourceTree = "<group>"; };
@@ -229,7 +230,6 @@
 		B34E470EBC8C6195D34AA4B7 /* HandRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandRecording.swift; sourceTree = "<group>"; };
 		B3A196F31F5FF25325F5EEF5 /* beach-bungalows-sunset.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "beach-bungalows-sunset.jpg"; sourceTree = "<group>"; };
 		B6AC401557A336764D2FF405 /* pink-beach-town.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "pink-beach-town.jpg"; sourceTree = "<group>"; };
-		B79A40C50DF5E3CD0AAF8C43 /* VioTraceRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VioTraceRecorder.swift; sourceTree = "<group>"; };
 		B81BBB54C49B3845F94E2832 /* Toolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Toolbar.swift; sourceTree = "<group>"; };
 		B8B3564A698DE6CBC60A74CF /* VideoPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPlayer.swift; sourceTree = "<group>"; };
 		BA39D35C6F2C71D52E01C46D /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -354,10 +354,10 @@
 				29ADC416C000924422575A6C /* ImuCapture.swift */,
 				C9966FF18394C15E0D6C282F /* PosePredictor.swift */,
 				4177E2101D271497D1E5B5C8 /* TrackerBadge.swift */,
+				5D9395CDFD6A849FA24EAF15 /* TrackerRecordingSupport.swift */,
 				F03EB15525A4EC358532B829 /* UltraWideController.swift */,
 				E6E228A4BDCA0F8FA306C667 /* UltraWideProbe.swift */,
 				3BCB22131355AA23376FAE23 /* VIOController.swift */,
-				B79A40C50DF5E3CD0AAF8C43 /* VioTraceRecorder.swift */,
 			);
 			path = Tracking;
 			sourceTree = "<group>";
@@ -855,12 +855,12 @@
 				D976EBA3580A60D1C9F2D0A2 /* ThermalLog.swift in Sources */,
 				77C5951CAE44BFA58BE8C46A /* Toolbar.swift in Sources */,
 				C6886F46CFD7F024C3B573A9 /* TrackerBadge.swift in Sources */,
+				3F7DECA56FAF4B912859926C /* TrackerRecordingSupport.swift in Sources */,
 				91E95FC2F446BEEE1D5D8481 /* UltraWideController.swift in Sources */,
 				C803CA1BEC03B79551EFB51B /* UltraWideProbe.swift in Sources */,
 				5B6B2E3775DE45FEB74B1502 /* VIOController.swift in Sources */,
 				F6B76CD3BD4B02E11FDCA409 /* VideoPlayer.swift in Sources */,
 				87FA55609E5C45D423B33A4C /* ViewerParams.swift in Sources */,
-				46EAEEC7D1E94CCB8CF440C7 /* VioTraceRecorder.swift in Sources */,
 				394A0218C3895C0013CC40EC /* WatchReceiver.swift in Sources */,
 				3B611AB1D9B01C012F739B97 /* WebBridge.swift in Sources */,
 				C41DAACF85D3845C8E068C10 /* WebTab.swift in Sources */,

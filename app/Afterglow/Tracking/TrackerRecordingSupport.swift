@@ -1,0 +1,214 @@
+import AfterglowPoseSeam
+import Foundation
+import MessageUI
+import UIKit
+
+/// Where the app keeps tracker recordings: Application Support (not shown in Files), excluded
+/// from backups by the store. The rules, the writer and the archive are the seam package's.
+extension TrackerRecordingStore {
+    static let app: TrackerRecordingStore = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+        return TrackerRecordingStore(root: base.appendingPathComponent("TrackerRecordings", isDirectory: true))
+    }()
+}
+
+/// The only facts about the phone and the app a recording carries: the OS and app version (the
+/// model identifier comes from the capture code). Nothing identifies a person or one device.
+enum RecordingFacts {
+    static var osVersion: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return v.patchVersion == 0 ? "\(v.majorVersion).\(v.minorVersion)" : "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
+    }
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "unknown", build = info?["CFBundleVersion"] as? String
+        return build.map { "\(version) (\($0))" } ?? version
+    }
+}
+
+/// What the Send row of the recordings list did, for a note in the viewer (the sheets show on the
+/// phone's screen, which the viewer hides).
+enum RecordingSendOutcome: Equatable {
+    case presented
+    case unavailable
+}
+
+/// Sends one recording: a review sheet on the phone's screen (a picture from the recording if it
+/// has images, what is inside, an optional note), then the system share sheet with ONE zip. The
+/// person picks where it goes (Mail, AirDrop, Files...). The app opens no connection of its own
+/// and nothing is sent unless the person finishes the share sheet. With a developer address set
+/// in DeveloperContact (it is not, yet) "Send to developer" opens a prefilled mail instead.
+@MainActor
+final class TrackerRecordingSender: NSObject, MFMailComposeViewControllerDelegate {
+    private let store: TrackerRecordingStore
+    private var scratch: URL?
+    var onShared: (() -> Void)?
+
+    init(store: TrackerRecordingStore = .app) { self.store = store }
+
+    func send(id: String, toDeveloper: Bool, from root: UIViewController) -> RecordingSendOutcome {
+        guard store.folder(for: id) != nil else { return .unavailable }
+        var top = root
+        while let next = top.presentedViewController { top = next }
+        let review = RecordingReviewController(summary: store.list().first { $0.id == id }, thumbnail: store.thumbnail(id: id).flatMap(Self.image(from:)))
+        review.onContinue = { [weak self, weak top] note in
+            guard let self, let top else { return }
+            self.share(id: id, note: note, toDeveloper: toDeveloper, from: top)
+        }
+        top.present(review, animated: true)
+        log("[VIO] Reviewing a tracker recording before sending")
+        return .presented
+    }
+
+    private func share(id: String, note: String?, toDeveloper: Bool, from top: UIViewController) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("afterglow-share-\(UUID().uuidString)", isDirectory: true)
+        scratch = folder
+        let store = store, suffix = String(UUID().uuidString.prefix(4)).lowercased()
+        Task.detached(priority: .userInitiated) {
+            let result = Result { try store.buildArchive(id: id, note: note, into: folder, suffix: suffix) }
+            await MainActor.run { [weak self, weak top] in
+                guard let self, let top else { return }
+                switch result {
+                case .failure(let error):
+                    log("[VIO] Could not build the archive: \(error)")
+                    self.cleanUp()
+                case .success(let archive):
+                    self.present(archive: archive, id: id, toDeveloper: toDeveloper, from: top)
+                }
+            }
+        }
+    }
+
+    private func present(archive: URL, id: String, toDeveloper: Bool, from top: UIViewController) {
+        let bytes = Int64((try? FileManager.default.attributesOfItem(atPath: archive.path)[.size] as? NSNumber)?.int64Value ?? 0)
+        let offer = DeveloperContact.offer(archiveBytes: bytes)
+        if toDeveloper, let address = DeveloperContact.resolved(), offer.composeWithAttachment, MFMailComposeViewController.canSendMail(),
+           let data = try? Data(contentsOf: archive) {
+            let mail = MFMailComposeViewController()
+            mail.mailComposeDelegate = self
+            mail.setToRecipients([address])
+            mail.setSubject(DeveloperContact.subject)
+            mail.setMessageBody(DeveloperContact.body, isHTML: false)
+            mail.addAttachmentData(data, mimeType: "application/zip", fileName: archive.lastPathComponent)
+            sharedID = id
+            top.present(mail, animated: true)
+            return
+        }
+        var items: [Any] = [archive]
+        if toDeveloper, let address = DeveloperContact.resolved() { items.append("\(DeveloperContact.subject) - \(address)\n\(DeveloperContact.body)") }
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = top.view
+        sheet.completionWithItemsHandler = { [weak self] _, completed, _, _ in
+            Task { @MainActor in
+                if completed { self?.store.markShared(id: id, now: Date()); self?.onShared?() }
+                self?.cleanUp()
+            }
+        }
+        top.present(sheet, animated: true)
+        log("[VIO] Sharing one tracker recording archive (\(bytes >> 10) KB)")
+    }
+
+    private var sharedID: String?
+
+    nonisolated func mailComposeController(_ controller: MFMailComposeViewController, didFinishWith result: MFMailComposeResult, error: Error?) {
+        Task { @MainActor in
+            if result == .sent, let id = self.sharedID { self.store.markShared(id: id, now: Date()); self.onShared?() }
+            controller.dismiss(animated: true)
+            self.cleanUp()
+        }
+    }
+
+    private func cleanUp() {
+        if let scratch { try? FileManager.default.removeItem(at: scratch) }
+        scratch = nil
+        sharedID = nil
+    }
+
+    static func image(from pgm: (width: Int, height: Int, pixels: [UInt8])) -> UIImage? {
+        guard let provider = CGDataProvider(data: Data(pgm.pixels) as CFData),
+              let cg = CGImage(width: pgm.width, height: pgm.height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: pgm.width,
+                               space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+}
+
+/// The review sheet: what is about to be shared, one picture from the recording when it has
+/// images, an optional note, then Continue (to the share sheet) or Cancel.
+final class RecordingReviewController: UIViewController {
+    var onContinue: ((String?) -> Void)?
+    private let summary: RecordingSummary?
+    private let thumbnail: UIImage?
+    private let note = UITextField()
+
+    init(summary: RecordingSummary?, thumbnail: UIImage?) {
+        self.summary = summary
+        self.thumbnail = thumbnail
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .pageSheet
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 14
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        func label(_ text: String, _ style: UIFont.TextStyle, bold: Bool = false) -> UILabel {
+            let l = UILabel()
+            l.text = text
+            l.numberOfLines = 0
+            l.font = bold ? .preferredFont(forTextStyle: style).withWeight(.semibold) : .preferredFont(forTextStyle: style)
+            l.adjustsFontForContentSizeCategory = true
+            return l
+        }
+        stack.addArrangedSubview(label(String(localized: "Send this recording"), .title2, bold: true))
+        stack.addArrangedSubview(label(String(localized: "You will see one archive with a manifest.json that lists what is inside. Nothing is sent until you finish the share sheet and pick where it goes."), .body))
+        if let thumbnail {
+            let v = UIImageView(image: thumbnail)
+            v.contentMode = .scaleAspectFit
+            v.layer.cornerRadius = 12
+            v.clipsToBounds = true
+            v.heightAnchor.constraint(equalToConstant: 180).isActive = true
+            stack.addArrangedSubview(v)
+            stack.addArrangedSubview(label(String(localized: "This is one of the grayscale camera images in the recording. They can show your surroundings and people."), .footnote))
+        } else {
+            stack.addArrangedSubview(label(String(localized: "This recording has no camera images."), .footnote))
+        }
+        note.borderStyle = .roundedRect
+        note.placeholder = String(localized: "Optional note for the developer")
+        note.autocorrectionType = .yes
+        note.returnKeyType = .done
+        note.addTarget(self, action: #selector(dismissKeyboard), for: .editingDidEndOnExit)
+        stack.addArrangedSubview(note)
+        var go = UIButton.Configuration.filled()
+        go.title = String(localized: "Continue")
+        let goButton = UIButton(configuration: go, primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            let text = self.note.text
+            self.dismiss(animated: true) { self.onContinue?(text) }
+        })
+        var cancel = UIButton.Configuration.plain()
+        cancel.title = String(localized: "Cancel")
+        let cancelButton = UIButton(configuration: cancel, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+        stack.addArrangedSubview(goButton)
+        stack.addArrangedSubview(cancelButton)
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
+        ])
+    }
+
+    @objc private func dismissKeyboard() { note.resignFirstResponder() }
+}
+
+private extension UIFont {
+    func withWeight(_ weight: UIFont.Weight) -> UIFont {
+        UIFont.systemFont(ofSize: pointSize, weight: weight)
+    }
+}

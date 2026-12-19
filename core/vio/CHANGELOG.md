@@ -1,5 +1,9 @@
 # Changelog: core/vio
 
+## 2026-12-19, user recordings (branch debugshare)
+
+Docs and a Mac script only; the core, the ABI (still 5), the trace format and `vioeval` are unchanged. `README.md` has a new section "Replaying a user recording"; `Tools/vio_replay_recording.sh` unpacks an archive the app's Send made (entry names checked first) and runs `vioeval replay` on it, with `--images` when the manifest says so.
+
 ## 2026-12-19, stage C: review fixes (branch camtrack)
 
 No ABI change (still 5). All numbers synthetic (rendered images and the simulator on the macOS host); nothing has run on a phone.

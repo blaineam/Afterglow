@@ -1,9 +1,12 @@
+import AfterglowPoseSeam
 import Metal
 import QuartzCore
 import SwiftUI
 
 /// The settings as a window of rows: each a name, a value and − and +, plus toggles. Display,
 /// tracking (including the own tracker's switch, experimental), hands, browser text, the lock. The toolbar keeps the quick toggles.
+/// While the own tracker is on, one more row opens its page: the health pill's switch and the opt-in
+/// tracker recording (what it captures, the recordings list with Send and Delete). Pages share the one panel.
 @MainActor
 final class SettingsWindow {
     let panel: ScenePanel
@@ -28,9 +31,24 @@ final class SettingsWindow {
 
     /// The panel's size in pixels: the rows below are laid out in these units (they were fractions of 1100 before the recording rows).
     static let pixelWidth: CGFloat = 1400
-    static let pixelHeight: CGFloat = 1530
+    static let pixelHeight: CGFloat = 1800
     /// The window's shape, for the renderer to open it with.
     static let aspect = Float(pixelWidth / pixelHeight)
+
+    enum Page { case main, tracker, details, recordings }
+    private(set) var page = Page.main
+    /// The tracker recordings on the phone, newest first (refreshed off the main thread: sizes
+    /// need a walk of the folders).
+    var store: TrackerRecordingStore = .app
+    private(set) var recordings: [RecordingSummary] = []
+    private var recordingsAt = -100.0
+    /// Sends a recording (review sheet, then the share sheet) and says whether the sheet is up.
+    var onSendRecording: ((String, Bool) -> RecordingSendOutcome)?
+    private var confirmingRecording: String?
+    private var confirmingAll = false
+    private var recordingNote: String?
+    private var recordingNoteAt = 0.0
+    static let visibleRecordings = 4
 
     init(device: MTLDevice, settings: Settings) {
         self.settings = settings
@@ -39,6 +57,33 @@ final class SettingsWindow {
     }
 
     func layout() {
+        if page != .main, !settings.ownTracker { page = .main }
+        switch page {
+        case .main: layoutMain()
+        case .tracker: layoutTracker()
+        case .details: layoutDetails()
+        case .recordings: layoutRecordings()
+        }
+    }
+
+    private static func y(_ px: CGFloat) -> CGFloat { px / pixelHeight }
+
+    /// Reloads the recordings list (a folder walk: done off the main thread unless `now`).
+    func refreshRecordings(synchronously: Bool = false) {
+        recordingsAt = now()
+        let store = store
+        if synchronously { recordings = store.list(); return }
+        Task.detached(priority: .utility) {
+            let list = store.list()
+            await MainActor.run { [weak self] in
+                guard let self, self.recordings != list else { return }
+                self.recordings = list
+                self.layout()
+            }
+        }
+    }
+
+    private func layoutMain() {
         // Time out a delete that was asked for and not confirmed, and the share note (this runs every frame while the window is open;
         // a window closed meanwhile is covered by the time check in `press`).
         if confirmingDelete, now() - armedAt > Self.confirmWindow { confirmingDelete = false }
@@ -95,11 +140,127 @@ final class SettingsWindow {
         m.append(.init(id: "traces:delete", rect: CGRect(x: 0.03 + 0.485, y: y(660 + 7 * 104.5), width: 0.465, height: y(96.8)),
                        label: confirmingDelete ? String(localized: "Tap again to delete") : String(localized: "Delete traces"), wide: true, icon: "trash",
                        style: .row, accent: confirmingDelete))
+        // The own tracker's page (its status pill and the opt-in recording), only while it is on.
+        if settings.ownTracker {
+            m.append(.init(id: "nav:tracker", rect: CGRect(x: 0.03, y: y(660 + 8 * 104.5), width: 0.95, height: y(96.8)),
+                           label: String(localized: "Own tracker options"), wide: true, icon: "scope", style: .row, value: "›"))
+        }
         panel.set(buttons: m, version: "settings|\(rows.map { $0.2 }.joined())|\(toggles.map { "\($0.2)" }.joined())|\(settings.ownTracker)|\(saved)|\(confirmingDelete)|\(shareNote ?? "")")
+    }
+
+    // MARK: Own tracker page
+
+    private func backRow(to title: String, id: String) -> ScenePanel.Button {
+        .init(id: id, rect: CGRect(x: 0.03, y: Self.y(44), width: 0.95, height: Self.y(96.8)), label: title, wide: true, icon: "chevron.left", style: .row)
+    }
+
+    private func note(_ id: String, _ text: String, y top: CGFloat, height: CGFloat, lines: Int = 2, accent: Bool = false) -> ScenePanel.Button {
+        .init(id: id, rect: CGRect(x: 0.05, y: Self.y(top), width: 0.9, height: Self.y(height)), label: text, style: .label, accent: accent,
+              lines: lines, fontPoints: 60)
+    }
+
+    private func layoutTracker() {
+        var m: [ScenePanel.Button] = [backRow(to: String(localized: "Settings"), id: "nav:main")]
+        func row(_ id: String, _ label: String, _ value: String, top: CGFloat, icon: String? = nil, accent: Bool = false) -> ScenePanel.Button {
+            .init(id: id, rect: CGRect(x: 0.03, y: Self.y(top), width: 0.95, height: Self.y(96.8)), label: label, wide: true, icon: icon, style: .row, value: value, accent: accent)
+        }
+        func onOff(_ on: Bool) -> String { on ? String(localized: "On") : String(localized: "Off") }
+        let recording = settings.recordTrackerSession
+        var top: CGFloat = 156
+        // 1. The status pill (a debugging aid, hidden unless this is on).
+        m.append(row("toggle:status", String(localized: "Show tracker status"), onOff(settings.showTrackerStatus), top: top, accent: settings.showTrackerStatus))
+        m.append(note("note:status", String(localized: "A debug aid: a light and a word for the tracker's health."), y: top + 100, height: 80, lines: 1))
+        top += 200
+        // 2. The recording (on starts one, off stops it; never saved, off at every launch).
+        m.append(row("toggle:record", String(localized: "Record tracker session"), onOff(recording), top: top, icon: "record.circle", accent: recording))
+        m.append(note("note:record", String(localized: "Saves motion data, tracker health and phone model on this phone only."), y: top + 100, height: 150))
+        top += 266
+        // 3. The separate, second opt-in: images.
+        m.append(row("toggle:images", String(localized: "Include camera images"), onOff(settings.recordTrackerImages), top: top, icon: "camera",
+                     accent: settings.recordTrackerImages))
+        m.append(note("note:images", recording ? String(localized: "Images can only be changed before a recording starts.")
+                                               : String(localized: "Grayscale and small, but they can show your room and people. Off by default."), y: top + 100, height: 150))
+        top += 266
+        m.append(note("note:caps", String(localized: "Stops by itself after \(Int(TrackerRecordingRules.maxSecondsWithoutImages / 60)) minutes (\(Int(TrackerRecordingRules.maxSecondsWithImages / 60)) with images). Deleted after \(TrackerRecordingRules.expiryDays) days."),
+                      y: top, height: 150))
+        top += 170
+        m.append(row("nav:details", String(localized: "What is recorded"), "›", top: top, icon: "info.circle"))
+        top += 108
+        let count = recordings.count
+        m.append(row("nav:recordings", String(localized: "Recordings"), count == 0 ? "-" : "\(count) · \(Self.megabytes(recordings.reduce(0) { $0 + $1.bytes }))", top: top, icon: "tray.full"))
+        if now() - recordingsAt > 5 { refreshRecordings() }
+        panel.set(buttons: m, version: "tracker|\(settings.showTrackerStatus)|\(recording)|\(settings.recordTrackerImages)|\(recordings.map { "\($0.id)\($0.bytes)" }.joined())")
+    }
+
+    private func layoutDetails() {
+        var m: [ScenePanel.Button] = [backRow(to: String(localized: "Own tracker options"), id: "nav:tracker")]
+        let minutes = Int(TrackerRecordingRules.maxSecondsWithoutImages / 60), imageMinutes = Int(TrackerRecordingRules.maxSecondsWithImages / 60)
+        let lines: [String] = [
+            String(localized: "Records: motion sensor data, when each camera frame arrived, the tracker's health and how many features it followed, your phone model, iOS and app version."),
+            String(localized: "Optional and separate: small grayscale camera images. They can show your room and people."),
+            String(localized: "Never recorded: your name, accounts, serial numbers, location, Wi-Fi or network details, audio or colour."),
+            String(localized: "Stored only in this app and left out of backups. The app never uploads anything."),
+            String(localized: "Stops after \(minutes) minutes (\(imageMinutes) with images) or \(TrackerRecordingRules.maxSessionBytes >> 20) MB. Deleted after \(TrackerRecordingRules.expiryDays) days, or when you delete it."),
+            String(localized: "Send shows you what is inside, then the share sheet. You choose where it goes."),
+        ]
+        var top: CGFloat = 170
+        for (i, text) in lines.enumerated() {
+            m.append(note("detail:\(i)", text, y: top, height: 215, lines: 3))
+            top += 235
+        }
+        panel.set(buttons: m, version: "details|\(settings.ownTracker)")
+    }
+
+    // MARK: Recordings page
+
+    static func megabytes(_ bytes: Int64) -> String {
+        bytes >= 1 << 20 ? String(localized: "\(Int((Double(bytes) / 1_048_576).rounded())) MB") : String(localized: "\(max(1, Int((Double(bytes) / 1024).rounded()))) KB")
+    }
+
+    private func layoutRecordings() {
+        if confirmingRecording != nil || confirmingAll, now() - armedAt > Self.confirmWindow { confirmingRecording = nil; confirmingAll = false }
+        if recordingNote != nil, now() - recordingNoteAt > Self.noteSeconds { recordingNote = nil }
+        var m: [ScenePanel.Button] = [backRow(to: String(localized: "Own tracker options"), id: "nav:tracker")]
+        let developer = DeveloperContact.resolved() != nil
+        let shown = Array(recordings.prefix(developer ? 3 : Self.visibleRecordings))
+        var top: CGFloat = 156
+        if recordings.isEmpty {
+            m.append(note("note:none", String(localized: "No recordings. Switch on Record tracker session to make one."), y: top, height: 150))
+        }
+        for r in shown {
+            let when = Date(timeIntervalSince1970: r.createdAt).formatted(date: .abbreviated, time: .shortened)
+            let seconds = Int(r.durationSeconds)
+            m.append(.init(id: "rec:info:\(r.id)", rect: CGRect(x: 0.03, y: Self.y(top), width: 0.95, height: Self.y(96.8)), label: when, wide: true,
+                           icon: r.imagesIncluded ? "camera.fill" : "waveform.path", style: .row, value: "\(seconds / 60):\(seconds % 60 < 10 ? "0" : "")\(seconds % 60) · \(Self.megabytes(r.bytes))"))
+            m.append(note("rec:what:\(r.id)", r.imagesIncluded ? String(localized: "Includes camera images") : String(localized: "No camera images"), y: top + 100, height: 70, lines: 1, accent: r.imagesIncluded))
+            let deleting = confirmingRecording == r.id
+            m.append(.init(id: "rec:send:\(r.id)", rect: CGRect(x: 0.03, y: Self.y(top + 172), width: 0.465, height: Self.y(96.8)),
+                           label: recordingNote ?? String(localized: "Send"), wide: true, icon: "square.and.arrow.up", style: .row, accent: recordingNote != nil))
+            m.append(.init(id: "rec:delete:\(r.id)", rect: CGRect(x: 0.515, y: Self.y(top + 172), width: 0.465, height: Self.y(96.8)),
+                           label: deleting ? String(localized: "Tap again to delete") : String(localized: "Delete"), wide: true, icon: "trash", style: .row, accent: deleting))
+            top += 280
+            if developer {
+                m.append(.init(id: "rec:dev:\(r.id)", rect: CGRect(x: 0.03, y: Self.y(top - 8), width: 0.95, height: Self.y(96.8)),
+                               label: String(localized: "Send to developer"), wide: true, icon: "envelope", style: .row))
+                top += 104
+            }
+        }
+        if recordings.count > shown.count {
+            m.append(note("note:more", String(localized: "\(recordings.count - shown.count) older recordings are not shown."), y: top, height: 70, lines: 1))
+            top += 80
+        }
+        if !recordings.isEmpty {
+            m.append(.init(id: "rec:deleteall", rect: CGRect(x: 0.03, y: Self.y(top + 10), width: 0.95, height: Self.y(96.8)),
+                           label: confirmingAll ? String(localized: "Tap again to delete all") : String(localized: "Delete all"), wide: true, icon: "trash", style: .row, accent: confirmingAll))
+        }
+        if now() - recordingsAt > 5 { refreshRecordings() }
+        panel.set(buttons: m, version: "recordings|\(recordings.map { "\($0.id)\($0.bytes)" }.joined())|\(confirmingRecording ?? "")|\(confirmingAll)|\(recordingNote ?? "")|\(developer)")
     }
 
     func press(_ id: String) {
         if id != "traces:delete" { confirmingDelete = false }
+        if !id.hasPrefix("rec:delete") { confirmingRecording = nil; confirmingAll = false }
+        if pressOnTrackerPages(id) { layout(); return }
         switch id {
         case "minus:renderScale": settings.renderScalePercent = max(25, settings.renderScalePercent - 10)
         case "plus:renderScale": settings.renderScalePercent = min(200, settings.renderScalePercent + 10)
@@ -141,6 +302,48 @@ final class SettingsWindow {
         default: break
         }
         layout()
+    }
+
+    /// The own tracker's pages. True when the press was theirs.
+    private func pressOnTrackerPages(_ id: String) -> Bool {
+        switch id {
+        case "nav:tracker": page = .tracker; refreshRecordings(synchronously: true)
+        case "nav:main": page = .main
+        case "nav:details": page = .details
+        case "nav:recordings": page = .recordings; refreshRecordings(synchronously: true)
+        case "toggle:status": settings.showTrackerStatus.toggle()
+        case "toggle:record":
+            guard settings.ownTracker else { return true }
+            settings.recordTrackerSession.toggle()
+            // Each recording needs its own choice about images: they go back off when one ends.
+            if !settings.recordTrackerSession { settings.recordTrackerImages = false; refreshRecordings() }
+        case "toggle:images":
+            if !settings.recordTrackerSession, settings.ownTracker { settings.recordTrackerImages.toggle() }
+        case "rec:deleteall":
+            if confirmingAll, now() - armedAt <= Self.confirmWindow {
+                store.deleteAll()
+                confirmingAll = false
+                refreshRecordings(synchronously: true)
+            } else { confirmingAll = true; confirmingRecording = nil; armedAt = now() }
+        default:
+            if id.hasPrefix("rec:delete:") {
+                let rid = String(id.dropFirst("rec:delete:".count))
+                if confirmingRecording == rid, now() - armedAt <= Self.confirmWindow {
+                    store.delete(id: rid)
+                    confirmingRecording = nil
+                    refreshRecordings(synchronously: true)
+                } else { confirmingRecording = rid; confirmingAll = false; armedAt = now() }
+            } else if id.hasPrefix("rec:send:") || id.hasPrefix("rec:dev:") {
+                let toDeveloper = id.hasPrefix("rec:dev:")
+                let rid = String(id.dropFirst(toDeveloper ? "rec:dev:".count : "rec:send:".count))
+                switch onSendRecording?(rid, toDeveloper) {
+                case .presented: recordingNote = String(localized: "Sheet is on the phone screen")
+                case .unavailable, nil: recordingNote = String(localized: "Share is not available here")
+                }
+                recordingNoteAt = now()
+            } else { return false }
+        }
+        return true
     }
 
     static func smoothingName(_ percent: Int) -> String {
