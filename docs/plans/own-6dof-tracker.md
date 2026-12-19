@@ -133,7 +133,17 @@ All numeric targets are proposals. They are re-based on the simulator sweep over
 
 ## 5a. Status of what is built
 
-Stage 1 (M0) is in progress on branch `tracker`; this section is filled in with measured numbers when it lands. Nothing is built yet.
+Branch `tracker`. Details, commands and what is not modelled: `core/vio/README.md`.
+
+**Stage 1 (M0), 2026-12-18: built.** All numbers are synthetic and measured on the macOS host.
+
+- `core/vio/`: C++17 core behind the C ABI (camera models, online rate/jitter/drop estimation, adaptive budget controller, dead-reckoning baseline), CMake file, SwiftPM package.
+- Simulator with a random device per run, exact ground truth, 4 scenes, 6 motions, optional rolling shutter and thermal ramp.
+- `afterglow-trace/1` slice `vio` (JSON lines), deterministic replay (bit-identical on one machine, tested), golden trace.
+- Scorer: ATE, RPE over 1 s, yaw drift, scale error, time-offset error, rate-estimate error, losses, init time, runtime per frame; 14 scenarios x 5 seeds; baseline and 5% gate; `Tools/vio_score.sh`, `Tools/test_vio_core.sh`.
+- Measured: 40 tests in 4.4 s; the gate run takes about 5 s. Dead-reckoning baseline: median ATE 13.8 to 120.7 m per scenario over 20 to 30 s (it is open-loop integration; this is the number to beat, not a result). Rate estimation from timestamps: IMU within 0.13%, frames within 0.34%, worst of 70 runs. Ideal sensors through the whole loop: ATE under 15 micrometres over 8 s, so simulator and core agree on the physics.
+
+Not done in stage 1: any vision in the tracker, time-offset/intrinsics/extrinsic estimation, the pixel front-end, Eigen, Linux/NDK/cross-architecture runs, Soren and CI wiring, any phone data (M0v). The simulator's IMU noise ranges are estimates, unchecked against a phone. The M1 seam refactor in `app/` is untouched.
 
 ## 6. Automated test strategy
 

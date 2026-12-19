@@ -68,6 +68,8 @@ The synthetic hand is our own 21-joint kinematic skeleton using HandGeometry bon
 
 EuRoC/ASL-style directory so public sets and evo can read it: `manifest.json` (version, device, camera model and intrinsics, rates, seed, commit), `imu0/data.csv`, `pose0/data.csv` (ARKit or ultra-wide attitude or estimator, tracking state, source tag), `hands0/detector.jsonl` (per frame raw landmarks px, confidences, chirality), optional `cam0/` and `depth0/`, and `gt/` (synthetic only: joints in world metres, per-hand id, true pinch state, true camera pose). Golden fixtures are landmarks-only, under 2 MB, no images, reviewed for personal content. Large third-party data is download-on-demand and gitignored.
 
+As built (2026-12-18): both slices are JSON lines, not the directory layout. The hands slice is in `app/Packages/AfterglowTrackingCore`; the `vio` slice (IMU, feature frames, ground truth, thermal and cost events, no rates or time offset in the header) is in `core/vio`, documented in `core/vio/README.md`.
+
 ### 4.4 Tools
 
 - `Tools/track_metrics.py` (stdlib only): parses `[Hands]`, `[Pose]`, `[AR]`, `[Pinch]` lines of `session.log` into metrics JSON. Gives a baseline from existing phone logs on day one, with no app change.

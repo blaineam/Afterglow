@@ -1,0 +1,160 @@
+{
+  "format": "afterglow-vio-baseline/1",
+  "tracker": "dead-reckoning",
+  "seeds": [1, 2, 3, 4, 5],
+  "scenarios": {
+    "room_seated": {
+      "ateM": {"median": 29.91613523071593, "worst": 46.78842702662811},
+      "rpeTransM": {"median": 6.744616134185382, "worst": 10.549818567617042},
+      "rpeRotDeg": {"median": 0.6314728476837772, "worst": 0.7202239992694438},
+      "yawDriftDegPerMin": {"median": 15.331450804915287, "worst": 19.87004139164643},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.20564423, "worst": 0.23889212},
+      "scaleErrorPct": {"median": 1163447.4206119792, "worst": 1715194.2239434412},
+      "imuRateErrorPct": {"median": 0.010034592299112965, "worst": 0.06155910401786091},
+      "frameRateErrorPct": {"median": 0.08633410846339284, "worst": 0.19295627845274943}
+    },
+    "room_fast_turns": {
+      "ateM": {"median": 24.231324865044233, "worst": 28.29721228498169},
+      "rpeTransM": {"median": 5.377825388896045, "worst": 6.277991665261254},
+      "rpeRotDeg": {"median": 0.5251063507441577, "worst": 0.7533572221729496},
+      "yawDriftDegPerMin": {"median": 15.602978150279284, "worst": 28.041174114719087},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.234877772, "worst": 0.2562821},
+      "scaleErrorPct": {"median": 118204.79342908847, "worst": 156431.06969328073},
+      "imuRateErrorPct": {"median": 0.018303949062659086, "worst": 0.04818424555502743},
+      "frameRateErrorPct": {"median": 0.06424434188369021, "worst": 0.14985295869449633}
+    },
+    "room_still": {
+      "ateM": {"median": 35.611488248393364, "worst": 44.56362574367737},
+      "rpeTransM": {"median": 8.367903439473919, "worst": 10.294057879642986},
+      "rpeRotDeg": {"median": 0.6257063002302006, "worst": 0.7835791808090521},
+      "yawDriftDegPerMin": {"median": 15.097932248063065, "worst": 21.660493918760668},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.20909486700000002, "worst": 0.23615073800000003},
+      "imuRateErrorPct": {"median": 0.015366179688525161, "worst": 0.029105631806014554},
+      "frameRateErrorPct": {"median": 0.09179048744196727, "worst": 0.15887282615680842}
+    },
+    "room_standing": {
+      "ateM": {"median": 31.5155379972218, "worst": 41.00468737129969},
+      "rpeTransM": {"median": 7.545667120028153, "worst": 9.329635273284676},
+      "rpeRotDeg": {"median": 0.6743151007677811, "worst": 0.7900152840050977},
+      "yawDriftDegPerMin": {"median": 27.36342906151343, "worst": 29.804858583952043},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.232391226, "worst": 0.250947464},
+      "scaleErrorPct": {"median": 899031.2175618574, "worst": 1031626.897840622},
+      "imuRateErrorPct": {"median": 0.004239614766943234, "worst": 0.03459124669658031},
+      "frameRateErrorPct": {"median": 0.027789000296873922, "worst": 0.22753071202723518}
+    },
+    "room_walk": {
+      "ateM": {"median": 14.744599594598247, "worst": 32.278628237685844},
+      "rpeTransM": {"median": 2.1142721882609776, "worst": 4.3144366031906864},
+      "rpeRotDeg": {"median": 0.6419887561449532, "worst": 0.7637663639406186},
+      "yawDriftDegPerMin": {"median": 23.401608807941766, "worst": 34.014142220185654},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.19282151900000002, "worst": 0.265137848},
+      "scaleErrorPct": {"median": 16505.23768247653, "worst": 79718.054998961},
+      "imuRateErrorPct": {"median": 0.006031434578834816, "worst": 0.037403460344997974},
+      "frameRateErrorPct": {"median": 0.05989586856535167, "worst": 0.16386881912517914}
+    },
+    "room_mixed": {
+      "ateM": {"median": 120.70417887109497, "worst": 130.03375772906148},
+      "rpeTransM": {"median": 18.77572867164788, "worst": 20.276394488464128},
+      "rpeRotDeg": {"median": 0.6251365915023784, "worst": 0.7318819437840606},
+      "yawDriftDegPerMin": {"median": 14.51811084134272, "worst": 29.59343170135707},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.223289911, "worst": 0.25554245600000003},
+      "scaleErrorPct": {"median": 489596.4435829745, "worst": 2389008.056878938},
+      "imuRateErrorPct": {"median": 0.007603020894642043, "worst": 0.024869173328734284},
+      "frameRateErrorPct": {"median": 0.06839183943756488, "worst": 0.14493737014829033}
+    },
+    "lowtexture_seated": {
+      "ateM": {"median": 32.93323263986633, "worst": 40.720511891469556},
+      "rpeTransM": {"median": 7.564730025504973, "worst": 8.83795868153218},
+      "rpeRotDeg": {"median": 0.6383277079946421, "worst": 0.7366921525549015},
+      "yawDriftDegPerMin": {"median": 27.130723272964243, "worst": 27.622648796136076},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.244097691, "worst": 0.25454676000000004},
+      "scaleErrorPct": {"median": 878663.6618846646, "worst": 2163988.532338167},
+      "imuRateErrorPct": {"median": 0.0358672902587287, "worst": 0.08464481220590292},
+      "frameRateErrorPct": {"median": 0.04910592984008755, "worst": 0.26969407802193146}
+    },
+    "lowtexture_fast_turns": {
+      "ateM": {"median": 25.412484389004675, "worst": 28.237097713806936},
+      "rpeTransM": {"median": 5.884904441428744, "worst": 6.654530567713553},
+      "rpeRotDeg": {"median": 0.6574324210803957, "worst": 0.7022275578725268},
+      "yawDriftDegPerMin": {"median": 22.2436226604218, "worst": 24.59767780241717},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.21508174800000002, "worst": 0.23162106300000002},
+      "scaleErrorPct": {"median": 104099.27875977766, "worst": 391822.6590707019},
+      "imuRateErrorPct": {"median": 0.016774078482484356, "worst": 0.0648949740224225},
+      "frameRateErrorPct": {"median": 0.05404026242350479, "worst": 0.24619748016978527}
+    },
+    "near_seated": {
+      "ateM": {"median": 24.567649902196354, "worst": 42.13183768485388},
+      "rpeTransM": {"median": 5.610288011397734, "worst": 9.551580904734974},
+      "rpeRotDeg": {"median": 0.44392672831203184, "worst": 0.7082364915542303},
+      "yawDriftDegPerMin": {"median": 14.607580031556157, "worst": 23.530884153713288},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.20774798800000002, "worst": 0.239264635},
+      "scaleErrorPct": {"median": 704042.2109107662, "worst": 1611162.1931843173},
+      "imuRateErrorPct": {"median": 0.027894874514655665, "worst": 0.0894933659849495},
+      "frameRateErrorPct": {"median": 0.049210621431849955, "worst": 0.11105203158949806}
+    },
+    "near_mixed": {
+      "ateM": {"median": 91.02049061073373, "worst": 138.21870315273657},
+      "rpeTransM": {"median": 14.10225438518647, "worst": 21.12128894592526},
+      "rpeRotDeg": {"median": 0.49859189964977485, "worst": 0.7160549588425159},
+      "yawDriftDegPerMin": {"median": 17.15212455128882, "worst": 27.181585659519286},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.193858929, "worst": 0.23329548500000002},
+      "scaleErrorPct": {"median": 386695.33558317873, "worst": 570670.1272217194},
+      "imuRateErrorPct": {"median": 0.04549190631111255, "worst": 0.1301554908756497},
+      "frameRateErrorPct": {"median": 0.04790050461975781, "worst": 0.2396013262132235}
+    },
+    "far_standing": {
+      "ateM": {"median": 30.484761308115132, "worst": 40.18022513640317},
+      "rpeTransM": {"median": 7.136547638802788, "worst": 9.171965831523359},
+      "rpeRotDeg": {"median": 0.5486128278358023, "worst": 0.7102488898423761},
+      "yawDriftDegPerMin": {"median": 14.754207207335053, "worst": 21.288459010811348},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.206097876, "worst": 0.220392249},
+      "scaleErrorPct": {"median": 843497.325538083, "worst": 1594864.1801583318},
+      "imuRateErrorPct": {"median": 0.004836466290059072, "worst": 0.07180308556535842},
+      "frameRateErrorPct": {"median": 0.03180797158159887, "worst": 0.13143302629361475}
+    },
+    "far_walk": {
+      "ateM": {"median": 13.75787770822752, "worst": 25.458826994397324},
+      "rpeTransM": {"median": 1.7811127711601287, "worst": 3.3528075544343863},
+      "rpeRotDeg": {"median": 0.5646212618795473, "worst": 0.6653655400307852},
+      "yawDriftDegPerMin": {"median": 10.738837404455097, "worst": 31.314423006209427},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.214964873, "worst": 0.228231812},
+      "scaleErrorPct": {"median": 17434.825119684458, "worst": 50445.202538558835},
+      "imuRateErrorPct": {"median": 0.02219204248510298, "worst": 0.11556433923347598},
+      "frameRateErrorPct": {"median": 0.038829175015298034, "worst": 0.2131123752069808}
+    },
+    "room_seated_rolling": {
+      "ateM": {"median": 25.03485333567526, "worst": 47.44047439872157},
+      "rpeTransM": {"median": 5.964682390048345, "worst": 10.117437278498677},
+      "rpeRotDeg": {"median": 0.6364451549300386, "worst": 0.6567145581017266},
+      "yawDriftDegPerMin": {"median": 10.81148004890968, "worst": 31.11625649375355},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.213445087, "worst": 0.26308573},
+      "scaleErrorPct": {"median": 929732.9423152343, "worst": 1537713.2731791798},
+      "imuRateErrorPct": {"median": 0.0054604861831286655, "worst": 0.042076854092587546},
+      "frameRateErrorPct": {"median": 0.03386078579921126, "worst": 0.04299129012171887}
+    },
+    "room_seated_thermal": {
+      "ateM": {"median": 33.29995051724263, "worst": 39.05685434254857},
+      "rpeTransM": {"median": 7.055619899236098, "worst": 8.94622520729772},
+      "rpeRotDeg": {"median": 0.6275668032790952, "worst": 0.8251229865905598},
+      "yawDriftDegPerMin": {"median": 23.63404021696161, "worst": 32.00051493752213},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.22723261300000003, "worst": 0.24351528100000003},
+      "scaleErrorPct": {"median": 947943.6438539482, "worst": 2369098.82786211},
+      "imuRateErrorPct": {"median": 0.0197435841468252, "worst": 0.037156670261140334},
+      "frameRateErrorPct": {"median": 0.020847604931817365, "worst": 0.34299017641585827}
+    }
+  }
+}
