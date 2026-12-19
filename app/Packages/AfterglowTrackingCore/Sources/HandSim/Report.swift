@@ -6,6 +6,12 @@ public enum HandScorer {
     /// Seeds the baseline is made on; `heldOutSeeds` are for judging a change tuned against these.
     public static let seeds: [UInt64] = [11, 22, 33, 44]
     public static let heldOutSeeds: [UInt64] = [101, 102, 103, 104]
+    /// Seed ledger (2026-12-18; `handeval heldout --seeds a,b,c,d` runs any set).
+    /// Burned for tuning: 11-44 (the baseline), 101-104 (accepted or rejected the M2 fixes and chose the side weight 0.03).
+    /// 201-204: first read as the M2 confirmation (M2b A) and used to choose among M2b candidates, so burned for judging new work.
+    /// 301-304: untouched; the confirmation set for the M2b changes as a whole.
+    public static let freshSeeds: [UInt64] = [201, 202, 203, 204]
+    public static let confirmationSeeds: [UInt64] = [301, 302, 303, 304]
     /// Hand sizes against the template (palm about 6 cm at 1.0; the solver assumes 5.5 cm).
     public static let subjectScales: [Float] = [0.88, 1.0, 1.12]
     static let version = 2

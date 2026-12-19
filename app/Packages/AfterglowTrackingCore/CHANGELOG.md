@@ -7,6 +7,22 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **Fresh-seed validation of M2 fixes 2, 3, 4 and 7 (M2b A; no solver change, direction-only evidence).** `handeval heldout --seeds
+  201,202,203,204` runs any seed set (the seed ledger is in `HandScorer`). Pre-M2 solver (ab94748) against each M2 commit, each
+  with today's scorer, on seeds 201-204 that no change was tuned on: **fix 3 holds** (`pinch_hidden_behind_hand` F1 0.54 to 0.82,
+  release latency 1700 to 283 ms, stuck 1.2 to 0 s, both depth modes). **Fix 2 holds** (clasp slot swaps 4.8 / 6.5 to 1.8,
+  handedness 0.76 to 0.95-0.96, P95 error 102 / 126 to 50 / 71 mm, jitter 5.0 / 4.4 to 2.8 / 1.7 mm, false pinches 1.1 / 1.6 to
+  0 / 0.5 a minute, F1 0.58 / 0.59 to 0.69 / 0.70, tracked fraction 0.911 to 0.925, `pinch_hidden` and `two_hand_cross` swaps 0).
+  Against the pre-M2 solver the gate does flag clasp `pinchPrecision` (0.97 to 0.89), `releaseLatencyMeanMs` (0 to 227 ms) and
+  `lostRunMeanMs` (570 to 880 ms): these are measurement artefacts of the old solver, which lost the pinch in half of the clasp
+  (recall 0.42 to 0.58, so its "release" was already over at the event, 0 ms; the late release is the normal one) and had short
+  lost runs from slot swaps that now do not occur, leaving fewer, longer runs while the tracked fraction rose. **Fix 4 holds**
+  (`edge_on_false_pinch` 12 to 0 a minute, stuck 2.9 to 0 s, both depth modes) with a small cost: `slow_hesitant_pinch`
+  onset 17 to 22 ms (LiDAR) and `pinch_with_depth_offset` release 276 to 290 ms (no depth), inside tolerance. **Fix 7 does not
+  show a measurable win**: its commit moved nothing past tolerance on 201-204 (clasp handedness 0.952 to 0.945 LiDAR, 0.958 to
+  0.952 none, because of the both-left bug); with the both-left correction it ends +0.01 clasp and +0.01 `two_hand_cross`
+  handedness over fix 2 alone, no false-pinch change. Kept (no regression, the rule is sound), not counted as a win.
+
 - **Same-side tie-break fixed for two left hands (review of M2 fix 7, direction-only evidence).** Two hands both read left had
   the leftmost one turned over, making the leftmost read right, the reverse of the rule; now the rightmost is turned. Exactly
   0.5 (both read right, a flip to 0.5 changed nothing) is put just across the middle. The forced re-ordering has its own
