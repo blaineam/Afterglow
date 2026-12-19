@@ -61,12 +61,109 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     private var handsWereSent = false
     private var saveSoon: Task<Void, Never>?
     private var mirrorCheck: Task<Void, Never>?
+    private var mirrorChecks = MirrorChecks()
     private var noticeText: String?
     private var noticeUntil: Double = 0
+    private var noticePage = ""
+    private var noticeGate = NoticeGate()
+    private var pageLines = LineLimiter(burst: 40, perSecond: 5)
     /// A short notice floating on the tab strip's row (a protected video): gone after a few
-    /// seconds or a pinch on it. It takes no room of its own.
-    var notice: String? { CACurrentMediaTime() < noticeUntil ? noticeText : nil }
+    /// seconds, a pinch on it, or when the page that caused it is left. It takes no room of its own.
+    var notice: String? { CACurrentMediaTime() < noticeUntil && noticePage == pageKey(current) ? noticeText : nil }
     func dismissNotice() { noticeUntil = 0 }
+
+    /// A tab and the address it is at: what a page's reports and notices are held against, so
+    /// one page's cannot be counted or shown for the next.
+    private func pageKey(_ tab: WebTab?) -> String {
+        guard let tab else { return "" }
+        return "\(ObjectIdentifier(tab).hashValue) \(tab.url?.absoluteString ?? "")"
+    }
+
+    /// A log line a page can cause as often as it likes (its console, its reports): limited here,
+    /// since a page can post to the message handler itself and pass by the script's own limit.
+    private func pageLog(_ text: @autoclosure () -> String) {
+        let gate = pageLines.allow(now: CACurrentMediaTime())
+        guard gate.allowed else { return }
+        log(gate.dropped > 0 ? text() + " (+\(gate.dropped) page lines dropped)" : text())
+    }
+
+    /// At most `burst` lines at once and `perSecond` after that; says how many it dropped.
+    struct LineLimiter {
+        let burst: Double
+        let perSecond: Double
+        private var tokens: Double
+        private var last: Double?
+        private var dropped = 0
+
+        init(burst: Double, perSecond: Double) {
+            self.burst = burst
+            self.perSecond = perSecond
+            tokens = burst
+        }
+
+        mutating func allow(now: Double) -> (allowed: Bool, dropped: Int) {
+            if let last, now > last { tokens = min(burst, tokens + (now - last) * perSecond) }
+            last = now
+            guard tokens >= 1 else { dropped += 1; return (false, dropped) }
+            tokens -= 1
+            let was = dropped
+            dropped = 0
+            return (true, was)
+        }
+    }
+
+    /// When the protected-video notice may show: once for a page (a tab at an address), and not
+    /// within half a minute of the last one. The page's own script says it once a video, but any
+    /// script can post the message; without this a page could hold the notice over the tabs' row.
+    struct NoticeGate {
+        static let interval = 30.0
+        private var page: String?
+        private var last = -Double.infinity
+
+        mutating func allow(page: String, now: Double) -> Bool {
+            guard page != self.page, now - last >= Self.interval else { return false }
+            self.page = page
+            last = now
+            return true
+        }
+    }
+
+    /// What the app does after its looks at the snapshot. One look proves little: the page's
+    /// frame and the app's snapshot are a second apart, and a cut to black, a scroll or a
+    /// navigation in that second reads as "black where the video is". So a page goes down the
+    /// image path only after two looks in a row found its canvas missing, and the image path is
+    /// remembered only for a page the app itself sent down it and then saw the images of.
+    struct MirrorChecks {
+        enum Action: Equatable { case nothing, switchToImages, rememberImages, forgetImages }
+        private var page = ""
+        private var misses = 0
+        private var switched = false
+
+        mutating func note(_ verdict: MirrorVerdict, path: String, page: String) -> Action {
+            if page != self.page { self.page = page; misses = 0; switched = false }
+            switch verdict {
+            case .inconclusive, .imageMissing:
+                return .nothing
+            case .canvasMissing:
+                misses += 1
+                guard misses >= 2, !switched else { return .nothing }
+                switched = true
+                return .switchToImages
+            case .inSnapshot:
+                if path == "image" { return switched ? .rememberImages : .nothing }
+                // A canvas seen in the snapshot: canvases are not left out here after all.
+                misses = 0
+                return .forgetImages
+            }
+        }
+    }
+
+    /// A share of a rectangle from a page's message, which any script could have written: a
+    /// number from 0 to 1, and 0 for anything else (NaN and infinity trap in an integer).
+    nonisolated static func unitShare(_ value: Any?) -> Double {
+        guard let share = (value as? NSNumber)?.doubleValue, share.isFinite else { return 0 }
+        return min(max(share, 0), 1)
+    }
 
     /// What the app's own picture of the page says about a video the page reports a picture for.
     enum MirrorVerdict: Equatable {
@@ -76,14 +173,15 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         case canvasMissing
         /// Black there on the image path too: the snapshot is not showing the page's content there.
         case imageMissing
-        /// A dark frame, a video mostly out of view, or no snapshot: nothing to conclude.
+        /// A dark frame, a video mostly out of view or under something solid, or no snapshot: nothing to conclude.
         case inconclusive
     }
 
     /// `pageMean` is the mean brightness of the frame the page copied (0-255), `snapshotMax` the
-    /// brightest pixel the app's snapshot has in the middle of the video's rectangle.
-    nonisolated static func mirrorVerdict(pageMean: Int, share: Double, snapshotMax: Int?, path: String) -> MirrorVerdict {
-        guard pageMean >= 30, share >= 0.5, let snapshotMax else { return .inconclusive }
+    /// brightest pixel the app's snapshot has in the middle of the video's rectangle, `covered`
+    /// that the page has something solid in front of the video's middle.
+    nonisolated static func mirrorVerdict(pageMean: Int, share: Double, snapshotMax: Int?, path: String, covered: Bool = false) -> MirrorVerdict {
+        guard pageMean >= 30, share >= 0.5, !covered, let snapshotMax else { return .inconclusive }
         if snapshotMax > 12 { return .inSnapshot }
         return path == "image" ? .imageMissing : .canvasMissing
     }
@@ -653,7 +751,8 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         case "sessionrequest": sessionRequested(ar: body["mode"] as? String == "immersive-ar")
         case "sessionstart": beginSession(ar: body["mode"] as? String == "immersive-ar")
         case "sessionend":
-            if let fps = (body["fps"] as? NSNumber)?.floatValue, fps > 0 {
+            // Finite and sane: the start page turns it into an integer, and infinity traps there.
+            if let fps = (body["fps"] as? NSNumber)?.floatValue, fps.isFinite, fps > 0, fps < 1000 {
                 UserDefaults.standard.set(fps, forKey: "webxr.lastFps")
                 log(String(format: "[WebXR] The session averaged %.1f frames a second", fps))
             }
@@ -669,13 +768,17 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         case "videomirror":
             checkMirror(body)
         case "videoprotected":
+            let now = CACurrentMediaTime()
+            let page = pageKey(current)
+            guard noticeGate.allow(page: page, now: now) else { return }
             noticeText = String(localized: "This video is protected and can't be shown here")
-            noticeUntil = CACurrentMediaTime() + 6
+            noticeUntil = now + 6
+            noticePage = page
             log("[WebXR] Video mirror: a protected video, notice shown")
         case "console":
-            let level = body["level"] as? String ?? "log"
+            let level = String((body["level"] as? String ?? "log").prefix(12))
             let text = body["text"] as? String ?? ""
-            log("[WebXR] page \(level): \(text.prefix(300))")
+            pageLog("[WebXR] page \(level): \(text.prefix(300))")
         case "credentials":
             guard let host = body["host"] as? String, let pass = body["pass"] as? String, !pass.isEmpty else { return }
             let user = body["user"] as? String ?? ""
@@ -704,9 +807,9 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             fieldBefore = String(decoding: units[0..<caret], as: UTF16.self)
             fieldAfter = String(decoding: units[caret...], as: UTF16.self)
         case "click":
-            log("[WebXR] page click: \(body["hit"] ?? "") \(body["note"] ?? "")")
+            pageLog("[WebXR] page click: \(String("\(body["hit"] ?? "") \(body["note"] ?? "")".prefix(300)))")
         case "typed", "key":
-            if let note = body["note"] as? String { log("[WebXR] page \(event): \(note)") }
+            if let note = body["note"] as? String { pageLog("[WebXR] page \(event): \(note.prefix(300))") }
         case "close":
             close()
         default:
@@ -732,44 +835,72 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
 
     /// The page says a video has a picture in its mirror (or none) and where it is. A second
     /// later the app looks at its own snapshot there: black means the snapshot left the mirror's
-    /// canvas out, and the page is sent down its image path. Every outcome is one log line.
+    /// canvas out. Two such looks in a row at one page send it down its image path
+    /// (`MirrorChecks`). Every look is one log line. Everything in `body` is the page's word
+    /// and any script's to write: it is reduced to bounded numbers before use.
     private func checkMirror(_ body: [String: Any]) {
         let path = body["path"] as? String == "image" ? "image" : "canvas"
         guard body["picture"] as? Bool ?? false else {
-            log("[WebXR] Video mirror: the page could copy no picture from the video (black or empty), nothing laid over it")
+            pageLog("[WebXR] Video mirror: the page could copy no picture from the video (black or empty), nothing laid over it")
             return
         }
-        let numbers = (body["rect"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
-        let mean = (body["mean"] as? NSNumber)?.intValue ?? 0
-        let share = (body["share"] as? NSNumber)?.doubleValue ?? 0
-        guard !isImmersive, let tab = current else { return }
-        mirrorCheck?.cancel()
+        let numbers = (body["rect"] as? [Any] ?? []).prefix(4).compactMap { ($0 as? NSNumber)?.doubleValue }.filter(\.isFinite)
+        let mean = min(max((body["mean"] as? NSNumber)?.intValue ?? 0, 0), 255)
+        let share = Self.unitShare(body["share"])
+        let covered = body["covered"] as? Bool ?? false
+        // One look at a time. A report that arrives while one is waiting is left: the page
+        // reports again, and cancelling for each new report meant a page with several videos
+        // (or one posting often) was never looked at.
+        guard !isImmersive, mirrorCheck == nil, let tab = current else { return }
+        let page = pageKey(tab)
         mirrorCheck = Task { @MainActor [weak self, weak tab] in
             // A few snapshots later (twelve a second), so the picture has the mirror in it.
             try? await Task.sleep(for: .milliseconds(1000))
-            guard let self, let tab, !Task.isCancelled, self.current === tab, !self.isImmersive else { return }
+            guard let self else { return }
+            self.mirrorCheck = nil
+            guard let tab, self.current === tab, !self.isImmersive else { return }
+            // The page the report was about has gone: its rectangle says nothing of this one.
+            guard self.pageKey(tab) == page else {
+                self.pageLog("[WebXR] Video mirror check: the page changed before the look, nothing concluded")
+                return
+            }
             // The middle of the video: clear of the control bar and of rounded corners.
             var seen: Int?
             if numbers.count == 4 {
                 let r = CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
                 seen = tab.snapshotLuma(in: r.insetBy(dx: r.width * 0.2, dy: r.height * 0.2))
             }
-            let verdict = Self.mirrorVerdict(pageMean: mean, share: share, snapshotMax: seen, path: path)
-            let detail = "page mean \(mean), snapshot brightest \(seen.map { "\($0)" } ?? "none"), \(Int(share * 100))% in view, path \(path)"
+            let verdict = Self.mirrorVerdict(pageMean: mean, share: share, snapshotMax: seen, path: path, covered: covered)
+            let detail = "page mean \(mean), snapshot brightest \(seen.map { "\($0)" } ?? "none"), \(Int(share * 100))% in view\(covered ? ", covered by the page" : ""), path \(path)"
+            let action = self.mirrorChecks.note(verdict, path: path, page: page)
             switch verdict {
             case .inSnapshot:
                 log("[WebXR] Video mirror check: the picture is in the snapshot (\(detail))")
-                if path == "image", !UserDefaults.standard.bool(forKey: WebBridge.videoMirrorImageKey) {
-                    UserDefaults.standard.set(true, forKey: WebBridge.videoMirrorImageKey)
-                    log("[WebXR] Video mirror: snapshots here leave the canvas out and show images; new pages start on the image path")
-                }
             case .canvasMissing:
-                log("[WebXR] Video mirror check: BLACK in the snapshot though the page has a picture (\(detail)): switching to the image path")
-                self.run(WebBridge.mirrorAsImages)
+                log("[WebXR] Video mirror check: BLACK in the snapshot though the page has a picture (\(detail))"
+                    + (action == .switchToImages ? ": twice now, switching to the image path" : ": looking once more before changing the path"))
             case .imageMissing:
                 log("[WebXR] Video mirror check: BLACK in the snapshot on the image path too (\(detail)): the snapshot is not showing the page there")
             case .inconclusive:
                 log("[WebXR] Video mirror check: nothing to conclude (\(detail))")
+            }
+            let defaults = UserDefaults.standard
+            let remembered = WebBridge.mirrorImageRemembered(defaults.string(forKey: WebBridge.videoMirrorImageKey), os: WebBridge.osVersion, now: Date())
+            switch action {
+            case .nothing:
+                break
+            case .switchToImages:
+                self.run(WebBridge.mirrorAsImages)
+            case .rememberImages:
+                defaults.set(WebBridge.mirrorImageMemo(os: WebBridge.osVersion, now: Date()), forKey: WebBridge.videoMirrorImageKey)
+                if !remembered {
+                    log("[WebXR] Video mirror: snapshots here leave the canvas out and show images; new tabs start on the image path for \(Int(WebBridge.mirrorImageDays)) days or until iOS is updated")
+                }
+            case .forgetImages:
+                if remembered {
+                    defaults.removeObject(forKey: WebBridge.videoMirrorImageKey)
+                    log("[WebXR] Video mirror: a canvas was seen in the snapshot; new tabs start on the canvas again")
+                }
             }
         }
     }
@@ -797,7 +928,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         }
         var lists: [String: Any] = ["bookmarks": items(state.bookmarks), "history": items(state.history)]
         let fps = UserDefaults.standard.float(forKey: "webxr.lastFps")
-        if fps > 0 { lists["webxrFps"] = Int(fps.rounded()) }
+        if fps.isFinite, fps > 0, fps < 1000 { lists["webxrFps"] = Int(fps.rounded()) }
         if let data = try? JSONSerialization.data(withJSONObject: lists), let json = String(data: data, encoding: .utf8) {
             run(WebBridge.lists(json))
         }

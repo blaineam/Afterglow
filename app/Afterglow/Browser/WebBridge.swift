@@ -9,8 +9,21 @@ import Foundation
 /// of the plugin's.
 enum WebBridge {
     static let handlerName = "afterglow"
-    /// True once a snapshot was seen to leave out the video mirror's canvas and show its images.
-    static let videoMirrorImageKey = "browser.videoMirrorImage"
+    /// Set when a snapshot was seen to leave out the video mirror's canvas and show its images:
+    /// the iOS version it was seen on and when (`mirrorImageMemo`). It lapses, so one wrong or
+    /// forged finding does not put every later page on the softer, costlier image path for good.
+    static let videoMirrorImageKey = "browser.videoMirrorImageSeen"
+    static let mirrorImageDays = 7.0
+    static var osVersion: String { ProcessInfo.processInfo.operatingSystemVersionString }
+
+    static func mirrorImageMemo(os: String, now: Date) -> String { "\(Int(now.timeIntervalSince1970))|\(os)" }
+
+    /// True while a memo holds: written on this iOS version, within the last `mirrorImageDays`.
+    static func mirrorImageRemembered(_ memo: String?, os: String, now: Date) -> Bool {
+        guard let memo, let bar = memo.firstIndex(of: "|"), let written = Double(memo[..<bar]) else { return false }
+        let age = now.timeIntervalSince1970 - written
+        return memo[memo.index(after: bar)...] == os && age >= 0 && age < mirrorImageDays * 86400
+    }
 
     /// The viewer, lens and screen the shim builds its stereo rendering from.
     struct Config {
@@ -52,7 +65,7 @@ enum WebBridge {
         // answers full-screen requests. At document start, so players see full screen as available.
         // Once the app has found the canvases missing from its snapshots too, new pages start on
         // the mirror's image path (Browser.checkMirror).
-        if UserDefaults.standard.bool(forKey: videoMirrorImageKey) {
+        if mirrorImageRemembered(UserDefaults.standard.string(forKey: videoMirrorImageKey), os: osVersion, now: Date()) {
             scripts.append(WKUserScript(source: "window.__afterglowVideoMirrorPath = 'image';", injectionTime: .atDocumentStart, forMainFrameOnly: false))
         }
         if let mirror = Bundle.main.url(forResource: "afterglow-video-mirror", withExtension: "js"), let text = try? String(contentsOf: mirror, encoding: .utf8) {

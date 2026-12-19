@@ -144,6 +144,93 @@ final class BrowserTests: XCTestCase {
         XCTAssertEqual(Browser.mirrorVerdict(pageMean: 12, share: 1, snapshotMax: 3, path: "canvas"), .inconclusive)
         XCTAssertEqual(Browser.mirrorVerdict(pageMean: 90, share: 0.2, snapshotMax: 3, path: "canvas"), .inconclusive)
         XCTAssertEqual(Browser.mirrorVerdict(pageMean: 90, share: 1, snapshotMax: nil, path: "canvas"), .inconclusive)
+        // Something solid of the page's over the video's middle: the snapshot shows that, not the mirror.
+        XCTAssertEqual(Browser.mirrorVerdict(pageMean: 90, share: 1, snapshotMax: 3, path: "canvas", covered: true), .inconclusive)
+    }
+
+    /// A page's "share in view" is any script's to write; NaN, infinity and 1e300 trapped in Int().
+    func testMirrorShareFromAPageIsBounded() {
+        XCTAssertEqual(Browser.unitShare(NSNumber(value: 0.75)), 0.75)
+        XCTAssertEqual(Browser.unitShare(NSNumber(value: 1e300)), 1)
+        XCTAssertEqual(Browser.unitShare(NSNumber(value: -1e300)), 0)
+        XCTAssertEqual(Browser.unitShare(NSNumber(value: Double.infinity)), 0)
+        XCTAssertEqual(Browser.unitShare(NSNumber(value: Double.nan)), 0)
+        XCTAssertEqual(Browser.unitShare("1"), 0)
+        XCTAssertEqual(Browser.unitShare(nil), 0)
+        for value in [Double.nan, .infinity, -.infinity, 1e300, -1e300] {
+            XCTAssertTrue((0...100).contains(Int(Browser.unitShare(NSNumber(value: value)) * 100)))
+        }
+    }
+
+    /// One black look changes nothing; two in a row at one page switch it; only a page the app
+    /// switched itself, and then saw the images of, is remembered.
+    func testMirrorChecksNeedTwoLooksAndTheirOwnSwitch() {
+        var checks = Browser.MirrorChecks()
+        XCTAssertEqual(checks.note(.canvasMissing, path: "canvas", page: "a"), .nothing)
+        XCTAssertEqual(checks.note(.inconclusive, path: "canvas", page: "a"), .nothing)
+        XCTAssertEqual(checks.note(.canvasMissing, path: "canvas", page: "a"), .switchToImages)
+        XCTAssertEqual(checks.note(.canvasMissing, path: "canvas", page: "a"), .nothing, "switched once")
+        XCTAssertEqual(checks.note(.inSnapshot, path: "image", page: "a"), .rememberImages)
+
+        // A cut to black or a scroll in the second between the page's frame and the snapshot: one
+        // black look, then the canvas is seen. Nothing switches, and what was remembered is dropped.
+        checks = Browser.MirrorChecks()
+        XCTAssertEqual(checks.note(.canvasMissing, path: "canvas", page: "a"), .nothing)
+        XCTAssertEqual(checks.note(.inSnapshot, path: "canvas", page: "a"), .forgetImages)
+        XCTAssertEqual(checks.note(.canvasMissing, path: "canvas", page: "a"), .nothing)
+
+        // Another page (or the same tab at another address) starts its own count.
+        checks = Browser.MirrorChecks()
+        XCTAssertEqual(checks.note(.canvasMissing, path: "canvas", page: "a"), .nothing)
+        XCTAssertEqual(checks.note(.canvasMissing, path: "canvas", page: "b"), .nothing)
+        XCTAssertEqual(checks.note(.canvasMissing, path: "canvas", page: "b"), .switchToImages)
+        XCTAssertEqual(checks.note(.inSnapshot, path: "image", page: "c"), .nothing)
+
+        // A page that only says "image, and lit" was never switched by the app: not remembered.
+        checks = Browser.MirrorChecks()
+        XCTAssertEqual(checks.note(.inSnapshot, path: "image", page: "a"), .nothing)
+        XCTAssertEqual(checks.note(.imageMissing, path: "image", page: "a"), .nothing)
+    }
+
+    /// The remembered image path lapses after a week and with an iOS update.
+    func testMirrorImageMemoLapses() {
+        let then = Date(timeIntervalSince1970: 1_800_000_000)
+        let memo = WebBridge.mirrorImageMemo(os: "Version 27.2 (Build 1)", now: then)
+        XCTAssertTrue(WebBridge.mirrorImageRemembered(memo, os: "Version 27.2 (Build 1)", now: then.addingTimeInterval(6 * 86400)))
+        XCTAssertFalse(WebBridge.mirrorImageRemembered(memo, os: "Version 27.2 (Build 1)", now: then.addingTimeInterval(8 * 86400)))
+        XCTAssertFalse(WebBridge.mirrorImageRemembered(memo, os: "Version 27.3 (Build 2)", now: then))
+        XCTAssertFalse(WebBridge.mirrorImageRemembered(memo, os: "Version 27.2 (Build 1)", now: then.addingTimeInterval(-60)))
+        XCTAssertFalse(WebBridge.mirrorImageRemembered(nil, os: "x", now: then))
+        XCTAssertFalse(WebBridge.mirrorImageRemembered("yes", os: "x", now: then))
+        XCTAssertFalse(WebBridge.mirrorImageRemembered("|x", os: "x", now: then))
+    }
+
+    /// The protected-video notice: once a page, and not within half a minute of the last.
+    func testNoticeGate() {
+        var gate = Browser.NoticeGate()
+        XCTAssertTrue(gate.allow(page: "a", now: 100))
+        XCTAssertFalse(gate.allow(page: "a", now: 103), "a page posting it again every few seconds")
+        XCTAssertFalse(gate.allow(page: "a", now: 1000), "once for a page")
+        XCTAssertFalse(gate.allow(page: "b", now: 1010 - 900), "another address inside half a minute")
+        XCTAssertTrue(gate.allow(page: "b", now: 131))
+        XCTAssertTrue(gate.allow(page: "a", now: 200), "back on the first page later")
+    }
+
+    /// Lines a page can cause are limited in the app, whatever the page's script does.
+    func testPageLineLimiter() {
+        var limiter = Browser.LineLimiter(burst: 3, perSecond: 2)
+        XCTAssertTrue(limiter.allow(now: 10).allowed)
+        XCTAssertTrue(limiter.allow(now: 10).allowed)
+        XCTAssertTrue(limiter.allow(now: 10).allowed)
+        XCTAssertFalse(limiter.allow(now: 10).allowed)
+        XCTAssertFalse(limiter.allow(now: 10.1).allowed)
+        let next = limiter.allow(now: 10.6)
+        XCTAssertTrue(next.allowed)
+        XCTAssertEqual(next.dropped, 2)
+        XCTAssertEqual(limiter.allow(now: 60).dropped, 0)
+        var passed = 0
+        for i in 0..<10_000 where limiter.allow(now: 60 + Double(i) * 0.001).allowed { passed += 1 }
+        XCTAssertLessThanOrEqual(passed, 3 + 2 * 10 + 1)
     }
 
     func testSnapshotLuma() {
@@ -169,5 +256,8 @@ final class BrowserTests: XCTestCase {
         XCTAssertEqual(VideoPlayer.fourCC(0x68766331), "hvc1")
         XCTAssertEqual(VideoPlayer.fourCC(0x00000001), "????")
         XCTAssertEqual(VideoPlayer.describe(nil), "format unknown")
+        // A stream has no tracks to ask before it plays: the log must not say it has no video.
+        XCTAssertEqual(VideoPlayer.formatWithoutTrack(remote: true), "a stream, its format not known before it plays")
+        XCTAssertEqual(VideoPlayer.formatWithoutTrack(remote: false), "no video track")
     }
 }

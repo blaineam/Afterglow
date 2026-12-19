@@ -363,6 +363,20 @@ player has the matching watchdog: no picture two seconds after the item is ready
 clock, so a paused player counts) attaches the output again, then asks for half-float RGBA, with
 the track's format in each `[Video]` line; the retries have not been seen to fire.
 
+A review the same day (2026-12-18, read from the code, still nothing on a phone) changed how far
+the app trusts a page's word, since any script in a page or an ad frame can post these messages
+itself. The share-in-view number is bounded (1e300 crashed the app in `Int()`). The image path
+needs two black looks in a row at one page, is remembered only for a page the app switched itself
+and then saw the images of, lapses after seven days or an iOS update, and is forgotten when a
+canvas is seen in a snapshot. A page can still forge all of that within those bounds; the cost is
+a softer picture in new tabs for up to a week. The notice shows once for a page and not within
+thirty seconds of the last, and goes when the page is left; while it shows it still stands in
+for the tabs' row (six seconds). Lines a page can cause are limited in the app. Two looks cost
+about four seconds of black before the image path starts where it is truly needed. Not settled:
+a video under a see-through dark overlay can still read as black twice; a paused video whose copy
+was given to a fifth video stays black until played; keys attached and black for ten seconds
+shows the notice even if the programme is only dark (the copy then appears when a picture does).
+
 The page is a snapshot, twelve a second (WebKit's `takeSnapshot`, rendered off the main thread),
 so video in the window plays at that rate and a fast scroll smears; the window is for reading and
 pages that need the screen take it through WebXR. An immersive session in the Simulator shows
