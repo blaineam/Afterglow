@@ -34,10 +34,24 @@ final class FailureModePinTests: XCTestCase {
         }
     }
 
-    func testWebXRsFourResultsCostFiftyMillisecondsOfOnsetLatency() {
+    /// M2b D: the extra WebXR result is asked of a marginal close only; the tips in contact start at the native hold. It cost 50 ms
+    /// of onset latency (the owner's guard against pages acting on every select), now about 15-30.
+    func testWebXRsExtraResultNowCostsAThirdOfWhatItDid() {
         let native = row("pinch_hold_drag|none|native")["onsetLatencyMeanMs"] ?? 0
         let webxr = row("pinch_hold_drag|none|webxr")["onsetLatencyMeanMs"] ?? 0
-        XCTAssertEqual(webxr - native, 50, accuracy: 20)
+        XCTAssertGreaterThan(webxr - native, 5)
+        XCTAssertLessThan(webxr - native, 40)
+    }
+
+    /// The guard's reason: a hovering or C-shaped hand must not start more pinches in WebXR than natively.
+    func testWebXRStartsNoMoreFalsePinchesThanNative() {
+        for name in ["wave_no_pinch", "edge_on_false_pinch", "edge_on_pitch", "slow_hesitant_pinch", "c_shape_false_pinch"] {
+            for depth in ["none", "lidar"] {
+                let native = row("\(name)|\(depth)|native")["falsePinchesPerMin"] ?? -1
+                let webxr = row("\(name)|\(depth)|webxr")["falsePinchesPerMin"] ?? .infinity
+                XCTAssertLessThanOrEqual(webxr, native + 0.01, "\(name) \(depth)")
+            }
+        }
     }
 
     /// Regression guard (was a pin on the failure: 4-7 swaps a clasp). M2 fix 2: the slots are paired by least total

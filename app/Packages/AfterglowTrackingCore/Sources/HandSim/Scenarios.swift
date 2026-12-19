@@ -65,7 +65,7 @@ public enum Scenarios {
                      hands: [HandScript(id: 0, isRight: true) { t in
                          pose(0.18 * sinf(Float(t) * 2 * .pi * 1.5), 0, roll: 0.4 * sinf(Float(t) * 9),
                               gap: 0.07 + 0.015 * sinf(Float(t) * 5), curl: 0.2) }],
-                     note: "A waving open hand: any pinch is a false one."))
+                     note: "A waving open hand: any pinch is a false one.", webxr: true))
 
         add(Scenario(name: "edge_exit_return", duration: 9,
                      hands: [HandScript(id: 0, isRight: true) { t in
@@ -98,12 +98,12 @@ public enum Scenarios {
         add(Scenario(name: "edge_on_false_pinch", duration: 5,
                      hands: [HandScript(id: 0, isRight: true) { t in
                          pose(0, yaw: 1.4 * Ramp.smooth(t, 0.5, 2.5), gap: 0.045, curl: 0.15) }],
-                     note: "KNOWN_ISSUES edge-on palm: tips 4.5 cm apart along the camera's axis project together."))
+                     note: "KNOWN_ISSUES edge-on palm: tips 4.5 cm apart along the camera's axis project together.", webxr: true))
 
         add(Scenario(name: "edge_on_pitch", duration: 5,
                      hands: [HandScript(id: 0, isRight: true) { t in
                          pose(0, gap: 0.05, curl: 0.15, pitch: 1.35 * Ramp.smooth(t, 0.5, 2.5), tipDepth: 0.02) }],
-                     note: "The fingers pointing at the camera (pitch): the palm foreshortens to a line, the tips project together. The solver's openness guard should fire here."))
+                     note: "The fingers pointing at the camera (pitch): the palm foreshortens to a line, the tips project together. The solver's openness guard should fire here.", webxr: true))
 
         add(Scenario(name: "pinch_with_depth_offset", duration: 8,
                      hands: [HandScript(id: 0, isRight: true) { t in
@@ -114,12 +114,12 @@ public enum Scenarios {
                      hands: [HandScript(id: 0, isRight: true) { t in
                          let g: Float = t < 3 ? 0.07 - 0.045 * Ramp.smooth(t, 1, 2.5) : (t < 5.5 ? 0.025 - 0.02 * Ramp.smooth(t, 3, 3.8) : 0.005 + 0.065 * Ramp.smooth(t, 5.5, 7))
                          return pose(0.0, gap: g) }],
-                     note: "A slow close that dwells at 2.5 cm before touching: the thresholds' own territory, where pinch v2 would change things."))
+                     note: "A slow close that dwells at 2.5 cm before touching: the thresholds' own territory, where pinch v2 would change things.", webxr: true))
 
         add(Scenario(name: "c_shape_false_pinch", duration: 4,
                      hands: [HandScript(id: 0, isRight: true) { t in
                          pose(0, yaw: 0.95 * Ramp.smooth(t, 0.3, 1.3), gap: 0.025, curl: 0.5, indexCurl: 0.6, tipDepth: 0.03 * Ramp.smooth(t, 0.3, 1.3)) }],
-                     note: "A C-shaped hand turned so its tips cross in the image (owner, 2026-11-06)."))
+                     note: "A C-shaped hand turned so its tips cross in the image (owner, 2026-11-06).", webxr: true))
 
         add(Scenario(name: "hide_and_return", duration: 5,
                      hands: [HandScript(id: 0, isRight: true) { t in pose(0, gap: Ramp.gap(t, [1.0...2.2])) }],

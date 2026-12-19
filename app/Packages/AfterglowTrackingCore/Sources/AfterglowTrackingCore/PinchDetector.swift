@@ -20,6 +20,11 @@ struct PinchDetector {
     private var openTime = 0.0
     private var closeTime = 0.0
     private var closeRun = 0
+    /// Time with the tips this close in a row: the tips in contact (a person's meaning of a pinch, 1.5 cm), which a longer
+    /// start requirement (WebXR's) does not have to wait out (M2b D).
+    let contactDistance: Float
+    private var contactTime = 0.0
+    private var contactRun = 0
     private var pausedTime = 0.0
     private var lastTime: Double?
 
@@ -31,7 +36,8 @@ struct PinchDetector {
     /// 2 cm to close and 0.1 s (three results at 20 Hz) in a row: the phone's log had real pinches
     /// start at a median 1.6 cm, and the quarter that started between 2.2 and 3 cm fired before the
     /// fingers met (owner, 2026-11-08). 4.5 cm to open.
-    init(closeDistance: Float = 0.02, openDistance: Float = 0.045, releaseResults: Int = 3, startResults: Int = 3) {
+    init(closeDistance: Float = 0.02, openDistance: Float = 0.045, releaseResults: Int = 3, startResults: Int = 3, contactDistance: Float = 0.015) {
+        self.contactDistance = contactDistance
         self.closeDistance = closeDistance
         self.openDistance = openDistance
         self.releaseSeconds = Double(max(releaseResults - 1, 0)) * Self.nominalResultSeconds
@@ -75,7 +81,15 @@ struct PinchDetector {
             closeTime += closeRun == 0 ? 0 : step
             closeRun += 1
             pausedTime = 0
-            if closeTime >= startSeconds - Self.slack {
+            if tipDistance < contactDistance {
+                contactTime += contactRun == 0 ? 0 : step
+                contactRun += 1
+            } else {
+                contactTime = 0; contactRun = 0
+            }
+            // The tips in contact for the native hold (0.1 s) start a pinch at any setting: a longer requirement is for the marginal
+            // close, which is what pages acting on every select suffered from (owner, 2026-11-07).
+            if closeTime >= startSeconds - Self.slack || contactTime >= min(startSeconds, Self.contactSeconds) - Self.slack {
                 isPinched = true
                 clearOpen()
                 clearClose()
@@ -90,7 +104,9 @@ struct PinchDetector {
 
     private var openStarted = false
     private mutating func clearOpen() { openTime = 0; openStarted = false }
-    private mutating func clearClose() { closeTime = 0; closeRun = 0; pausedTime = 0 }
+    private mutating func clearClose() { closeTime = 0; closeRun = 0; pausedTime = 0; contactTime = 0; contactRun = 0 }
+    /// Seconds in contact (three results at 20 Hz) that start a pinch whatever the start requirement.
+    static let contactSeconds = 0.1
 
     /// How long a start's count waits through unclear results before it clears: a fifth of a second (four results at 20 Hz).
     static let maxPausedSeconds = 0.2

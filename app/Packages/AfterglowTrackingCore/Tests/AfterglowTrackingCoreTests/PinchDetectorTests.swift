@@ -70,10 +70,26 @@ final class PinchDetectorTests: XCTestCase {
         XCTAssertFalse(d.isPinched)
     }
 
-    func testStartResultsCanBeRaisedForWebXR() {
+    func testStartResultsCanBeRaisedForWebXRForTheMarginalClose() {
         var d = Clocked(startResults: 4)
-        for _ in 0..<3 { XCTAssertFalse(d.update(tipDistance: 0.01)) }
+        for _ in 0..<3 { XCTAssertFalse(d.update(tipDistance: 0.018)) }
+        XCTAssertTrue(d.update(tipDistance: 0.018))
+    }
+
+    /// M2b D: the tips in contact (under 1.5 cm) for the native tenth of a second start a pinch at any setting, so the longer
+    /// WebXR requirement costs the marginal close and not the clear one.
+    func testTipsInContactStartAtTheNativeHoldEvenWithFourResultsAsked() {
+        var d = Clocked(startResults: 4)
+        XCTAssertFalse(d.update(tipDistance: 0.01))
+        XCTAssertFalse(d.update(tipDistance: 0.01))
         XCTAssertTrue(d.update(tipDistance: 0.01))
+    }
+
+    func testAMarginalCloseDoesNotCountAsContact() {
+        var d = Clocked(startResults: 4)
+        XCTAssertFalse(d.update(tipDistance: 0.018)); XCTAssertFalse(d.update(tipDistance: 0.018))
+        XCTAssertFalse(d.update(tipDistance: 0.01), "one contact result after marginal ones is not a contact hold")
+        XCTAssertTrue(d.update(tipDistance: 0.01), "the close count reaches four")
     }
 
     // MARK: time, not results (M2 fix 4)

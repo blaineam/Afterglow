@@ -7,6 +7,19 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **WebXR's extra result is asked of a marginal close only (M2b D, direction-only evidence).** The WebXR profile starts a pinch
+  after 0.15 s (four results) where native takes 0.1 s, the owner's guard against pages acting on every select. The tips in
+  contact (under 1.5 cm, a person's meaning of a pinch, the scorer's own truth distance) for the native 0.1 s now start a pinch
+  at any setting; a close between 1.5 and 2 cm still waits the longer time, and the guard's reason, the marginal hover, is what is
+  left of it. The evidence is the solver's own tip distance, nothing new. Seeds 201-204 and 401-404 (no change was tuned on either),
+  WebXR onset latency `pinch_hold_drag` 238-256 to 218-229 ms (native 188-202), `static_hold` 217-243 to 206-221 ms, F1 +0.004
+  to +0.014, recall up; every other row unchanged, and the false pinches per minute in WebXR of the five rows prone to them
+  (`wave_no_pinch`, both edge-on, `slow_hesitant_pinch`, `c_shape_false_pinch`, now also scored in WebXR, so the baseline gains
+  10 rows) are identical before and after (the unit test pins WebXR at or under native). **What the sim cannot say:** it has no
+  hover-and-select noise like the page's, so it cannot show whether the guard still protects; the marginal-close part of the guard
+  is unchanged, the contact part is relaxed on the argument that a real contact is not a marginal hover. A recorded WebXR session
+  decides it. The 120 ms target needs the 80 ms pipeline delay down.
+
 - **M2b B (C-shape false pinches without a depth cue) was tried and not landed; M2b C: a 0.4 mm output deadband lands a small jitter
   win (direction-only evidence).** *C:* each axis of a joint now moves only once the smoothed value is more than 0.4 mm past the
   shown one, then follows it 0.4 mm behind (a deadband on the output, after the One Euro stage, so the velocity read from it sees
