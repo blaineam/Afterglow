@@ -101,14 +101,12 @@ final class PosePredictorCharacterizationTests: XCTestCase {
         XCTAssertEqual(q2.axis.x, -1, accuracy: 1e-4)
     }
 
-    /// The 3DoF world's heading is fixed at the first reading. Its comment says the camera's
-    /// forward then points along -z; what the code does is turn the world by the heading's own
-    /// angle, so the first view's heading is doubled rather than zeroed (a constant heading
-    /// offset; the renderer re-hangs the windows round the head after a source change, so it
-    /// does not show). Pinned as shipped; changing it is a separate, visible decision.
-    func testThreeDoFAttitudeIsLevelAndItsFirstHeadingIsDoubledAsShipped() throws {
+    /// The 3DoF world's heading is fixed at the first reading: the camera's forward then points
+    /// along -z, level, whatever way the phone faced. (As first shipped the correction had the
+    /// wrong sign and doubled the first heading; a review found it, 2026-12-18.)
+    func testThreeDoFAttitudeIsLevelAndItsFirstHeadingIsZero() throws {
         func heading(_ m: simd_float4x4) -> Float { let f = -SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z); return atan2(-f.x, -f.z) }
-        for yaw in [0.0, 0.3, -0.7, 1.2] {
+        for yaw in [0.0, 0.3, -0.7, 1.2, 2.9] {
             var e = PoseExtrapolator()
             // Phone upright in landscape right, camera level: device z horizontal in the reference frame.
             let attitude = simd_quatd(angle: yaw, axis: SIMD3(0, 0, 1)) * simd_quatd(angle: .pi / 2, axis: SIMD3(0, 1, 0))
@@ -118,9 +116,13 @@ final class PosePredictorCharacterizationTests: XCTestCase {
             let rawM = simd_float4x4(simd_quatf(vector: SIMD4<Float>(raw.vector)))
             let forward = -SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z)
             XCTAssertEqual(forward.y, 0, accuracy: 1e-5, "level")
-            let doubled = remainder(2 * heading(rawM), 2 * .pi)
-            XCTAssertEqual(remainder(heading(m) - doubled, 2 * .pi), 0, accuracy: 1e-4, "yaw \(yaw)")
+            XCTAssertEqual(heading(m), 0, accuracy: 1e-4, "yaw \(yaw): the first view looks along -z")
+            if abs(yaw) > 0.1 { XCTAssertGreaterThan(abs(heading(rawM)), 0.05, "the raw attitude had a heading to undo") }
             XCTAssertEqual(m.columns.3, SIMD4(0, 0, 0, 1), "3DoF: at the origin")
+            // Later readings turn relative to that first heading.
+            e.add(MotionReading(timestamp: 0.1, attitude: simd_quatd(angle: yaw + 0.2, axis: SIMD3(0, 0, 1)) * simd_quatd(angle: .pi / 2, axis: SIMD3(0, 1, 0)), rotationRate: .zero))
+            let later = try XCTUnwrap(e.attitudeCameraTransform(at: 0.1))
+            XCTAssertEqual(abs(heading(later)), 0.2, accuracy: 1e-3, "yaw \(yaw)")
         }
     }
 

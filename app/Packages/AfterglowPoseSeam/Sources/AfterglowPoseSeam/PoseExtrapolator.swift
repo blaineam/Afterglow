@@ -87,7 +87,10 @@ public struct PoseExtrapolator: Sendable {
         var worldFromCamera = Self.worldFromReference * attitude * Self.cameraFromDevice.inverse
         if headingCorrection == nil {
             let forward = worldFromCamera.act(SIMD3(0, 0, -1))
-            let yaw = atan2(forward.x, -forward.z)
+            // The heading of the forward view (about +y, zero along -z), undone: the first view
+            // then looks along -z. (Until 2026-12-18 the sign was flipped, which doubled the
+            // first heading instead of zeroing it.)
+            let yaw = atan2(-forward.x, -forward.z)
             headingCorrection = simd_quatd(angle: -yaw, axis: SIMD3(0, 1, 0))
         }
         worldFromCamera = headingCorrection! * worldFromCamera
