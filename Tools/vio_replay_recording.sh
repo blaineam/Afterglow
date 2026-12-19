@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Unpacks a tracker recording that a person chose to send (the zip made by Settings > Own tracker >
 # Recordings > Send) and replays it through the tracker core with `vioeval replay`. The archive
-# is untrusted input: its entry names are checked before anything is extracted, it is unpacked into a
+# is untrusted input: it is unpacked by a checking extractor (regular files only, names, size and count limits), it is unpacked into a
 # new folder of its own, and nothing in it is executed. No network, no Simulator, no device.
 #   zsh Tools/vio_replay_recording.sh <archive.zip> [--out <folder>]
 # Without --out the archive is unpacked under a new temporary folder, which is printed. The
@@ -27,27 +27,62 @@ done
 [[ -f "$ARCHIVE" ]] || { print -u2 "no such file: $ARCHIVE"; exit 3; }
 /usr/bin/unzip -tq "$ARCHIVE" >/dev/null 2>&1 || { print -u2 "not a readable zip archive: $ARCHIVE"; exit 3; }
 
-# Entry names: all under afterglow-recording/, relative, no "..", no backslash, no control characters.
-NAMES=("${(@f)$(/usr/bin/unzip -Z1 "$ARCHIVE")}")
-(( ${#NAMES} > 0 && ${#NAMES} <= 65535 )) || { print -u2 "unexpected number of entries"; exit 3; }
-for n in "${NAMES[@]}"; do
-    if [[ "$n" != afterglow-recording/* || "$n" == *..* || "$n" == *\\* || "$n" == /* || "$n" == *[[:cntrl:]]* ]]; then
-        print -u2 "refusing archive: unsafe entry name"
-        exit 3
-    fi
-done
-
 if [[ -z "$OUT" ]]; then OUT=$(mktemp -d "${TMPDIR:-/tmp}/afterglow-recording.XXXXXX") || exit 3; fi
 [[ ! -e "$OUT" || -d "$OUT" && -z "$(ls -A "$OUT")" ]] || { print -u2 "$OUT exists and is not empty"; exit 3; }
 mkdir -p "$OUT" || exit 3
-/usr/bin/unzip -q "$ARCHIVE" -d "$OUT" || { print -u2 "could not unpack"; exit 3; }
+# Safe unpack: only regular files and folders under afterglow-recording/, no symlinks or other
+# special entries, no "..", absolute, backslash or control characters, a cap on entry count and on
+# total uncompressed size (zip bomb), and every resolved path must stay inside the output folder.
+/usr/bin/python3 -I - "$ARCHIVE" "$OUT" <<'PY' || { print -u2 "refusing archive: unsafe or unreadable"; exit 3; }
+import os, stat, sys, zipfile
+MAX_ENTRIES, MAX_TOTAL = 20000, 2 * 1024 ** 3
+arc, out = sys.argv[1], os.path.realpath(sys.argv[2])
+with zipfile.ZipFile(arc) as z:
+    infos = z.infolist()
+    if not infos or len(infos) > MAX_ENTRIES:
+        sys.exit(1)
+    total = 0
+    plan = []
+    for i in infos:
+        n = i.filename
+        mode = (i.external_attr >> 16) & 0xFFFF
+        if not n.startswith("afterglow-recording/") or ".." in n or "\\" in n or n.startswith("/") \
+                or any(ord(c) < 32 or ord(c) == 127 for c in n):
+            sys.exit(1)
+        if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
+            sys.exit(1)
+        total += i.file_size
+        if total > MAX_TOTAL:
+            sys.exit(1)
+        dest = os.path.realpath(os.path.join(out, n))
+        if dest != out and not dest.startswith(out + os.sep):
+            sys.exit(1)
+        plan.append((i, dest))
+    for i, dest in plan:
+        if i.is_dir():
+            os.makedirs(dest, exist_ok=True)
+            continue
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        if os.path.islink(dest) or os.path.exists(dest):
+            sys.exit(1)
+        written = 0
+        with z.open(i) as src, open(dest, "xb") as dst:
+            while True:
+                chunk = src.read(1 << 20)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > i.file_size:
+                    sys.exit(1)
+                dst.write(chunk)
+PY
 DIR="$OUT/afterglow-recording"
 for f in manifest.json trace.jsonl; do [[ -f "$DIR/$f" ]] || { print -u2 "the archive has no $f"; exit 3; }; done
 
 print "Unpacked to $DIR"
 IMAGES=$(/usr/bin/plutil -extract imagesIncluded raw -o - "$DIR/manifest.json" 2>/dev/null || print false)
 for key in deviceModel osVersion appVersion durationSeconds frames recordedOn stoppedBecause note; do
-    v=$(/usr/bin/plutil -extract "$key" raw -o - "$DIR/manifest.json" 2>/dev/null) && print "  $key: $v"
+    v=$(/usr/bin/plutil -extract "$key" raw -o - "$DIR/manifest.json" 2>/dev/null) && { v=${v//[[:cntrl:]]/?}; print -r -- "  $key: ${v[1,200]}"; }
 done
 print "  imagesIncluded: $IMAGES"
 

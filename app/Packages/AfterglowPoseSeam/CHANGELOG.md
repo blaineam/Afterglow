@@ -1,5 +1,13 @@
 # Changelog: AfterglowPoseSeam
 
+## 2026-12-19, review repairs (branch debugshare)
+
+- Rebased onto the current main (the license files are no longer touched by the branch).
+- `Tools/vio_replay_recording.sh`: unpacks with a checking Python extractor (regular files only, so symlink entries are refused; entry-count and total-size caps; resolved paths must stay in the output folder); manifest text is printed raw with control characters replaced.
+- `TrackerRecordingWriter`: the time cap is also checked from motion samples; a failed write ends the recording as `failed`. `TrackerRecordingStore`: `activeID` hides the running recording from delete, delete all, trim and archive; `create` throws `notEnoughSpace` without room for a whole recording plus 256 MB; never-closed recordings are counted from their trace and flagged `incomplete`; folder file protection is complete-unless-open. `TrackerRecordingRules.hasRoom`, `freeSpaceMargin`. `PanelTextFit`.
+- App: one send at a time, the share folder is cleaned per send and swept at launch, a failed build says so; the switch turns off with a note saying why; images need two presses; settings notes get the lines they need at 60 px (no shrinking) and the details page pages itself; the consent line sits directly above the switch; a debug launch option no longer loses the switch while the own tracker is only starting.
+- Tools/check_settings_text_fit.py. Tests: 82 (`zsh Tools/test_pose_seam.sh`, exit 0).
+
 ## 2026-12-19, the tracker status pill is a setting, and an opt-in tracker recording the person can send (branch debugshare)
 
 - `TrackerStatusSetting`: "Show tracker status", saved, off by default; the health pill is drawn only while the own tracker runs and it is on; the Settings row exists only while the own tracker is on.

@@ -94,7 +94,12 @@ public final class TrackerRecordingWriter: @unchecked Sendable {
 
     public func imu(_ s: PairedImuSample) {
         guard isOpen else { return }
-        lock.lock(); imuSamples += 1; lock.unlock()
+        lock.lock()
+        imuSamples += 1
+        // The time cap is also checked here, so a recording whose frames stopped arriving still ends.
+        if firstNs != nil, mustStop == nil,
+           let reason = TrackerRecordingRules.stopReason(bytes: bytes, seconds: Double(s.tNs - (firstNs ?? s.tNs)) * 1e-9, images: images) { mustStop = reason }
+        lock.unlock()
         append(VioTraceLines.imu(s), to: .trace)
     }
 
@@ -128,9 +133,10 @@ public final class TrackerRecordingWriter: @unchecked Sendable {
             defer { release(pixels.count) }
             guard let imageFolder, admit(pixels.count + 16) else { return }
             let data = Data(LumaExport.pgm(width: width, height: height, pixels: pixels))
-            if (try? data.write(to: imageFolder.appendingPathComponent("\(tNs).pgm"))) != nil {
+            do {
+                try data.write(to: imageFolder.appendingPathComponent("\(tNs).pgm"))
                 lock.lock(); imageFiles += 1; lock.unlock()
-            }
+            } catch { writeFailed(error) }
         }
     }
 
@@ -187,8 +193,19 @@ public final class TrackerRecordingWriter: @unchecked Sendable {
             defer { release(size) }
             guard admit(size) else { return }
             let handle = stream == .trace ? trace : health
-            try? handle?.write(contentsOf: Data(line.utf8))
+            do { try handle?.write(contentsOf: Data(line.utf8)) } catch { writeFailed(error) }
         }
+    }
+
+    /// A write that did not reach the disk (full, or the file went away): the recording ends as
+    /// failed, so the switch goes off and the person is not left recording into nothing.
+    private func writeFailed(_ error: Error) {
+        lock.lock()
+        let first = !failed
+        failed = true
+        mustStop = .failed
+        lock.unlock()
+        if first { log("[VIO] Tracker recording stopped: a write failed (\(error.localizedDescription))") }
     }
 
     private func reserve(_ size: Int) -> Bool {

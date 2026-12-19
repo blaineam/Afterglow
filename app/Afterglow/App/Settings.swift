@@ -101,6 +101,9 @@ final class Settings: ObservableObject {
     /// room and people). Never saved, off at every launch; fixed for the length of a recording.
     /// A developer build may preset it with `vioTracePixels 1` together with `vioTrace 1`.
     @Published var recordTrackerImages: Bool
+    /// Why the last recording ended by itself (a `TrackerRecordingRules.StopReason` raw value), for a
+    /// note on the tracker page; never saved. Cleared when a recording is switched on.
+    @Published var recordingStopReason: String? = nil
     /// The same as a hidden developer launch option (`poseSource 2`), whatever the switch says;
     /// nil leaves it to the switch and the DoF setting (ARKit for 6, the ultra-wide for 3). Never saved.
     let poseSourceOption: Int?

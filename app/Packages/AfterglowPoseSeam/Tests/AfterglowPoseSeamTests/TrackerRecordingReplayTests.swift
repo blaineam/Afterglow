@@ -25,7 +25,7 @@ final class TrackerRecordingReplayTests: XCTestCase {
         let sim = Simulator.run(Suite.config(tracker: .vio, scenario: index, seed: 1, duration: 4, images: true))
         let renderer = try XCTUnwrap(ImageRenderer(sim))
         let c = sim.trace.header.camera
-        let store = TrackerRecordingStore(root: root.appendingPathComponent("recordings", isDirectory: true))
+        let store = TrackerRecordingStore(root: root.appendingPathComponent("recordings", isDirectory: true), availableBytes: { 1 << 40 })
         let made = try store.create(now: Date(timeIntervalSince1970: 1_800_000_000), imagesIncluded: images,
                                     deviceModel: "iPhone15,2", osVersion: "26.1", appVersion: "1.0.4 (7)")
         let w = TrackerRecordingWriter(folder: made.folder, images: images, meta: made.meta)
@@ -53,6 +53,7 @@ final class TrackerRecordingReplayTests: XCTestCase {
             }
         }
         w.finish(reason: .user)
+        store.setActive(nil)
         let archive = try store.buildArchive(id: made.meta.id, note: nil, into: root.appendingPathComponent("share", isDirectory: true), suffix: "test")
         // For Tools/vio_replay_recording.sh by hand: keep a copy of the archive when asked.
         if let keep = ProcessInfo.processInfo.environment["AFTERGLOW_KEEP_RECORDING_ARCHIVE"] {

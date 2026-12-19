@@ -8899,13 +8899,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seguinte"
+            "value": "Próximo"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "下一步"
+            "value": "下一页"
           }
         }
       }
@@ -18399,19 +18399,19 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostrar estado del seguimiento"
+            "value": "Mostrar estado"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Afficher l'état du suivi"
+            "value": "Afficher l'état"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostra stato del tracciamento"
+            "value": "Mostra stato"
           }
         },
         "ja": {
@@ -18429,7 +18429,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostrar status do rastreador"
+            "value": "Mostrar status"
           }
         },
         "zh-Hans": {
@@ -18505,19 +18505,19 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grabar sesión del seguimiento"
+            "value": "Grabar sesión"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistrer la session de suivi"
+            "value": "Enregistrer la session"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Registra sessione di tracciamento"
+            "value": "Registra sessione"
           }
         },
         "ja": {
@@ -18535,66 +18535,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gravar sessão do rastreador"
+            "value": "Gravar sessão"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "录制追踪器会话"
-          }
-        }
-      }
-    },
-    "Saves motion data, tracker health and phone model on this phone only.": {
-      "comment": "Caption under Record tracker session",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speichert Bewegungsdaten, Tracker-Zustand und Gerätemodell nur auf diesem Telefon."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guarda datos de movimiento, estado del seguimiento y modelo del teléfono solo en este teléfono."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistre les données de mouvement, l'état du suivi et le modèle du téléphone, uniquement sur ce téléphone."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salva dati di movimento, stato del tracciamento e modello del telefono solo su questo telefono."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "モーションデータ、トラッカーの状態、機種をこのiPhoneにのみ保存します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "움직임 데이터, 추적기 상태, 휴대폰 모델을 이 휴대폰에만 저장합니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salva dados de movimento, saúde do rastreador e modelo do celular somente neste celular."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅在此手机上保存运动数据、追踪器状态和手机型号。"
           }
         }
       }
@@ -18611,19 +18558,19 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Incluir imágenes de la cámara"
+            "value": "Incluir imágenes"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inclure les images de la caméra"
+            "value": "Inclure les images"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Includi immagini della fotocamera"
+            "value": "Includi immagini"
           }
         },
         "ja": {
@@ -18641,7 +18588,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Incluir imagens da câmera"
+            "value": "Incluir imagens"
           }
         },
         "zh-Hans": {
@@ -18754,59 +18701,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "灰度且很小，但仍可能拍到你的房间和人。默认关闭。"
-          }
-        }
-      }
-    },
-    "Stops by itself after %lld minutes (%lld with images). Deleted after %lld days.": {
-      "comment": "Caption: recording limits",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stoppt von selbst nach %lld Minuten (%lld mit Bildern). Wird nach %lld Tagen gelöscht."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se detiene sola tras %lld minutos (%lld con imágenes). Se borra tras %lld días."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "S'arrête seul après %lld minutes (%lld avec images). Supprimé après %lld jours."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si ferma da sola dopo %lld minuti (%lld con immagini). Eliminata dopo %lld giorni."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld分後（画像ありは%lld分）に自動で停止します。%lld日後に削除されます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld분 후(이미지 포함 시 %lld분) 자동으로 멈춥니다. %lld일 후 삭제됩니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para sozinha após %lld minutos (%lld com imagens). Apagada após %lld dias."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 分钟后自动停止（含图像为 %lld 分钟）。%lld 天后删除。"
           }
         }
       }
@@ -19659,59 +19553,6 @@
         }
       }
     },
-    "%lld older recordings are not shown.": {
-      "comment": "Note under the recordings list",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld ältere Aufnahmen werden nicht angezeigt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se muestran %lld grabaciones más antiguas."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld enregistrements plus anciens ne sont pas affichés."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld registrazioni meno recenti non sono mostrate."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "古い記録%lld件は表示されません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "오래된 기록 %lld개는 표시되지 않습니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld gravações mais antigas não são exibidas."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未显示 %lld 个较早的录制。"
-          }
-        }
-      }
-    },
     "Delete all": {
       "comment": "Button: delete every tracker recording",
       "localizations": {
@@ -20291,6 +20132,578 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消"
+          }
+        }
+      }
+    },
+    "Saves motion data, tracker health and phone model, on this phone only. Nothing is sent unless you send it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichert Bewegungsdaten, Tracker-Zustand und Gerätemodell, nur auf diesem iPhone. Es wird nichts gesendet, außer du sendest es."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda datos de movimiento, estado del rastreador y modelo del teléfono, solo en este teléfono. No se envía nada si no lo envías tú."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistre les données de mouvement, l'état du suivi et le modèle du téléphone, uniquement sur ce téléphone. Rien n'est envoyé sans ton action."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva dati di movimento, stato del tracker e modello del telefono, solo su questo telefono. Non viene inviato nulla se non lo invii tu."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モーションデータ、トラッカーの状態、機種名をこのiPhoneにのみ保存します。あなたが送信しない限り何も送られません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모션 데이터, 트래커 상태, 기기 모델을 이 iPhone에만 저장합니다. 직접 보내지 않으면 아무것도 전송되지 않습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva dados de movimento, estado do rastreador e modelo do celular, só neste celular. Nada é enviado a menos que você envie."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在此iPhone上保存运动数据、追踪器状态和手机型号。除非你主动发送，否则不会发送任何内容。"
+          }
+        }
+      }
+    },
+    "Older recordings not shown: %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ältere Aufnahmen nicht angezeigt: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabaciones anteriores no mostradas: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrements plus anciens non affichés : %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrazioni meno recenti non mostrate: %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示されていない古い記録: %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표시되지 않은 이전 녹화: %lld"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravações mais antigas não exibidas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未显示的较早录制：%lld"
+          }
+        }
+      }
+    },
+    "The recording reached its size limit and stopped.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufnahme hat ihre Größengrenze erreicht und wurde beendet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La grabación alcanzó su límite de tamaño y se detuvo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'enregistrement a atteint sa limite de taille et s'est arrêté."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La registrazione ha raggiunto il limite di dimensione ed è stata fermata."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録がサイズの上限に達したため停止しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹화가 크기 제한에 도달하여 중지되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A gravação atingiu o limite de tamanho e parou."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制达到大小上限，已停止。"
+          }
+        }
+      }
+    },
+    "The recording reached its time limit and stopped.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufnahme hat ihre Zeitgrenze erreicht und wurde beendet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La grabación alcanzó su límite de tiempo y se detuvo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'enregistrement a atteint sa limite de durée et s'est arrêté."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La registrazione ha raggiunto il limite di durata ed è stata fermata."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録が時間の上限に達したため停止しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹화가 시간 제한에 도달하여 중지되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A gravação atingiu o limite de tempo e parou."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制达到时间上限，已停止。"
+          }
+        }
+      }
+    },
+    "The recording stopped because the camera stopped.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufnahme wurde beendet, weil die Kamera angehalten wurde."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La grabación se detuvo porque la cámara se detuvo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'enregistrement s'est arrêté, car la caméra s'est arrêtée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La registrazione è stata fermata perché la fotocamera si è fermata."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カメラが停止したため、記録も停止しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "카메라가 중지되어 녹화도 중지되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A gravação parou porque a câmera parou."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机已停止，录制也随之停止。"
+          }
+        }
+      }
+    },
+    "The recording stopped: not enough free space, or a write failed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufnahme wurde beendet: zu wenig freier Speicher oder ein Schreibfehler."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La grabación se detuvo: poco espacio libre o falló una escritura."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'enregistrement s'est arrêté : espace libre insuffisant ou échec d'écriture."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La registrazione è stata fermata: poco spazio libero o scrittura non riuscita."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録が停止しました。空き容量が足りないか、書き込みに失敗しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹화가 중지되었습니다. 여유 공간이 부족하거나 쓰기에 실패했습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A gravação parou: pouco espaço livre ou falha na gravação."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制已停止：可用空间不足或写入失败。"
+          }
+        }
+      }
+    },
+    "Recording now. It can be sent when it ends.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gerade aufgenommen. Senden ist nach dem Ende möglich."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabando ahora. Se puede enviar cuando termine."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrement en cours. Envoi possible à la fin."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrazione in corso. Si potrà inviare al termine."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録中です。終了後に送信できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹화 중입니다. 끝나면 보낼 수 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravando agora. Poderá ser enviada quando terminar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在录制。结束后即可发送。"
+          }
+        }
+      }
+    },
+    "Ended early. What was saved can still be sent.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorzeitig beendet. Das Gespeicherte lässt sich noch senden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminó antes de tiempo. Lo guardado aún se puede enviar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminé plus tôt. Ce qui a été enregistré peut encore être envoyé."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminata in anticipo. Ciò che è stato salvato si può ancora inviare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "途中で終了しました。保存された分は送信できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일찍 끝났습니다. 저장된 내용은 여전히 보낼 수 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminou antes. O que foi salvo ainda pode ser enviado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提前结束。已保存的内容仍可发送。"
+          }
+        }
+      }
+    },
+    "Could not prepare the archive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiv konnte nicht erstellt werden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo preparar el archivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de préparer l'archive"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile preparare l'archivio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アーカイブを作成できませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관 파일을 만들 수 없습니다"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível preparar o arquivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法准备归档文件"
+          }
+        }
+      }
+    },
+    "Finish the open send first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erst das offene Senden beenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termina primero el envío abierto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termine d'abord l'envoi en cours"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Concludi prima l'invio aperto"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先に開いている送信を完了してください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "열려 있는 전송을 먼저 끝내세요"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conclua primeiro o envio aberto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先完成已打开的发送"
+          }
+        }
+      }
+    },
+    "Tap again to confirm": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nochmal tippen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca otra vez"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touche encore"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocca ancora"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度タップ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한 번 더 탭"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque de novo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再点一次"
           }
         }
       }

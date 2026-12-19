@@ -32,6 +32,9 @@ public enum TrackerRecordingRules {
     public static let imageMaxWidth = 480
     /// The optional note the person may type, at most this many characters.
     public static let noteMaxCharacters = 500
+    /// A recording starts only with room for a whole one (`maxSessionBytes`) plus this much to spare,
+    /// so it can never fill the phone.
+    public static let freeSpaceMargin: Int64 = 256 << 20
     /// The folder name prefix of one recording.
     public static let folderPrefix = "rec-"
 
@@ -73,6 +76,13 @@ public enum TrackerRecordingRules {
         if bytes >= maxSessionBytes { return .sizeCap }
         if seconds >= maxSeconds(images: images) { return .timeCap }
         return nil
+    }
+
+    /// Whether the phone has room to start a recording, given the free bytes it reports (nil when it
+    /// cannot say: then the recording does not start, the safe answer).
+    public static func hasRoom(availableBytes: Int64?) -> Bool {
+        guard let availableBytes else { return false }
+        return availableBytes >= maxSessionBytes + freeSpaceMargin
     }
 
     /// The recording switch at launch. A launch option is a developer's tool: honoured only in a

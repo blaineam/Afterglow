@@ -9,6 +9,23 @@ public struct RecordingSummary: Equatable, Sendable, Identifiable {
     public var imagesIncluded: Bool
     public var createdAt: Double
     public var sentAt: Double?
+    /// The recording is being written right now: it cannot be sent or deleted until it ends.
+    public var isRecording = false
+    /// The app ended before the recording was closed (killed, crashed): the numbers were counted
+    /// from what reached the disk.
+    public var incomplete = false
+
+    public init(id: String, bytes: Int64, durationSeconds: Double, imagesIncluded: Bool, createdAt: Double, sentAt: Double? = nil,
+                isRecording: Bool = false, incomplete: Bool = false) {
+        self.id = id
+        self.bytes = bytes
+        self.durationSeconds = durationSeconds
+        self.imagesIncluded = imagesIncluded
+        self.createdAt = createdAt
+        self.sentAt = sentAt
+        self.isRecording = isRecording
+        self.incomplete = incomplete
+    }
 }
 
 /// The folder of tracker recordings on the phone (the app gives it Application Support, so it is
@@ -18,10 +35,34 @@ public struct RecordingSummary: Equatable, Sendable, Identifiable {
 public final class TrackerRecordingStore: @unchecked Sendable {
     public let root: URL
     private let fm: FileManager
+    private let availableBytes: (@Sendable () -> Int64?)?
+    private let lock = NSLock()
+    private var active: String?
+    private var recovered: [String: (traceBytes: Int64, meta: RecordingMeta)] = [:]
 
-    public init(root: URL, fileManager: FileManager = .default) {
+    public enum StoreError: Error, Equatable, LocalizedError {
+        case notEnoughSpace
+        public var errorDescription: String? { "not enough free space for a recording" }
+    }
+
+    /// The recording being written, if any. It is hidden from deleting and trimming, and listed
+    /// as `isRecording`.
+    public var activeID: String? { lock.lock(); defer { lock.unlock() }; return active }
+    public func setActive(_ id: String?) { lock.lock(); active = id; lock.unlock() }
+
+    /// Free bytes on the volume that holds `url` for what the app itself wants to store, nil if unknown.
+    public static func systemAvailableBytes(at url: URL) -> Int64? {
+        var probe = url
+        while !FileManager.default.fileExists(atPath: probe.path), probe.pathComponents.count > 1 { probe.deleteLastPathComponent() }
+        let values = try? probe.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return values?.volumeAvailableCapacityForImportantUsage
+    }
+
+    /// `availableBytes` says how much room the phone has (tests give their own; the app asks the system).
+    public init(root: URL, fileManager: FileManager = .default, availableBytes: (@Sendable () -> Int64?)? = nil) {
         self.root = root
         fm = fileManager
+        self.availableBytes = availableBytes
     }
 
     /// Ids are folder names and nothing else: no path can be smuggled in through one.
@@ -40,8 +81,13 @@ public final class TrackerRecordingStore: @unchecked Sendable {
     public func create(now: Date, imagesIncluded: Bool, deviceModel: String, osVersion: String, appVersion: String) throws -> (meta: RecordingMeta, folder: URL) {
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         Self.excludeFromBackup(root)
+        Self.protect(root)
         _ = purgeExpired(now: now)
         _ = trim(keepUnder: TrackerRecordingRules.maxFolderBytes - TrackerRecordingRules.maxSessionBytes)
+        // Never start without room for a whole recording and a margin: it must not fill the phone.
+        guard TrackerRecordingRules.hasRoom(availableBytes: (availableBytes ?? { Self.systemAvailableBytes(at: self.root) })()) else {
+            throw StoreError.notEnoughSpace
+        }
         let stamp = Self.stamp(now)
         var id = TrackerRecordingRules.folderPrefix + stamp
         var n = 1
@@ -50,7 +96,9 @@ public final class TrackerRecordingStore: @unchecked Sendable {
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let meta = RecordingMeta(id: id, createdAt: now.timeIntervalSince1970, imagesIncluded: imagesIncluded,
                                  deviceModel: deviceModel, osVersion: osVersion, appVersion: appVersion)
+        Self.protect(folder)
         try write(meta)
+        setActive(id)
         return (meta, folder)
     }
 
@@ -81,11 +129,15 @@ public final class TrackerRecordingStore: @unchecked Sendable {
     /// listed from its name and size, so it can still be deleted and still expires.
     public func list() -> [RecordingSummary] {
         guard let names = try? fm.contentsOfDirectory(atPath: root.path) else { return [] }
+        let running = activeID
         return names.filter(Self.isValid(id:)).sorted(by: >).map { id in
-            let m = meta(for: id)
+            let raw = meta(for: id)
+            let isRunning = id == running
+            let m = raw.map { isRunning ? $0 : completed($0) }
             return RecordingSummary(id: id, bytes: size(of: root.appendingPathComponent(id)), durationSeconds: m?.durationSeconds ?? 0,
                                     imagesIncluded: m?.imagesIncluded ?? fm.fileExists(atPath: root.appendingPathComponent(id).appendingPathComponent(TrackerRecordingWriter.imagesName).path),
-                                    createdAt: m?.createdAt ?? Self.created(fromId: id), sentAt: m?.sentAt)
+                                    createdAt: m?.createdAt ?? Self.created(fromId: id), sentAt: m?.sentAt, isRecording: isRunning,
+                                    incomplete: !isRunning && (m == nil || m?.stoppedBecause == TrackerRecordingRules.StopReason.interrupted.rawValue))
         }
     }
 
@@ -104,15 +156,51 @@ public final class TrackerRecordingStore: @unchecked Sendable {
         return Double(days * 86_400 + hms / 10_000 * 3600 + hms / 100 % 100 * 60 + hms % 100)
     }
 
+    /// A recording the app never closed (its meta still says "interrupted"): the counts the
+    /// writer would have saved, taken from the files that did reach the disk. Cached by the size of
+    /// the trace so the list does not re-read it every time.
+    func completed(_ meta: RecordingMeta) -> RecordingMeta {
+        guard meta.stoppedBecause == TrackerRecordingRules.StopReason.interrupted.rawValue, meta.id != activeID,
+              let f = folder(for: meta.id) else { return meta }
+        let trace = f.appendingPathComponent(TrackerRecordingWriter.traceName)
+        let traceBytes = Int64(fileSize(trace))
+        lock.lock()
+        if let hit = recovered[meta.id], hit.traceBytes == traceBytes { lock.unlock(); return hit.meta }
+        lock.unlock()
+        var m = meta
+        var firstT: Int64?, lastT: Int64 = 0
+        if let data = try? Data(contentsOf: trace, options: .mappedIfSafe) {
+            for line in data.split(separator: 0x0A) {
+                let text = String(decoding: line.prefix(40), as: UTF8.self)
+                if text.hasPrefix("{\"type\":\"imu\"") { m.imuSamples += 1 }
+                else if text.hasPrefix("{\"type\":\"frame\""), let t = Self.stamp(in: text) {
+                    m.frames += 1
+                    if firstT == nil { firstT = t }
+                    lastT = t
+                }
+            }
+        }
+        m.durationSeconds = firstT.map { Double(lastT - $0) * 1e-9 } ?? 0
+        m.imageCount = m.imagesIncluded ? imageFiles(in: f).count : 0
+        lock.lock(); recovered[meta.id] = (traceBytes, m); lock.unlock()
+        return m
+    }
+
+    /// The number after `"t":` in a trace line's first characters.
+    private static func stamp(in text: String) -> Int64? {
+        guard let r = text.range(of: "\"t\":") else { return nil }
+        return Int64(text[r.upperBound...].prefix { $0.isNumber || $0 == "-" })
+    }
+
     @discardableResult
     public func delete(id: String) -> Bool {
-        guard let f = folder(for: id), fm.fileExists(atPath: f.path) else { return false }
+        guard id != activeID, let f = folder(for: id), fm.fileExists(atPath: f.path) else { return false }
         return (try? fm.removeItem(at: f)) != nil
     }
 
     /// Deletes every recording. Returns how many went.
     @discardableResult
-    public func deleteAll() -> Int { list().filter { delete(id: $0.id) }.count }
+    public func deleteAll() -> Int { list().filter { !$0.isRecording && delete(id: $0.id) }.count }
 
     /// Deletes what has expired (see `TrackerRecordingRules.expiry`). Returns the ids.
     @discardableResult
@@ -123,7 +211,7 @@ public final class TrackerRecordingStore: @unchecked Sendable {
     /// Deletes the oldest recordings until the folder holds at most `limit` bytes.
     @discardableResult
     public func trim(keepUnder limit: Int64) -> [String] {
-        let oldestFirst = list().reversed().map { (id: $0.id, bytes: $0.bytes) }
+        let oldestFirst = list().reversed().filter { !$0.isRecording }.map { (id: $0.id, bytes: $0.bytes) }
         return TrackerRecordingRules.planTrim(entries: oldestFirst, keepUnder: limit).filter { delete(id: $0) }
     }
 
@@ -138,7 +226,9 @@ public final class TrackerRecordingStore: @unchecked Sendable {
 
     /// The manifest for a recording, with its real file list and sizes.
     public func manifest(for id: String, note: String?) throws -> RecordingManifest {
-        guard let f = folder(for: id), let m = meta(for: id) else { throw StoredZip.Failure(message: "no such recording") }
+        guard id != activeID else { throw StoredZip.Failure(message: "the recording is still running") }
+        guard let f = folder(for: id), let raw = meta(for: id) else { throw StoredZip.Failure(message: "no such recording") }
+        let m = completed(raw)
         var files: [RecordingManifest.File] = []
         func add(_ name: String, _ what: String) {
             if let n = (try? fm.attributesOfItem(atPath: f.appendingPathComponent(name).path)[.size] as? NSNumber)?.intValue {
@@ -203,6 +293,13 @@ public final class TrackerRecordingStore: @unchecked Sendable {
         var total: Int64 = 0
         for case let f as URL in walk { total += Int64((try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
         return total
+    }
+
+    /// File protection for what the store writes: readable only while the phone is unlocked, except
+    /// that a file already open (the recording being written) keeps working after it locks. New
+    /// files inherit the folder's class. Platforms without the attribute ignore it.
+    static func protect(_ url: URL) {
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: url.path)
     }
 
     public static func excludeFromBackup(_ folder: URL) {

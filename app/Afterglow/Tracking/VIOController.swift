@@ -184,6 +184,7 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             recorder = TrackerRecordingWriter(folder: made.folder, images: images, meta: made.meta, log: { log($0) })
             lock.lock(); recordingShown = (0, images); lock.unlock()
         } catch {
+            if case TrackerRecordingStore.StoreError.notEnoughSpace = error { log("[VIO] Not enough free space for a tracker recording") }
             log("[VIO] Tracker recording could not start: \(error.localizedDescription)")
             lock.lock(); recordingEnd = .failed; lock.unlock()
         }
@@ -194,6 +195,7 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         guard let writer = recorder else { return }
         recorder = nil
         let meta = writer.finish(reason: reason)
+        TrackerRecordingStore.app.setActive(nil)
         lock.lock()
         recordingShown = nil
         if reason != .user, recordingEnd == nil { recordingEnd = TrackerRecordingRules.StopReason(rawValue: meta.stoppedBecause) ?? reason }

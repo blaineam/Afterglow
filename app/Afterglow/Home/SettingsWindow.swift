@@ -46,6 +46,8 @@ final class SettingsWindow {
     var onSendRecording: ((String, Bool) -> RecordingSendOutcome)?
     private var confirmingRecording: String?
     private var confirmingAll = false
+    private var confirmingImages = false
+    private var detailPage = 0
     private var recordingNote: String?
     private var recordingNoteAt = 0.0
     static let visibleRecordings = 4
@@ -69,6 +71,13 @@ final class SettingsWindow {
     private static func y(_ px: CGFloat) -> CGFloat { px / pixelHeight }
 
     /// Reloads the recordings list (a folder walk: done off the main thread unless `now`).
+    /// The archive could not be built: say so on the Send row for a moment.
+    func sendFailed() {
+        recordingNote = String(localized: "Could not prepare the archive")
+        recordingNoteAt = now()
+        layout()
+    }
+
     func refreshRecordings(synchronously: Bool = false) {
         recordingsAt = now()
         let store = store
@@ -154,9 +163,19 @@ final class SettingsWindow {
         .init(id: id, rect: CGRect(x: 0.03, y: Self.y(44), width: 0.95, height: Self.y(96.8)), label: title, wide: true, icon: "chevron.left", style: .row)
     }
 
-    private func note(_ id: String, _ text: String, y top: CGFloat, height: CGFloat, lines: Int = 2, accent: Bool = false) -> ScenePanel.Button {
-        .init(id: id, rect: CGRect(x: 0.05, y: Self.y(top), width: 0.9, height: Self.y(height)), label: text, style: .label, accent: accent,
-              lines: lines, fontPoints: 60)
+    /// Notes are set at 60 panel pixels and never shrink: each gets the lines its text needs in this
+    /// language (PanelTextFit), and the page flows down by that much. Tools/check_settings_text_fit.py
+    /// runs the same arithmetic over every language of the catalog.
+    static let noteFontPixels = 60.0
+    static let noteWidthPixels = 1240.0
+
+    /// A note placed at `top`; returns it and the pixels it took (with a gap below).
+    private func note(_ id: String, _ text: String, y top: CGFloat, accent: Bool = false) -> (button: ScenePanel.Button, height: CGFloat) {
+        let lines = PanelTextFit.lines(for: text, fontPixels: Self.noteFontPixels, widthPixels: Self.noteWidthPixels)
+        let height = CGFloat(PanelTextFit.height(lines: lines, fontPixels: Self.noteFontPixels))
+        let button = ScenePanel.Button(id: id, rect: CGRect(x: 0.05, y: Self.y(top), width: 0.9, height: Self.y(height)), label: text, style: .label, accent: accent,
+                                       lines: lines, fontPoints: CGFloat(Self.noteFontPixels))
+        return (button, height + 10)
     }
 
     private func layoutTracker() {
@@ -165,37 +184,57 @@ final class SettingsWindow {
             .init(id: id, rect: CGRect(x: 0.03, y: Self.y(top), width: 0.95, height: Self.y(96.8)), label: label, wide: true, icon: icon, style: .row, value: value, accent: accent)
         }
         func onOff(_ on: Bool) -> String { on ? String(localized: "On") : String(localized: "Off") }
+        if confirmingImages, now() - armedAt > Self.confirmWindow { confirmingImages = false }
         let recording = settings.recordTrackerSession
         var top: CGFloat = 156
+        func addNote(_ id: String, _ text: String, accent: Bool = false) {
+            let n = note(id, text, y: top, accent: accent)
+            m.append(n.button)
+            top += n.height
+        }
         // 1. The status pill (a debugging aid, hidden unless this is on).
         m.append(row("toggle:status", String(localized: "Show tracker status"), onOff(settings.showTrackerStatus), top: top, accent: settings.showTrackerStatus))
-        m.append(note("note:status", String(localized: "A debug aid: a light and a word for the tracker's health."), y: top + 100, height: 80, lines: 1))
-        top += 200
-        // 2. The recording (on starts one, off stops it; never saved, off at every launch).
+        top += 104
+        addNote("note:status", String(localized: "A debug aid: a light and a word for the tracker's health."))
+        top += 12
+        // 2. The recording (on starts one, off stops it; never saved, off at every launch). What it
+        // does is said directly above the switch, so it is read before the first recording.
+        addNote("note:record", String(localized: "Saves motion data, tracker health and phone model, on this phone only. Nothing is sent unless you send it."))
         m.append(row("toggle:record", String(localized: "Record tracker session"), onOff(recording), top: top, icon: "record.circle", accent: recording))
-        m.append(note("note:record", String(localized: "Saves motion data, tracker health and phone model on this phone only."), y: top + 100, height: 150))
-        top += 266
-        // 3. The separate, second opt-in: images.
-        m.append(row("toggle:images", String(localized: "Include camera images"), onOff(settings.recordTrackerImages), top: top, icon: "camera",
-                     accent: settings.recordTrackerImages))
-        m.append(note("note:images", recording ? String(localized: "Images can only be changed before a recording starts.")
-                                               : String(localized: "Grayscale and small, but they can show your room and people. Off by default."), y: top + 100, height: 150))
-        top += 266
-        m.append(note("note:caps", String(localized: "Stops by itself after \(Int(TrackerRecordingRules.maxSecondsWithoutImages / 60)) minutes (\(Int(TrackerRecordingRules.maxSecondsWithImages / 60)) with images). Deleted after \(TrackerRecordingRules.expiryDays) days."),
-                      y: top, height: 150))
-        top += 170
+        top += 104
+        if !recording, let reason = settings.recordingStopReason.flatMap(TrackerRecordingRules.StopReason.init(rawValue:)) {
+            addNote("note:stopped", Self.stopNote(reason))
+        }
+        top += 12
+        // 3. The separate, second opt-in: images (asks twice, every time).
+        let imagesAsk = confirmingImages && !recording
+        m.append(row("toggle:images", imagesAsk ? String(localized: "Tap again to confirm") : String(localized: "Include camera images"), onOff(settings.recordTrackerImages),
+                     top: top, icon: "camera", accent: settings.recordTrackerImages || imagesAsk))
+        top += 104
+        addNote("note:images", recording ? String(localized: "Images can only be changed before a recording starts.")
+                                          : String(localized: "Grayscale and small, but they can show your room and people. Off by default."))
+        top += 12
         m.append(row("nav:details", String(localized: "What is recorded"), "›", top: top, icon: "info.circle"))
         top += 108
         let count = recordings.count
         m.append(row("nav:recordings", String(localized: "Recordings"), count == 0 ? "-" : "\(count) · \(Self.megabytes(recordings.reduce(0) { $0 + $1.bytes }))", top: top, icon: "tray.full"))
         if now() - recordingsAt > 5 { refreshRecordings() }
-        panel.set(buttons: m, version: "tracker|\(settings.showTrackerStatus)|\(recording)|\(settings.recordTrackerImages)|\(recordings.map { "\($0.id)\($0.bytes)" }.joined())")
+        panel.set(buttons: m, version: "tracker|\(settings.showTrackerStatus)|\(recording)|\(settings.recordTrackerImages)|\(imagesAsk)|\(settings.recordingStopReason ?? "")|\(recordings.map { "\($0.id)\($0.bytes)" }.joined())")
     }
 
-    private func layoutDetails() {
-        var m: [ScenePanel.Button] = [backRow(to: String(localized: "Own tracker options"), id: "nav:tracker")]
+    static func stopNote(_ reason: TrackerRecordingRules.StopReason) -> String {
+        switch reason {
+        case .sizeCap: return String(localized: "The recording reached its size limit and stopped.")
+        case .timeCap: return String(localized: "The recording reached its time limit and stopped.")
+        case .appStopped, .interrupted, .user: return String(localized: "The recording stopped because the camera stopped.")
+        case .failed: return String(localized: "The recording stopped: not enough free space, or a write failed.")
+        }
+    }
+
+    /// The "What is recorded" text, in the order it is read.
+    static func detailTexts() -> [String] {
         let minutes = Int(TrackerRecordingRules.maxSecondsWithoutImages / 60), imageMinutes = Int(TrackerRecordingRules.maxSecondsWithImages / 60)
-        let lines: [String] = [
+        return [
             String(localized: "Records: motion sensor data, when each camera frame arrived, the tracker's health and how many features it followed, your phone model, iOS and app version."),
             String(localized: "Optional and separate: small grayscale camera images. They can show your room and people."),
             String(localized: "Never recorded: your name, accounts, serial numbers, location, Wi-Fi or network details, audio or colour."),
@@ -203,12 +242,38 @@ final class SettingsWindow {
             String(localized: "Stops after \(minutes) minutes (\(imageMinutes) with images) or \(TrackerRecordingRules.maxSessionBytes >> 20) MB. Deleted after \(TrackerRecordingRules.expiryDays) days, or when you delete it."),
             String(localized: "Send shows you what is inside, then the share sheet. You choose where it goes."),
         ]
-        var top: CGFloat = 170
-        for (i, text) in lines.enumerated() {
-            m.append(note("detail:\(i)", text, y: top, height: 215, lines: 3))
-            top += 235
+    }
+
+    /// Splits the details into pages so each page's notes fit the panel (a Next row moves on).
+    static func detailPages(_ texts: [String]) -> [[String]] {
+        let budget = Double(pixelHeight) - 156 - 150
+        var pages: [[String]] = [[]]
+        var used = 0.0
+        for text in texts {
+            let lines = PanelTextFit.lines(for: text, fontPixels: noteFontPixels, widthPixels: noteWidthPixels)
+            let h = PanelTextFit.height(lines: lines, fontPixels: noteFontPixels) + 22
+            if used + h > budget, !(pages.last ?? []).isEmpty { pages.append([]); used = 0 }
+            pages[pages.count - 1].append(text)
+            used += h
         }
-        panel.set(buttons: m, version: "details|\(settings.ownTracker)")
+        return pages
+    }
+
+    private func layoutDetails() {
+        var m: [ScenePanel.Button] = [backRow(to: String(localized: "Own tracker options"), id: "nav:tracker")]
+        let pages = Self.detailPages(Self.detailTexts())
+        detailPage = min(detailPage, pages.count - 1)
+        var top: CGFloat = 156
+        for (i, text) in pages[detailPage].enumerated() {
+            let n = note("detail:\(i)", text, y: top)
+            m.append(n.button)
+            top += n.height + 12
+        }
+        if pages.count > 1 {
+            m.append(.init(id: "detail:next", rect: CGRect(x: 0.03, y: Self.y(top + 6), width: 0.95, height: Self.y(96.8)), label: String(localized: "Next"), wide: true,
+                           icon: "chevron.right", style: .row, value: "\(detailPage + 1)/\(pages.count)"))
+        }
+        panel.set(buttons: m, version: "details|\(settings.ownTracker)|\(detailPage)")
     }
 
     // MARK: Recordings page
@@ -225,20 +290,32 @@ final class SettingsWindow {
         let shown = Array(recordings.prefix(developer ? 3 : Self.visibleRecordings))
         var top: CGFloat = 156
         if recordings.isEmpty {
-            m.append(note("note:none", String(localized: "No recordings. Switch on Record tracker session to make one."), y: top, height: 150))
+            let n = note("note:none", String(localized: "No recordings. Switch on Record tracker session to make one."), y: top)
+            m.append(n.button)
+            top += n.height
         }
         for r in shown {
             let when = Date(timeIntervalSince1970: r.createdAt).formatted(date: .abbreviated, time: .shortened)
             let seconds = Int(r.durationSeconds)
             m.append(.init(id: "rec:info:\(r.id)", rect: CGRect(x: 0.03, y: Self.y(top), width: 0.95, height: Self.y(96.8)), label: when, wide: true,
                            icon: r.imagesIncluded ? "camera.fill" : "waveform.path", style: .row, value: "\(seconds / 60):\(seconds % 60 < 10 ? "0" : "")\(seconds % 60) · \(Self.megabytes(r.bytes))"))
-            m.append(note("rec:what:\(r.id)", r.imagesIncluded ? String(localized: "Includes camera images") : String(localized: "No camera images"), y: top + 100, height: 70, lines: 1, accent: r.imagesIncluded))
+            let what = r.isRecording ? String(localized: "Recording now. It can be sent when it ends.")
+                : r.incomplete ? String(localized: "Ended early. What was saved can still be sent.")
+                : r.imagesIncluded ? String(localized: "Includes camera images") : String(localized: "No camera images")
+            let n = note("rec:what:\(r.id)", what, y: top + 100, accent: r.imagesIncluded || r.isRecording)
+            m.append(n.button)
+            let actionTop = top + 100 + n.height
+            if r.isRecording {
+                // Still being written: nothing to send or delete until it ends.
+                top = actionTop + 14
+                continue
+            }
             let deleting = confirmingRecording == r.id
-            m.append(.init(id: "rec:send:\(r.id)", rect: CGRect(x: 0.03, y: Self.y(top + 172), width: 0.465, height: Self.y(96.8)),
+            m.append(.init(id: "rec:send:\(r.id)", rect: CGRect(x: 0.03, y: Self.y(actionTop), width: 0.465, height: Self.y(96.8)),
                            label: recordingNote ?? String(localized: "Send"), wide: true, icon: "square.and.arrow.up", style: .row, accent: recordingNote != nil))
-            m.append(.init(id: "rec:delete:\(r.id)", rect: CGRect(x: 0.515, y: Self.y(top + 172), width: 0.465, height: Self.y(96.8)),
+            m.append(.init(id: "rec:delete:\(r.id)", rect: CGRect(x: 0.515, y: Self.y(actionTop), width: 0.465, height: Self.y(96.8)),
                            label: deleting ? String(localized: "Tap again to delete") : String(localized: "Delete"), wide: true, icon: "trash", style: .row, accent: deleting))
-            top += 280
+            top = actionTop + 110
             if developer {
                 m.append(.init(id: "rec:dev:\(r.id)", rect: CGRect(x: 0.03, y: Self.y(top - 8), width: 0.95, height: Self.y(96.8)),
                                label: String(localized: "Send to developer"), wide: true, icon: "envelope", style: .row))
@@ -246,20 +323,22 @@ final class SettingsWindow {
             }
         }
         if recordings.count > shown.count {
-            m.append(note("note:more", String(localized: "\(recordings.count - shown.count) older recordings are not shown."), y: top, height: 70, lines: 1))
-            top += 80
+            let n = note("note:more", String(localized: "Older recordings not shown: \(recordings.count - shown.count)"), y: top)
+            m.append(n.button)
+            top += n.height
         }
-        if !recordings.isEmpty {
+        if recordings.contains(where: { !$0.isRecording }) {
             m.append(.init(id: "rec:deleteall", rect: CGRect(x: 0.03, y: Self.y(top + 10), width: 0.95, height: Self.y(96.8)),
                            label: confirmingAll ? String(localized: "Tap again to delete all") : String(localized: "Delete all"), wide: true, icon: "trash", style: .row, accent: confirmingAll))
         }
         if now() - recordingsAt > 5 { refreshRecordings() }
-        panel.set(buttons: m, version: "recordings|\(recordings.map { "\($0.id)\($0.bytes)" }.joined())|\(confirmingRecording ?? "")|\(confirmingAll)|\(recordingNote ?? "")|\(developer)")
+        panel.set(buttons: m, version: "recordings|\(recordings.map { "\($0.id)\($0.bytes)\($0.isRecording)" }.joined())|\(confirmingRecording ?? "")|\(confirmingAll)|\(recordingNote ?? "")|\(developer)")
     }
 
     func press(_ id: String) {
         if id != "traces:delete" { confirmingDelete = false }
         if !id.hasPrefix("rec:delete") { confirmingRecording = nil; confirmingAll = false }
+        if id != "toggle:images" { confirmingImages = false }
         if pressOnTrackerPages(id) { layout(); return }
         switch id {
         case "minus:renderScale": settings.renderScalePercent = max(25, settings.renderScalePercent - 10)
@@ -309,16 +388,23 @@ final class SettingsWindow {
         switch id {
         case "nav:tracker": page = .tracker; refreshRecordings(synchronously: true)
         case "nav:main": page = .main
-        case "nav:details": page = .details
+        case "nav:details": page = .details; detailPage = 0
+        case "detail:next": detailPage += 1; if detailPage >= Self.detailPages(Self.detailTexts()).count { detailPage = 0 }
         case "nav:recordings": page = .recordings; refreshRecordings(synchronously: true)
         case "toggle:status": settings.showTrackerStatus.toggle()
         case "toggle:record":
             guard settings.ownTracker else { return true }
             settings.recordTrackerSession.toggle()
+            if settings.recordTrackerSession { settings.recordingStopReason = nil }
             // Each recording needs its own choice about images: they go back off when one ends.
             if !settings.recordTrackerSession { settings.recordTrackerImages = false; refreshRecordings() }
         case "toggle:images":
-            if !settings.recordTrackerSession, settings.ownTracker { settings.recordTrackerImages.toggle() }
+            if !settings.recordTrackerSession, settings.ownTracker {
+                // Turning images ON asks twice (they can show the room and people); off is one press.
+                if settings.recordTrackerImages { settings.recordTrackerImages = false; confirmingImages = false }
+                else if confirmingImages, now() - armedAt <= Self.confirmWindow { settings.recordTrackerImages = true; confirmingImages = false }
+                else { confirmingImages = true; armedAt = now() }
+            }
         case "rec:deleteall":
             if confirmingAll, now() - armedAt <= Self.confirmWindow {
                 store.deleteAll()
@@ -338,6 +424,7 @@ final class SettingsWindow {
                 let rid = String(id.dropFirst(toDeveloper ? "rec:dev:".count : "rec:send:".count))
                 switch onSendRecording?(rid, toDeveloper) {
                 case .presented: recordingNote = String(localized: "Sheet is on the phone screen")
+                case .busy: recordingNote = String(localized: "Finish the open send first")
                 case .unavailable, nil: recordingNote = String(localized: "Share is not available here")
                 }
                 recordingNoteAt = now()

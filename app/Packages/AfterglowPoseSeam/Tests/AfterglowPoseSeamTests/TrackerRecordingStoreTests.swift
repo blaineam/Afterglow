@@ -10,7 +10,7 @@ final class TrackerRecordingStoreTests: XCTestCase {
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("afterglow-store-\(UUID().uuidString)", isDirectory: true)
-        store = TrackerRecordingStore(root: root)
+        store = TrackerRecordingStore(root: root, availableBytes: { 1 << 40 })
     }
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
@@ -30,6 +30,7 @@ final class TrackerRecordingStoreTests: XCTestCase {
             w.health(tNs: t, health: "good", features: 90, tracked: 80, shownDoF: 6)
             if images { w.luma(tNs: t, width: 8, height: 6, bytes: [UInt8](repeating: UInt8(i), count: 48)) }
         }
+        defer { store.setActive(nil) }   // the app does this when the recording ends
         return w.finish(reason: .user)
     }
 
@@ -93,6 +94,7 @@ final class TrackerRecordingStoreTests: XCTestCase {
     func testAKilledRecordingIsStillListedAndDeletable() throws {
         let made = try store.create(now: t0, imagesIncluded: false, deviceModel: "iPhone15,2", osVersion: "26.1", appVersion: "1.0")
         try? FileManager.default.removeItem(at: made.folder.appendingPathComponent("meta.json"))
+        store.setActive(nil)   // the app is gone: nothing is writing
         let s = try XCTUnwrap(store.list().first)
         XCTAssertEqual(s.createdAt, t0.timeIntervalSince1970, accuracy: 1, "dated from its name")
         XCTAssertEqual(store.purgeExpired(now: t0.addingTimeInterval(15 * 86_400)), [made.meta.id])
@@ -206,5 +208,83 @@ final class TrackerRecordingStoreTests: XCTestCase {
         w.finish(reason: .user)
         XCTAssertFalse(FileManager.default.fileExists(atPath: made.folder.appendingPathComponent("trace-cam0").path))
         XCTAssertEqual(w.status.imageFiles, 0)
+    }
+
+    // MARK: Repairs after review
+
+    func testTheRunningRecordingCannotBeDeletedTrimmedOrArchived() throws {
+        let old = try record(at: t0, images: false)
+        let made = try store.create(now: t0.addingTimeInterval(60), imagesIncluded: false, deviceModel: "iPhone15,2", osVersion: "26.1", appVersion: "1.0")
+        XCTAssertEqual(store.activeID, made.meta.id)
+        let running = try XCTUnwrap(store.list().first { $0.id == made.meta.id })
+        XCTAssertTrue(running.isRecording)
+        XCTAssertFalse(running.incomplete, "a running recording is not an unfinished one")
+        XCTAssertFalse(store.delete(id: made.meta.id))
+        XCTAssertEqual(store.deleteAll(), 1, "only the finished one goes")
+        XCTAssertTrue(store.trim(keepUnder: 0).isEmpty)
+        XCTAssertNotNil(store.folder(for: made.meta.id).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil })
+        XCTAssertThrowsError(try store.manifest(for: made.meta.id, note: nil))
+        XCTAssertNil(store.meta(for: old.id), "the finished one was deleted")
+        store.setActive(nil)
+        XCTAssertTrue(store.delete(id: made.meta.id), "once it ends it is an ordinary recording")
+    }
+
+    func testARecordingDoesNotStartWithoutRoomForAWholeOne() throws {
+        let tight = TrackerRecordingStore(root: root, availableBytes: { TrackerRecordingRules.maxSessionBytes })
+        XCTAssertThrowsError(try tight.create(now: t0, imagesIncluded: false, deviceModel: "iPhone15,2", osVersion: "26.1", appVersion: "1.0")) {
+            XCTAssertEqual($0 as? TrackerRecordingStore.StoreError, .notEnoughSpace)
+        }
+        XCTAssertNil(tight.activeID)
+        XCTAssertTrue(tight.list().isEmpty, "nothing was created")
+        let unknown = TrackerRecordingStore(root: root, availableBytes: { nil })
+        XCTAssertThrowsError(try unknown.create(now: t0, imagesIncluded: false, deviceModel: "iPhone15,2", osVersion: "26.1", appVersion: "1.0"), "unknown room is not room")
+        XCTAssertFalse(TrackerRecordingRules.hasRoom(availableBytes: nil))
+        XCTAssertTrue(TrackerRecordingRules.hasRoom(availableBytes: TrackerRecordingRules.maxSessionBytes + TrackerRecordingRules.freeSpaceMargin))
+    }
+
+    func testARecordingTheAppNeverClosedIsListedAndArchivedHonestly() throws {
+        let made = try store.create(now: t0, imagesIncluded: false, deviceModel: "iPhone15,2", osVersion: "26.1", appVersion: "1.0")
+        store.setActive(nil)   // the app was killed: nothing is writing any more
+        var trace = VioTraceLines.header(device: "iPhone15,2", scenario: "phone", camera: camera)
+        for i in 0..<5 {
+            let t = Int64(1_000_000_000 + i * 500_000_000)
+            trace += VioTraceLines.imu(PairedImuSample(tNs: t - 1_000, gyro: .zero, accel: SIMD3(0, 9.8, 0)))
+            trace += VioTraceLines.frame(tNs: t, exposureNs: 1, points: [])
+        }
+        try Data(trace.utf8).write(to: made.folder.appendingPathComponent("trace.jsonl"))
+        let row = try XCTUnwrap(store.list().first)
+        XCTAssertTrue(row.incomplete)
+        XCTAssertFalse(row.isRecording)
+        XCTAssertEqual(row.durationSeconds, 2.0, accuracy: 1e-6, "counted from the trace, not the empty meta")
+        let manifest = try store.manifest(for: made.meta.id, note: nil)
+        XCTAssertEqual(manifest.frames, 5)
+        XCTAssertEqual(manifest.imuSamples, 5)
+        XCTAssertEqual(manifest.stoppedBecause, "interrupted")
+        let zip = try store.buildArchive(id: made.meta.id, note: nil, into: root.appendingPathComponent("out"), suffix: "k")
+        XCTAssertGreaterThan((try FileManager.default.attributesOfItem(atPath: zip.path)[.size] as? NSNumber)?.intValue ?? 0, 0)
+    }
+
+    func testTheTimeCapAlsoEndsARecordingWhoseFramesStopped() throws {
+        let made = try store.create(now: t0, imagesIncluded: false, deviceModel: "iPhone15,2", osVersion: "26.1", appVersion: "1.0")
+        let w = TrackerRecordingWriter(folder: made.folder, images: false, meta: made.meta)
+        w.begin(device: "iPhone15,2", camera: camera)
+        w.frame(tNs: 1_000_000_000, exposureNs: 1)
+        XCTAssertNil(w.status.mustStop)
+        w.imu(PairedImuSample(tNs: 1_000_000_000 + Int64(TrackerRecordingRules.maxSecondsWithoutImages * 1e9) + 1, gyro: .zero, accel: .zero))
+        XCTAssertEqual(w.status.mustStop, .timeCap, "IMU lines alone are enough to notice the time")
+        w.finish(reason: .user)
+    }
+
+    func testAWriteThatCannotReachTheDiskEndsTheRecordingAsFailed() throws {
+        let made = try store.create(now: t0, imagesIncluded: true, deviceModel: "iPhone15,2", osVersion: "26.1", appVersion: "1.0")
+        let w = TrackerRecordingWriter(folder: made.folder, images: true, meta: made.meta)
+        w.begin(device: "iPhone15,2", camera: camera)
+        w.frame(tNs: 1, exposureNs: 1)
+        try FileManager.default.removeItem(at: made.folder.appendingPathComponent("trace-cam0"))   // the place for images is gone
+        w.luma(tNs: 1, width: 2, height: 2, bytes: [1, 2, 3, 4])
+        let meta = w.finish(reason: .user)   // waits for the writer queue
+        XCTAssertTrue(w.status.failed)
+        XCTAssertEqual(w.status.mustStop, .failed)
+        XCTAssertEqual(meta.stoppedBecause, "failed")
     }
 }

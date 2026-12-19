@@ -281,8 +281,12 @@ final class Renderer {
             return self.recordingSender.send(id: id, toDeveloper: toDeveloper, from: root)
         }
         recordingSender.onShared = { [weak settingsWindow] in settingsWindow?.refreshRecordings(synchronously: true) }
+        recordingSender.onFailed = { [weak settingsWindow] in settingsWindow?.sendFailed() }
         // Tracker recordings the person never sent (or sent long ago) are deleted after the rules' days.
-        Task.detached(priority: .utility) { TrackerRecordingStore.app.purgeExpired(now: Date()) }
+        Task.detached(priority: .utility) {
+            TrackerRecordingStore.app.purgeExpired(now: Date())
+            TrackerRecordingSender.sweepScratch()
+        }
         self.settingsWindow = settingsWindow
         wireSource()
         let toolbar = Toolbar(device: device, settings: settings)
@@ -1429,7 +1433,8 @@ final class Renderer {
             // The tracker recording follows the person's switches: it starts when the switch goes on,
             // stops when it goes off, and when it ended by itself (a cap, the camera stopping) the
             // switch is turned off here so nothing restarts without them.
-            if vio.reconcileRecording(switchOn: settings.recordTrackerSession, imagesOn: settings.recordTrackerImages) != nil {
+            if let ended = vio.reconcileRecording(switchOn: settings.recordTrackerSession, imagesOn: settings.recordTrackerImages) {
+                settings.recordingStopReason = ended.rawValue
                 settings.recordTrackerSession = false
                 settings.recordTrackerImages = false
             }
@@ -1447,7 +1452,9 @@ final class Renderer {
                 pill.tick(seconds: progress.seconds, images: progress.images, head: headInWorld)
                 if let t = pill.texture { toolbarQuads.append((t, 31)) }
             }
-        } else if settings.recordTrackerSession {
+        } else if settings.recordTrackerSession, !settings.ownTracker, settings.poseSourceOption != 2 {
+            // Not the own tracker (and not asked for by a developer launch option): nothing can record.
+            // While the own tracker is only starting up the switch is kept, so a swap does not clear it.
             settings.recordTrackerSession = false
             settings.recordTrackerImages = false
         }

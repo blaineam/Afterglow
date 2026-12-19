@@ -31,6 +31,8 @@ enum RecordingFacts {
 enum RecordingSendOutcome: Equatable {
     case presented
     case unavailable
+    /// A send is already under way (review sheet, building, or share sheet up).
+    case busy
 }
 
 /// Sends one recording: a review sheet on the phone's screen (a picture from the recording if it
@@ -42,36 +44,56 @@ enum RecordingSendOutcome: Equatable {
 final class TrackerRecordingSender: NSObject, MFMailComposeViewControllerDelegate {
     private let store: TrackerRecordingStore
     private var scratch: URL?
+    /// True from the review sheet until the share sheet (or mail) is finished or cancelled: one send at a time.
+    private var busy = false
     var onShared: (() -> Void)?
+    /// The archive could not be built (disk full, the recording went away): the viewer shows a note.
+    var onFailed: (() -> Void)?
+
+    nonisolated static let scratchPrefix = "afterglow-share-"
+
+    /// Removes share folders a killed app left in the temporary directory (they can hold a full copy of a recording).
+    nonisolated static func sweepScratch() {
+        let fm = FileManager.default, tmp = fm.temporaryDirectory
+        for name in (try? fm.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix(scratchPrefix) {
+            try? fm.removeItem(at: tmp.appendingPathComponent(name))
+        }
+    }
 
     init(store: TrackerRecordingStore = .app) { self.store = store }
 
     func send(id: String, toDeveloper: Bool, from root: UIViewController) -> RecordingSendOutcome {
-        guard store.folder(for: id) != nil else { return .unavailable }
+        guard store.folder(for: id) != nil, store.activeID != id else { return .unavailable }
+        guard !busy else { return .busy }
+        busy = true
         var top = root
         while let next = top.presentedViewController { top = next }
         let review = RecordingReviewController(summary: store.list().first { $0.id == id }, thumbnail: store.thumbnail(id: id).flatMap(Self.image(from:)))
         review.onContinue = { [weak self, weak top] note in
-            guard let self, let top else { return }
+            guard let self, let top else { self?.finishSend(); return }
             self.share(id: id, note: note, toDeveloper: toDeveloper, from: top)
         }
+        review.onCancel = { [weak self] in self?.finishSend() }
         top.present(review, animated: true)
         log("[VIO] Reviewing a tracker recording before sending")
         return .presented
     }
 
     private func share(id: String, note: String?, toDeveloper: Bool, from top: UIViewController) {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("afterglow-share-\(UUID().uuidString)", isDirectory: true)
+        cleanUp(keepBusy: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("\(Self.scratchPrefix)\(UUID().uuidString)", isDirectory: true)
         scratch = folder
         let store = store, suffix = String(UUID().uuidString.prefix(4)).lowercased()
         Task.detached(priority: .userInitiated) {
             let result = Result { try store.buildArchive(id: id, note: note, into: folder, suffix: suffix) }
             await MainActor.run { [weak self, weak top] in
-                guard let self, let top else { return }
+                guard let self else { return }
+                guard let top else { self.cleanUp(); return }
                 switch result {
                 case .failure(let error):
                     log("[VIO] Could not build the archive: \(error)")
                     self.cleanUp()
+                    self.onFailed?()
                 case .success(let archive):
                     self.present(archive: archive, id: id, toDeveloper: toDeveloper, from: top)
                 }
@@ -118,10 +140,13 @@ final class TrackerRecordingSender: NSObject, MFMailComposeViewControllerDelegat
         }
     }
 
-    private func cleanUp() {
+    private func finishSend() { busy = false }
+
+    private func cleanUp(keepBusy: Bool = false) {
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
         scratch = nil
         sharedID = nil
+        if !keepBusy { busy = false }
     }
 
     static func image(from pgm: (width: Int, height: Int, pixels: [UInt8])) -> UIImage? {
@@ -137,6 +162,9 @@ final class TrackerRecordingSender: NSObject, MFMailComposeViewControllerDelegat
 /// images, an optional note, then Continue (to the share sheet) or Cancel.
 final class RecordingReviewController: UIViewController {
     var onContinue: ((String?) -> Void)?
+    /// Called when the person cancels or swipes the sheet away without continuing.
+    var onCancel: (() -> Void)?
+    private var continued = false
     private let summary: RecordingSummary?
     private let thumbnail: UIImage?
     private let note = UITextField()
@@ -189,6 +217,7 @@ final class RecordingReviewController: UIViewController {
         let goButton = UIButton(configuration: go, primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
             let text = self.note.text
+            self.continued = true
             self.dismiss(animated: true) { self.onContinue?(text) }
         })
         var cancel = UIButton.Configuration.plain()
@@ -202,6 +231,11 @@ final class RecordingReviewController: UIViewController {
             stack.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
             stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
         ])
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if !continued, isBeingDismissed || presentingViewController == nil { onCancel?() }
     }
 
     @objc private func dismissKeyboard() { note.resignFirstResponder() }
