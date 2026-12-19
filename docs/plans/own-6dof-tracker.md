@@ -1,6 +1,6 @@
 # Own 6DoF tracker (visual-inertial odometry) on the ultra-wide camera
 
-Status: plan, 2026-12-16; revised 2026-12-18 for the any-iPhone requirement (section 1a) and stage 1 (section 5a) started on branch `tracker`. Sections 2 to 4 and 6 onward describe intent, not built code, unless section 5a says otherwise. Afterglow XR stays open source (AGPL-3.0-or-later) and free; this plan has no monetization design. No third-party site is named anywhere in this plan or in what it produces.
+Status: plan, 2026-12-16; revised 2026-12-18 for the any-iPhone requirement (section 1a) and stages 1 and 2 (section 5a) built on branch `tracker`. Sections 2 to 4 and 6 onward describe intent, not built code, unless section 5a says otherwise. Afterglow XR stays open source (AGPL-3.0-or-later) and free; this plan has no monetization design. No third-party site is named anywhere in this plan or in what it produces.
 
 ## 1. Goal
 
@@ -144,6 +144,17 @@ Branch `tracker`. Details, commands and what is not modelled: `core/vio/README.m
 - Measured: 40 tests in 4.4 s; the gate run takes about 5 s. Dead-reckoning baseline: median ATE 13.8 to 120.7 m per scenario over 20 to 30 s (it is open-loop integration; this is the number to beat, not a result). Rate estimation from timestamps: IMU within 0.13%, frames within 0.34%, worst of 70 runs. Ideal sensors through the whole loop: ATE under 15 micrometres over 8 s, so simulator and core agree on the physics.
 
 Not done in stage 1: any vision in the tracker, time-offset/intrinsics/extrinsic estimation, the pixel front-end, Eigen, Linux/NDK/cross-architecture runs, Soren and CI wiring, any phone data (M0v). The simulator's IMU noise ranges are estimates, unchecked against a phone. The M1 seam refactor in `app/` is untouched.
+
+**Stage 2 (M2, simulation side only), 2026-12-18: built; exit target partly met.** All numbers are synthetic and measured on the macOS host.
+
+- Rotation-only filter in the core (`AG_TRACKER_ROTATION`, ABI 2): gyro propagation; rotation against keyframes from feature tracks, solved robustly with the head's translation as a nuisance; keyframes re-found by geometry after a look away; gyro bias, camera-to-IMU time offset and rotation estimated online; moving outliers (hands) rejected and struck off. No rate, sample count or per-device constant anywhere.
+- Simulator: moving hands; sweep of 11 scenarios x 5 seeds x 5 simulated minutes (55 runs, a random device each); tuning seeds 1 to 5, held-out seeds 101 to 105 run only afterwards.
+- Target "heading error under 0.5 deg after 5 min": **39 of 55 runs on tuning seeds, 38 of 55 held-out.** Every run of the seated, standing, fast-turn, hands-in-a-room, far-scene and rolling-shutter scenarios passes (60 of 60, worst 0.43 deg). Walking a small circle (median 26 deg), a desk at arm's length (median 1 to 7 deg), leaning (worst 4.9 deg) and low texture (median 7 to 22 deg) do not: a keyframe is a rotation reference only from near where it was made, and without it a rotation-only filter cannot tell a camera that reports turns a few percent large from a gyro bias during a long turn. That is the case for position and depth in the state (M3), not for more tuning here.
+- Target "time offset within 5 ms": 49 of 49 reported estimates on tuning seeds (worst 4.4 ms), 48 of 50 held-out (worst 9.7 ms, low texture). Not reported when the head is still, where it is unobservable.
+- Target "no dependence on any fixed rate": met in the sweep (24 to 60 Hz frames, 50 to 800 Hz IMU) and by a test at 15 to 60 Hz frames and 100 to 1000 Hz IMU on one device.
+- Scorer: rotation baseline committed (`core/vio/Baselines/vio-rotation-baseline.json`), gated by `Tools/test_vio_core.sh`; 49 tests, 25 s; tests, both gates and the CMake build in 58 s.
+
+Not done in stage 2, and deviations: intrinsics and distortion are not refined online (three approaches were built, measured and removed; lever-arm parallax looks like a lens error unless depth is known, so this moves to M3); the filter does not know when its heading is wrong (failing runs report "tracking"), so it cannot drive the fallback yet; nothing is wired into `app/`, there is no pixel front-end and no phone has run it, so M2's "shipped behind a setting" and its on-device gates are open; accuracy under a reduced feature budget or thermal ramp was not measured.
 
 ## 6. Automated test strategy
 
