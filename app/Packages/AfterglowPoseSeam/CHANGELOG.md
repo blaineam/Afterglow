@@ -1,5 +1,12 @@
 # Changelog: AfterglowPoseSeam
 
+## 2026-12-18, review fixes
+
+- `ImuPairer` keeps the last accelerometer readings (64) and pairs a gyro reading delivered after a later accelerometer reading against them. Before, every such reading was dropped without a count (with the accelerometer delivered one reading ahead, all of them). New counters `droppedLate` and `pairedLate`; `ImuCapture` and the `[VIO]` status line report them.
+- `PoseExtrapolator.attitudeCameraTransform`: the start-heading correction had the wrong sign and doubled the first heading instead of zeroing it. Fixed; the test now asserts heading zero at five start yaws and a relative turn after. This changes the shipped 3DoF ultra-wide mode once this branch merges (the world's first heading becomes the view's, as its comment always said); `main` still has the old sign.
+- App, debug VIO trace recorder: the `VioTraces` folder is excluded from backups (as `HandTraces` is); one recording stops at 1 GB, and older recordings are deleted at the start of a new one to keep the folder under 3 GB (pixels at 640x480 and 60 fps are about 18 MB/s).
+- 30 tests, `zsh Tools/test_pose_seam.sh`, exit 0. The app files were not compiled with `xcodebuild` (type-checked alone on macOS where possible).
+
 ## 2026-12-18, first version (plan M1 seam, host-testable part; branch tracker-seam)
 
 - `PoseSourceKind`: ARKit (default), ultra-wide 3DoF, own tracker; `resolve` keeps the DoF setting's behaviour and only the hidden launch option `poseSource 2` selects the tracker. `TrackerCamera`: ultra-wide, else wide. `ThermalLevel`.
