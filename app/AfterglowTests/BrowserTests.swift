@@ -133,4 +133,41 @@ final class BrowserTests: XCTestCase {
         XCTAssertLessThanOrEqual(line.count, 43)
         XCTAssertTrue(KeyboardPanel.fieldLine(before: long, after: "", fits: 40).hasSuffix("▏"))
     }
+
+    /// The app's check of its own snapshot against what the page says its video mirror shows.
+    func testMirrorVerdict() {
+        XCTAssertEqual(Browser.mirrorVerdict(pageMean: 90, share: 1, snapshotMax: 140, path: "canvas"), .inSnapshot)
+        XCTAssertEqual(Browser.mirrorVerdict(pageMean: 90, share: 1, snapshotMax: 3, path: "canvas"), .canvasMissing)
+        XCTAssertEqual(Browser.mirrorVerdict(pageMean: 90, share: 1, snapshotMax: 3, path: "image"), .imageMissing)
+        XCTAssertEqual(Browser.mirrorVerdict(pageMean: 90, share: 1, snapshotMax: 140, path: "image"), .inSnapshot)
+        // A dark frame, a video mostly out of view, or no snapshot: nothing is concluded.
+        XCTAssertEqual(Browser.mirrorVerdict(pageMean: 12, share: 1, snapshotMax: 3, path: "canvas"), .inconclusive)
+        XCTAssertEqual(Browser.mirrorVerdict(pageMean: 90, share: 0.2, snapshotMax: 3, path: "canvas"), .inconclusive)
+        XCTAssertEqual(Browser.mirrorVerdict(pageMean: 90, share: 1, snapshotMax: nil, path: "canvas"), .inconclusive)
+    }
+
+    func testSnapshotLuma() {
+        // 4x4 BGRA, black but for a white pixel at column 3, row 0.
+        var pixels = [UInt8](repeating: 0, count: 4 * 4 * 4)
+        pixels.replaceSubrange(12..<16, with: [255, 255, 255, 255])
+        XCTAssertEqual(WebTab.maxLuma(bgra: pixels, width: 4, height: 4, unit: CGRect(x: 0, y: 0, width: 1, height: 1)), 255)
+        XCTAssertEqual(WebTab.maxLuma(bgra: pixels, width: 4, height: 4, unit: CGRect(x: 0, y: 0.5, width: 1, height: 0.5)), 0)
+        XCTAssertEqual(WebTab.maxLuma(bgra: pixels, width: 4, height: 4, unit: CGRect(x: 0.75, y: 0, width: 0.5, height: 0.25)), 255)
+        XCTAssertNil(WebTab.maxLuma(bgra: pixels, width: 4, height: 4, unit: CGRect(x: 1.5, y: 0, width: 0.5, height: 0.5)))
+        XCTAssertNil(WebTab.maxLuma(bgra: [], width: 4, height: 4, unit: CGRect(x: 0, y: 0, width: 1, height: 1)))
+        // Green weighs most, as the page's own measure does.
+        let green = [UInt8](repeating: 0, count: 4).enumerated().map { $0.offset == 1 ? UInt8(255) : 0 }
+        XCTAssertEqual(WebTab.maxLuma(bgra: green, width: 1, height: 1, unit: CGRect(x: 0, y: 0, width: 1, height: 1)), 159)
+    }
+
+    /// The local player's no-picture watchdog and its log text.
+    func testVideoWatchdog() {
+        XCTAssertNil(VideoPlayer.nextRetry(stage: 0, waited: 1.9))
+        XCTAssertEqual(VideoPlayer.nextRetry(stage: 0, waited: 2.1), 1)
+        XCTAssertEqual(VideoPlayer.nextRetry(stage: 1, waited: 2.1), 2)
+        XCTAssertNil(VideoPlayer.nextRetry(stage: 2, waited: 60))
+        XCTAssertEqual(VideoPlayer.fourCC(0x68766331), "hvc1")
+        XCTAssertEqual(VideoPlayer.fourCC(0x00000001), "????")
+        XCTAssertEqual(VideoPlayer.describe(nil), "format unknown")
+    }
 }

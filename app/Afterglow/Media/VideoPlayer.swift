@@ -8,13 +8,19 @@ import CoreVideo
 /// without copying: AVPlayerItemVideoOutput gives BGRA pixel buffers, wrapped through a texture
 /// cache. Spatial (MV-HEVC) videos come through AVPlayerVideoOutput with both stereo views as a
 /// tagged buffer group, each eye a texture, as the Unity plugin does. Logs [Video].
+///
+/// A player can give the sound and no picture (2026-11-07 for a spatial video; reported again on
+/// 2026-12-17). Both outputs are watched by the wall clock from the moment the item is ready: the
+/// spatial output is given two seconds, then the flat one takes over; the flat one is given two
+/// seconds, then attached again with a seek to make it produce a frame, and two seconds after
+/// that asked for half-float RGBA instead of BGRA. Each step is one [Video] line with the
+/// player's status and the track's format. The retries have not been seen to fire on a phone.
 final class VideoPlayer: @unchecked Sendable {
     let player = AVPlayer()
     private let device: MTLDevice
     private var cache: CVMetalTextureCache?
     private var output: AVPlayerItemVideoOutput?
     private var stereoOutput: AVPlayerVideoOutput?
-    private var stereoAskedAt: Double = 0
     private var stereoFellBack = false
     private var playerItem: AVPlayerItem?
     /// True until the first picture of the current item is on screen: the viewer shows a spinner.
@@ -23,7 +29,15 @@ final class VideoPlayer: @unchecked Sendable {
     private var current: (texture: MTLTexture, ref: CVMetalTexture, buffer: CVPixelBuffer)?
     private var eyes: (left: MTLTexture, right: MTLTexture, refs: [CVMetalTexture], buffers: [CVPixelBuffer])?
     private var eyeArray: MTLTexture?
-    private var lastFrameTime: Double = 0
+    private var lastFrameTime: Double = -1
+    /// When the current item was first seen ready with no picture yet (the wall clock), or when
+    /// the last retry was made; 0 before that.
+    private var waitingSince: Double = 0
+    /// 0 the first output, 1 attached again, 2 the half-float one (the last try).
+    private var retryStage = 0
+    private var failureLogged = false
+    /// The video track's codec, size, depth and transfer function, for the log.
+    private var videoFormat = "unknown"
     private var frames = 0
     private var lastLog: Double = 0
     private(set) var isStereo = false
@@ -80,9 +94,19 @@ final class VideoPlayer: @unchecked Sendable {
             isStereo = false
             loggedFirst = false
         }
+        // A reopened video starts at the same presentation time as the last one's first frame:
+        // -1 is no frame's time, so the first tagged frame is never taken for a repeat.
+        lastFrameTime = -1
+        frames = 0
+        waitingSince = 0
+        retryStage = 0
+        failureLogged = false
+        videoFormat = "no video track"
         if let track = try? await avAsset.loadTracks(withMediaType: .video).first {
             naturalSize = (try? await track.load(.naturalSize)) ?? .zero
+            videoFormat = Self.describe((try? await track.load(.formatDescriptions))?.first)
         }
+        if avAsset is AVComposition { videoFormat += ", a composition (an edited or slow-motion video)" }
         if stereo {
             // Both stereo views, as the Unity plugin asks: the stereoscopic preset first, the
             // monoscopic as the fallback, BGRA and Metal-compatible, the output set before the item.
@@ -96,11 +120,9 @@ final class VideoPlayer: @unchecked Sendable {
             player.videoOutput = stereoOutput
             self.stereoOutput = stereoOutput
             self.output = nil
-            stereoAskedAt = CACurrentMediaTime()
             stereoFellBack = false
         } else {
-            let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                                                                          kCVPixelBufferMetalCompatibilityKey as String: true])
+            let output = Self.flatOutput(kCVPixelFormatType_32BGRA)
             playerItem.add(output)
             self.output = output
             player.videoOutput = nil
@@ -112,7 +134,42 @@ final class VideoPlayer: @unchecked Sendable {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         player.play()
-        log("[Video] Playing \(item.kind.rawValue) \(Int(naturalSize.width))x\(Int(naturalSize.height)), \(Int(item.duration)) s\(stereo ? ", asking for both eyes" : "")")
+        log("[Video] Playing \(item.kind.rawValue) \(Int(naturalSize.width))x\(Int(naturalSize.height)), \(Int(item.duration)) s\(stereo ? ", asking for both eyes" : ""), \(videoFormat)")
+    }
+
+    private static func flatOutput(_ pixelFormat: OSType) -> AVPlayerItemVideoOutput {
+        AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat,
+                                                        kCVPixelBufferMetalCompatibilityKey as String: true])
+    }
+
+    /// A track's format in a few words: "hvc1 3840x2160 10-bit ITU_R_2100_HLG".
+    static func describe(_ description: CMFormatDescription?) -> String {
+        guard let description else { return "format unknown" }
+        let size = CMVideoFormatDescriptionGetDimensions(description)
+        var text = "\(fourCC(CMFormatDescriptionGetMediaSubType(description))) \(size.width)x\(size.height)"
+        if let bits = CMFormatDescriptionGetExtension(description, extensionKey: kCMFormatDescriptionExtension_BitsPerComponent) as? NSNumber { text += " \(bits.intValue)-bit" }
+        if let transfer = CMFormatDescriptionGetExtension(description, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String { text += " " + transfer }
+        return text
+    }
+
+    /// A four-character code as text ("hvc1"), with anything unprintable as a question mark.
+    static func fourCC(_ code: FourCharCode) -> String {
+        String([24, 16, 8, 0].map { shift -> Character in
+            let byte = UInt8((code >> shift) & 0xFF)
+            return byte >= 32 && byte < 127 ? Character(UnicodeScalar(byte)) : "?"
+        })
+    }
+
+    /// What the watchdog does about a flat output that has given no picture: nothing while it
+    /// has waited under two seconds, then the next stage, then nothing more.
+    static func nextRetry(stage: Int, waited: Double) -> Int? {
+        waited > 2 && stage < 2 ? stage + 1 : nil
+    }
+
+    private func status(_ item: AVPlayerItem) -> String {
+        var text = "player \(player.status.rawValue), item \(item.status.rawValue), rate \(player.rate), at \(String(format: "%.1f", time)) s"
+        if let error = item.error ?? player.error { text += ", error: \(error.localizedDescription)" }
+        return text
     }
 
     func pause() { player.pause() }
@@ -146,14 +203,26 @@ final class VideoPlayer: @unchecked Sendable {
     /// The frame for the display time: a flat texture, or a two-slice array for a spatial video.
     func frame(at hostTime: Double) -> (texture: MTLTexture?, eyes: MTLTexture?) {
         guard let cache else { return (nil, nil) }
+        let wall = CACurrentMediaTime()
+        // The watchdog's clock: the wall clock, from when the item is ready and not buffering.
+        // Playback time stands still for a paused player, and the picture is missing then too.
+        if !loggedFirst, let playerItem {
+            if playerItem.status == .failed, !failureLogged {
+                failureLogged = true
+                log("[Video] The item failed (\(status(playerItem)), \(videoFormat))")
+            }
+            // Buffering is not "no picture": the two seconds start again once it is through.
+            if player.timeControlStatus == .waitingToPlayAtSpecifiedRate { waitingSince = 0 }
+            else if waitingSince == 0, playerItem.status == .readyToPlay { waitingSince = wall }
+        }
         if let stereoOutput {
-            // No tagged buffers two seconds into playback: the player gave the sound and not the
-            // picture (owner, 2026-11-07); the flat output shows the file's base view instead.
-            if !stereoFellBack, frames == 0, loggedFirst == false, time > 0.3, CACurrentMediaTime() - stereoAskedAt > 2, let playerItem {
+            // No tagged buffers two seconds after the item was ready: the player gave the sound
+            // and not the picture (owner, 2026-11-07); the flat output shows the file's base view.
+            if !stereoFellBack, !loggedFirst, waitingSince > 0, wall - waitingSince > 2, let playerItem {
                 stereoFellBack = true
-                log("[Video] No stereo frames from the spatial output in 2 s (status \(player.status.rawValue), item \(playerItem.status.rawValue)): showing the base view flat")
-                let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                                                                              kCVPixelBufferMetalCompatibilityKey as String: true])
+                waitingSince = wall
+                log("[Video] No stereo frames from the spatial output in 2 s (\(status(playerItem)), \(videoFormat)): showing the base view flat")
+                let output = Self.flatOutput(kCVPixelFormatType_32BGRA)
                 playerItem.add(output)
                 player.videoOutput = nil
                 self.stereoOutput = nil
@@ -193,11 +262,32 @@ final class VideoPlayer: @unchecked Sendable {
                let t = texture(from: buffer, cache: cache) {
                 lock.withLock { current = (t.texture, t.ref, buffer) }
                 frames += 1
-                if !loggedFirst { loggedFirst = true; isLoading = false; log("[Video] Playing \(t.texture.width)x\(t.texture.height)") }
+                if !loggedFirst {
+                    loggedFirst = true
+                    isLoading = false
+                    log("[Video] Playing \(t.texture.width)x\(t.texture.height)\(retryStage == 0 ? "" : " after retry \(retryStage)")")
+                }
+            } else if !loggedFirst, waitingSince > 0, let playerItem, let stage = Self.nextRetry(stage: retryStage, waited: wall - waitingSince) {
+                // Sound and no picture: the output has given nothing two seconds after the item
+                // was ready. First the same output attached again, now that the item is ready,
+                // with a seek to where it is, which makes an output produce a frame. Then
+                // half-float RGBA, for a source the player will not convert to BGRA.
+                retryStage = stage
+                waitingSince = wall
+                playerItem.remove(output)
+                let next = Self.flatOutput(stage == 1 ? kCVPixelFormatType_32BGRA : kCVPixelFormatType_64RGBAHalf)
+                playerItem.add(next)
+                self.output = next
+                player.seek(to: player.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero)
+                log("[Video] No picture from the player in 2 s (\(status(playerItem)), \(videoFormat)): retry \(stage), "
+                    + (stage == 1 ? "the output attached again" : "asking for half-float RGBA"))
+            } else if !loggedFirst, !failureLogged, retryStage == 2, waitingSince > 0, wall - waitingSince > 2, let playerItem {
+                failureLogged = true
+                log("[Video] Still no picture after both retries (\(status(playerItem)), \(videoFormat))")
             }
         }
         CVMetalTextureCacheFlush(cache, 0)
-        let now = CACurrentMediaTime()
+        let now = wall
         if now - lastLog >= 5 {
             if lastLog > 0 { log(String(format: "[Video] %.1f frames/s, at %.0f of %.0f s", Double(frames) / (now - lastLog), time, duration)) }
             lastLog = now
@@ -238,8 +328,10 @@ final class VideoPlayer: @unchecked Sendable {
 
     private func texture(from buffer: CVPixelBuffer, cache: CVMetalTextureCache) -> (texture: MTLTexture, ref: CVMetalTexture)? {
         let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+        // BGRA as asked for; half-float RGBA only from the watchdog's last retry.
+        let format: MTLPixelFormat = CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_64RGBAHalf ? .rgba16Float : .bgra8Unorm
         var cvTexture: CVMetalTexture?
-        guard CVMetalTextureCacheCreateTextureFromImage(nil, cache, buffer, nil, .bgra8Unorm, width, height, 0, &cvTexture) == kCVReturnSuccess,
+        guard CVMetalTextureCacheCreateTextureFromImage(nil, cache, buffer, nil, format, width, height, 0, &cvTexture) == kCVReturnSuccess,
               let cvTexture, let texture = CVMetalTextureGetTexture(cvTexture) else { return nil }
         return (texture, cvTexture)
     }
