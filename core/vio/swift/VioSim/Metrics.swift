@@ -23,6 +23,20 @@ public struct Metrics: Equatable, Sendable {
     public var tiltRmsDeg: Double? = nil        // RMS angle between the estimated and the true "up"
     /// False for a tracker that reports no position: the position metrics are then not gated.
     public var positionEstimated = true
+    // How close the online calibration came (6DoF tracker). The `Start` values are the same
+    // measure for what the platform reported: what the tracker began with. Not gated.
+    public var cameraRmsPx: Double? = nil, cameraRmsStartPx: Double? = nil       // estimated lens against the true one, over the image
+    public var focalErrorPct: Double? = nil, focalErrorStartPct: Double? = nil
+    public var extrinsicRotDeg: Double? = nil, extrinsicRotStartDeg: Double? = nil
+    public var extrinsicPosCm: Double? = nil, extrinsicPosStartCm: Double? = nil
+    public var healthyFraction = 0.0            // poses reported "good" over poses after initialising
+    /// Scale error with the regression the other way round: the estimate (rotated by the same
+    /// alignment) fitted to the truth. `scaleErrorPct` fits the truth to the estimate, so any
+    /// position error that is not scale (drift, noise) inflates it; on a seated head whose
+    /// position spreads only a few centimetres that dominates. Ground truth has no noise, so
+    /// this one is not inflated by drift. Reported beside `scaleErrorPct`, not instead of it.
+    /// Not gated.
+    public var motionScaleErrorPct: Double? = nil
 
     /// Gated metrics by name (lower is better). Missing ones are not gated.
     public var gated: [(String, Double)] {
@@ -35,6 +49,9 @@ public struct Metrics: Equatable, Sendable {
         if let v = tdErrorMs { g.append(("tdErrorMs", v)) }
         if let v = imuRateErrorPct { g.append(("imuRateErrorPct", v)) }
         if let v = frameRateErrorPct { g.append(("frameRateErrorPct", v)) }
+        if let v = cameraRmsPx { g.append(("cameraRmsPx", v)) }
+        if let v = extrinsicRotDeg { g.append(("extrinsicRotDeg", v)) }
+        if let v = extrinsicPosCm { g.append(("extrinsicPosCm", v)) }
         return g
     }
 }
@@ -77,8 +94,37 @@ public enum Scorer {
         return Alignment(q: q, t: cg - q.rotate(ce), scale: scale)
     }
 
-    public static func score(_ result: ReplayResult, groundTruth: [GroundTruthPose], truth: VioTrace.Truth?) -> Metrics {
+    /// RMS distance in pixels between where `camera` and the true lens put the same ray, over a
+    /// grid of the image (the inner 90%).
+    public static func cameraRms(_ camera: CameraIntrinsics, truth: CameraIntrinsics) -> Double? {
+        var sum = 0.0, n = 0
+        for iy in 0..<9 {
+            for ix in 0..<11 {
+                let u = Double(truth.width) * (0.05 + 0.9 * Double(ix) / 10), v = Double(truth.height) * (0.05 + 0.9 * Double(iy) / 8)
+                guard let b = truth.unproject(u: u, v: v), let e = camera.project(b) else { continue }
+                sum += (e.u - u) * (e.u - u) + (e.v - v) * (e.v - v); n += 1
+            }
+        }
+        return n >= 50 ? (sum / Double(n)).squareRoot() : nil
+    }
+
+    public static func score(_ result: ReplayResult, groundTruth: [GroundTruthPose], truth: VioTrace.Truth?,
+                             reportedCamera: CameraIntrinsics? = nil, reportedExtrinsic: RigidTransform? = nil) -> Metrics {
         var m = Metrics()
+        if let c = truth, let cam = result.calibration.cameraRaw, let x = result.calibration.imuFromCameraRaw {
+            m.cameraRmsPx = cameraRms(cam, truth: c.camera)
+            m.focalErrorPct = abs(cam.fx / c.camera.fx - 1) * 100
+            m.extrinsicRotDeg = (c.imuFromCamera.q.conjugate * x.q).normalized.angle * 180 / .pi
+            m.extrinsicPosCm = length(x.p - c.imuFromCamera.p) * 100
+            if let r = reportedCamera {
+                m.cameraRmsStartPx = cameraRms(r, truth: c.camera)
+                m.focalErrorStartPct = abs(r.fx / c.camera.fx - 1) * 100
+            }
+            if let r = reportedExtrinsic {
+                m.extrinsicRotStartDeg = (c.imuFromCamera.q.conjugate * r.q).normalized.angle * 180 / .pi
+                m.extrinsicPosStartCm = length(r.p - c.imuFromCamera.p) * 100
+            }
+        }
         m.positionEstimated = result.tracker.estimatesPosition
         // Pair poses with ground truth by stamp (both are in time order).
         var est: [PoseSample] = [], gt: [GroundTruthPose] = []
@@ -98,6 +144,7 @@ public enum Scorer {
         }
         if let s = result.secondsPerFrame { m.runtimeUsPerFrame = s * 1e6 }
         m.frames = est.count
+        m.healthyFraction = est.isEmpty ? 0 : Double(est.filter { $0.health == .good }.count) / Double(est.count)
         guard est.count >= 3, let first = firstFrame else { return m }
         m.durationS = Double(est.last!.t - est[0].t) * 1e-9
         m.initS = Double(est[0].t - first) * 1e-9
@@ -111,6 +158,12 @@ public enum Scorer {
         let cg = gp.reduce(V3.zero, +) / Double(gp.count)
         let spread = (gp.reduce(0) { $0 + dot($1 - cg, $1 - cg) } / Double(gp.count)).squareRoot()
         if spread > 0.02, a.scale > 1e-9 { m.scaleErrorPct = abs(1 / a.scale - 1) * 100 }
+        if spread > 0.02 {
+            let ce = ep.reduce(V3.zero, +) / Double(ep.count)
+            var num = 0.0, den = 0.0
+            for i in ep.indices { let g = gp[i] - cg; num += dot(a.q.rotate(ep[i] - ce), g); den += dot(g, g) }
+            if den > 0 { m.motionScaleErrorPct = abs(num / den - 1) * 100 }
+        }
 
         // RPE over 1 s: the pair partner is the pose nearest one second later (within 50 ms).
         var st = 0.0, sr = 0.0, pairs = 0, k = 0

@@ -9,6 +9,9 @@
 #   zsh Tools/vio_score.sh run --tracker rotation --runs --jobs 4    # the rotation filter's sweep (5 min x 11 scenarios x 5 seeds)
 #   zsh Tools/vio_score.sh check --tracker rotation --jobs 4         # its gate, against its own baseline
 #   zsh Tools/vio_score.sh inspect rot_room_seated --tracker rotation --seed 3   # one run over time
+#   zsh Tools/vio_score.sh run --tracker vio --runs --jobs 4         # the 6DoF filter's sweep (1 min x 12 scenarios x 5 seeds) and its plan targets
+#   zsh Tools/vio_score.sh check --tracker vio --jobs 4              # its gate, against its own baseline
+#   zsh Tools/vio_score.sh inspect vio_room_seated --tracker vio --seed 3 [--ideal | --keep td,lens,...]   # one run over time
 #   zsh Tools/vio_score.sh list | devices | help
 #   zsh Tools/vio_score.sh export <scenario> <out.jsonl> [--seed N] [--duration S]
 #   zsh Tools/vio_score.sh replay <trace.jsonl> [--out poses.jsonl] [--score]
@@ -19,6 +22,7 @@ SCRATCH=${AFTERGLOW_VIO_BUILD:-$HOME/Library/Developer/Afterglow/vio-build}
 BASE=$P/core/vio/Baselines/vio-baseline.json
 # Each tracker has its own suite and its own baseline: `--tracker rotation` anywhere in the arguments.
 [[ " $* " == *" --tracker rotation "* ]] && BASE=$P/core/vio/Baselines/vio-rotation-baseline.json
+[[ " $* " == *" --tracker vio "* ]] && BASE=$P/core/vio/Baselines/vio-6dof-baseline.json
 ARGS=()
 for a in "$@"; do
     if [[ "$a" != /* && "$a" != -* && ( -e "$a" || "$a" == *.jsonl ) ]]; then ARGS+=("${a:A}"); else ARGS+=("$a"); fi

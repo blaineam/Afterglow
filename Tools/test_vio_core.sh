@@ -12,6 +12,8 @@ swift test -Xswiftc -warnings-as-errors --scratch-path "$SCRATCH" || exit 1
 zsh "$P/Tools/vio_score.sh" check || exit 1
 # The rotation tracker's sweep: 55 five-minute runs, a few at a time (about 20 s of wall clock).
 zsh "$P/Tools/vio_score.sh" check --tracker rotation --jobs 4 || exit 1
+# The 6DoF tracker's sweep: 60 one-minute runs (about 15 s of wall clock).
+zsh "$P/Tools/vio_score.sh" check --tracker vio --jobs 4 || exit 1
 if [[ "${1:-}" == "--cmake" ]]; then
     cmake -S . -B "$SCRATCH/cmake" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build "$SCRATCH/cmake" || exit 1
 fi

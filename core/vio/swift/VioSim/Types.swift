@@ -119,4 +119,13 @@ public struct CalibrationEstimate: Equatable, Sendable {
     public var gyroBiasValid = false
     public var visualScale: Double? = nil       // see ag_calibration.visual_scale
     public var keyframes = 0, visualUpdates = 0, loopClosures = 0, relocalisations = 0
+    // 6DoF tracker only. The running camera and mounting estimates are given whether or not the
+    // tracker calls them valid yet (`camera` and `imuFromCamera` above are set only when it does).
+    public var cameraRaw: CameraIntrinsics? = nil
+    public var imuFromCameraRaw: RigidTransform? = nil
+    public var accelBias: V3? = nil
+    public var accelBiasValid = false
+    public var landmarks = 0, rememberedLandmarks = 0, zeroVelocityUpdates = 0
+    public var scaleSigma: Double? = nil
+    public var pixelSigma: Double? = nil
 }

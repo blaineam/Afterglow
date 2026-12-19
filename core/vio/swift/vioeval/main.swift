@@ -4,7 +4,7 @@ import Foundation
 import VioSim
 
 let help = """
-vioeval <command> [--tracker dead-reckoning|rotation] [--jobs N]
+vioeval <command> [--tracker dead-reckoning|rotation|vio] [--jobs N]
   run [--seeds 1,2,3] [--heldout] [--scenario name] [--duration S] [--runs]
                                                      the scorer's table: median (worst) over seeds; --runs lists every run
   inspect <scenario> [--seed N] [--duration S]       one run: heading error and the online estimates over time
@@ -17,7 +17,8 @@ vioeval <command> [--tracker dead-reckoning|rotation] [--jobs N]
   replay <trace.jsonl> [--out poses.jsonl] [--score] replay a trace through the tracker, twice; exit 1 if the two differ
   help
 The tracker picks the suite: dead-reckoning runs the 14 short scenarios, rotation the 11 five-minute ones
-(its exit target: heading error at the end under 0.5 deg, time offset within 5 ms). --jobs runs simulations
+(its exit target: heading error at the end under 0.5 deg, time offset within 5 ms), vio the 12 one-minute ones
+(its exit targets, on the seated scenarios: median ATE under 2 cm, scale error under 3%, no losses). --jobs runs simulations
 side by side (default 1); the numbers do not depend on it.
 Exit codes: 0 ok, 1 regression or non-deterministic replay, 2 usage, 3 unreadable input.
 """
@@ -71,7 +72,14 @@ case "run":
     let rows = Suite.run(tracker: tracker, seeds: seeds, only: only, duration: duration, measureRuntime: true, jobs: jobs)
     print("tracker: \(tracker.rawValue)   seeds: \(seeds.map(String.init).joined(separator: ","))   median (worst) over seeds; us/frame is wall clock, not gated")
     print(Suite.table(rows), terminator: "")
-    if listRuns {
+    if listRuns && tracker == .vio {
+        func f(_ x: Double?, _ digits: Int = 2) -> String { x.map { String(format: "%.\(digits)f", $0) } ?? "-" }
+        for r in rows {
+            for (k, m) in r.runs.enumerated() {
+                print("\(r.scenario) seed \(seeds[min(k, seeds.count - 1)]): ATE \(f(m.ateM * 100)) cm, scale \(f(m.scaleErrorPct)) % (estimate on truth \(f(m.motionScaleErrorPct)) %), RPE1s \(f(m.rpeTransM * 100)) cm \(f(m.rpeRotDeg)) deg, yaw end \(f(m.yawEndDeg)) deg, tilt \(f(m.tiltRmsDeg)) deg, td err \(f(m.tdErrorMs)) ms, losses \(m.lossCount), init \(f(m.initS)) s, good \(f(m.healthyFraction * 100, 0)) %, frames \(m.frames); lens \(f(m.cameraRmsStartPx)) -> \(f(m.cameraRmsPx)) px, focal \(f(m.focalErrorStartPct)) -> \(f(m.focalErrorPct)) %, mount \(f(m.extrinsicRotStartDeg)) -> \(f(m.extrinsicRotDeg)) deg, \(f(m.extrinsicPosStartCm)) -> \(f(m.extrinsicPosCm)) cm")
+            }
+        }
+    } else if listRuns {
         for r in rows {
             for (k, m) in r.runs.enumerated() {
                 print(String(format: "%@ seed %llu: yaw end %.3f max %.3f deg, tilt %.3f deg, td err %@ ms, losses %d, frames %d", r.scenario as NSString, seeds[min(k, seeds.count - 1)],
@@ -87,6 +95,101 @@ case "run":
         let worstYaw = all.compactMap(\.yawEndDeg).max() ?? .nan, worstTd = tdKnown.max() ?? .nan
         print(String(format: "exit target over %d runs: heading error at the end under 0.5 deg in %d (worst %.3f deg); time offset reported in %d, within 5 ms in %d (worst %.2f ms)",
                      all.count, yawOk, worstYaw, tdKnown.count, tdKnown.filter { $0 < 5 }.count, worstTd))
+    }
+    if tracker == .vio {
+        // The plan's M3 targets, counted over every run of the seated scenarios (not the medians alone).
+        // A run that never initialised scores no ATE: it counts as a miss, at infinity.
+        let seated = rows.filter { Suite.vioSeated.contains($0.scenario) }.flatMap(\.runs)
+        if !seated.isEmpty {
+            let ate = seated.map { $0.frames > 0 ? $0.ateM : .infinity }.sorted(), scale = seated.compactMap(\.scaleErrorPct).sorted(), td = seated.compactMap(\.tdErrorMs)
+            let mscale = seated.compactMap(\.motionScaleErrorPct).sorted()
+            print(String(format: "exit targets over %d seated runs (never initialised counts as a miss): ATE median %.2f cm (target under 2), under 2 cm in %d, worst %.2f cm; scale error median %.2f %%, under 3 %% in %d of %d, worst %.2f %%; no loss in %d; time offset reported in %d, within 10 ms in %d (worst %.2f ms)",
+                         seated.count, ate[ate.count / 2] * 100, ate.filter { $0 < 0.02 }.count, (ate.last ?? .nan) * 100,
+                         scale.isEmpty ? .nan : scale[scale.count / 2], scale.filter { $0 < 3 }.count, scale.count, scale.last ?? .nan,
+                         seated.filter { $0.lossCount == 0 }.count, td.count, td.filter { $0 < 10 }.count, td.max() ?? .nan))
+            print(String(format: "scale error with the estimate fitted to the truth (not inflated by drift): median %.2f %%, under 3 %% in %d of %d, worst %.2f %%",
+                         mscale.isEmpty ? .nan : mscale[mscale.count / 2], mscale.filter { $0 < 3 }.count, mscale.count, mscale.last ?? .nan))
+        }
+        let all = rows.flatMap(\.runs)
+        print("all \(all.count) runs: ATE under 2 cm in \(all.filter { $0.frames > 0 && $0.ateM < 0.02 }.count), no loss in \(all.filter { $0.lossCount == 0 }.count), never initialised in \(all.filter { $0.frames == 0 }.count)")
+    }
+case "inspect" where tracker == .vio:
+    // One run of the 6DoF tracker: what it reports and has learned, every few seconds.
+    let ideal = flag("--ideal"), keepList = option("--keep")
+    let seed = UInt64(option("--seed") ?? "1")
+    let duration = option("--duration").map { Double($0) ?? -1 }
+    guard args.count == 1, let seed, let i = scenarios.firstIndex(where: { $0.name == args[0] }) else { fail("inspect <scenario> [--seed N] [--duration S]", 2) }
+    var vcfg = Suite.config(tracker: tracker, scenario: i, seed: seed, duration: duration)
+    // --ideal: a device with no error at all; --device-only: ideal calibration reports, real noise.
+    if ideal { vcfg.device = Device.ideal() }
+    if let keep = keepList {
+        // Start from the ideal device and switch on the named error sources of the seed's device.
+        let real = Device.random(seed: vcfg.seed, rollingShutter: vcfg.rollingShutter)
+        var dv = Device.ideal(frameRateHz: real.frameRateHz, imuRateHz: real.imuRateHz)
+        dv.camera = real.camera; dv.reportedCamera = real.camera; dv.hfovDeg = real.hfovDeg
+        dv.headFromImu = real.headFromImu; dv.imuFromCamera = real.imuFromCamera; dv.reportedImuFromCamera = real.imuFromCamera; dv.featureCap = real.featureCap
+        for k in keep.split(separator: ",") {
+            switch k {
+            case "td": dv.tdS = real.tdS
+            case "lens": dv.reportedCamera = real.reportedCamera
+            case "mount": dv.reportedImuFromCamera = real.reportedImuFromCamera
+            case "bias": dv.gyroBias = real.gyroBias; dv.accelBias = real.accelBias; dv.gyroBiasWalk = real.gyroBiasWalk; dv.accelBiasWalk = real.accelBiasWalk
+            case "imunoise": dv.gyroNoise = real.gyroNoise; dv.accelNoise = real.accelNoise
+            case "pixel": dv.pixelNoise = real.pixelNoise; dv.outlierProbability = real.outlierProbability
+            case "loss": dv.trackLossProbability = real.trackLossProbability
+            case "timing": dv.frameJitterS = real.frameJitterS; dv.frameDropProbability = real.frameDropProbability; dv.dropBurst = real.dropBurst; dv.imuJitterFraction = real.imuJitterFraction; dv.epochNs = real.epochNs
+            default: fail("--keep wants any of td,lens,mount,bias,imunoise,pixel,loss,timing", 2)
+            }
+        }
+        vcfg.device = dv
+    }
+    let sim = Simulator.run(vcfg)
+    let d = sim.device
+    print(String(format: "device: frames %.1f Hz, imu %.1f Hz, td %.1f ms, hfov %.0f, %@, cap %d, px %.2f, rs %.1f ms, gyro bias %.4f, accel bias %.3f", d.frameRateHz, d.imuRateHz, d.tdS * 1000, d.hfovDeg,
+                 d.camera.model.rawValue as NSString, d.featureCap, d.pixelNoise, d.rollingShutterS * 1000, length(d.gyroBias), length(d.accelBias)))
+    guard let t = Tracker(kind: tracker, camera: sim.trace.header.camera, imuFromCamera: sim.trace.header.imuFromCamera) else { fail("tracker refused the configuration", 3) }
+    var pending: PoseSample?, last: (PoseSample, GroundTruthPose)?, estPath = 0.0, truePath = 0.0, nextPrint = 0.0, t0: Int64?
+    var est: [V3] = [], gts: [V3] = [], recentEst: [V3] = [], recentGt: [V3] = []
+    for e in sim.trace.events {
+        switch e {
+        case .imu(let s): t.push(s)
+        case .frame(let f): t.push(f); pending = t.pose(at: f.t)
+        case .thermal(_, let level): t.setThermal(level)
+        case .cost(_, let ns): t.reportFrameCost(ns: ns)
+        case .groundTruth(let g):
+            guard let p = pending else { continue }
+            if t0 == nil { t0 = p.t }
+            if let l = last { estPath += length(p.p - l.0.p); truePath += length(g.p - l.1.p) }
+            last = (p, g)
+            recentEst.append(p.p); recentGt.append(g.p)
+            if p.health != .initialising { est.append(p.p); gts.append(g.p) }
+            let now = Double(p.t - t0!) * 1e-9
+            if now >= nextPrint {
+                nextPrint += max(1, (duration ?? scenarios[i].duration) / 30)
+                let c = t.calibration
+                var ate = Double.nan
+                var fitScale = Double.nan, spread = Double.nan
+                if est.count >= 3 {
+                    let a = Scorer.align(estimate: est, truth: gts); ate = (zip(est, gts).reduce(0) { $0 + dot(a.apply($1.0) - $1.1, a.apply($1.0) - $1.1) } / Double(est.count)).squareRoot()
+                    fitScale = 1 / a.scale
+                    let cg = gts.reduce(V3.zero, +) / Double(gts.count)
+                    spread = (gts.reduce(0) { $0 + dot($1 - cg, $1 - cg) } / Double(gts.count)).squareRoot()
+                }
+                let cam = c.cameraRaw!, x = c.imuFromCameraRaw!
+                // Scale and tilt over the last stretch: the similarity fit of the recent positions.
+                let recent = min(recentEst.count, recentGt.count)
+                let scaleNow = recent >= 10 ? 1 / Scorer.align(estimate: recentEst, truth: recentGt).scale : .nan
+                recentEst.removeAll(keepingCapacity: true); recentGt.removeAll(keepingCapacity: true)
+                let up = V3(0, 0, 1)
+                let tilt = acos(max(-1, min(1, dot(g.q.conjugate.rotate(up), p.q.conjugate.rotate(up))))) * 180 / .pi
+                print(String(format: "t %5.1f h %d lm %2d mem %3d  scale %.3f tilt %.2f  ATE %.1f cm (fit scale %.3f, spread %.1f cm)  scale sd %.3f  px sd %.2f  td %+.1f (true %+.1f) ms  focal %+.2f %%  lens %.2f px  mount %.2f deg %.1f cm  bg err %.4f  ba err %.3f  recalls %d  still %d  restarts %d",
+                             now, p.health.rawValue, c.landmarks, c.rememberedLandmarks, scaleNow, tilt, ate * 100, fitScale, spread * 100, c.scaleSigma ?? 1, c.pixelSigma ?? 0,
+                             (c.tdRawS ?? 0) * 1000, d.tdS * 1000, (cam.fx / d.camera.fx - 1) * 100, Scorer.cameraRms(cam, truth: d.camera) ?? .nan,
+                             (d.imuFromCamera.q.conjugate * x.q).normalized.angle * 180 / .pi, length(x.p - d.imuFromCamera.p) * 100,
+                             length((c.gyroBias ?? .zero) - d.gyroBias), length((c.accelBias ?? .zero) - d.accelBias), c.loopClosures, c.zeroVelocityUpdates, c.relocalisations))
+                estPath = 0; truePath = 0
+            }
+        }
     }
 case "inspect":
     // One run, with the heading error and what the tracker has learned, every few seconds.
@@ -178,7 +281,7 @@ case "replay":
         let gt = trace.groundTruth
         guard !gt.isEmpty else { fail("no ground truth in \(args[0]): nothing to score", 3) }
         let timed = Replay.run(trace, tracker: tracker, measureRuntime: true)!
-        print(Suite.table([Suite.Row(scenario: trace.header.scenario, runs: [Scorer.score(timed, groundTruth: gt, truth: trace.header.truth)])]), terminator: "")
+        print(Suite.table([Suite.Row(scenario: trace.header.scenario, runs: [Scorer.score(timed, groundTruth: gt, truth: trace.header.truth, reportedCamera: trace.header.camera, reportedExtrinsic: trace.header.imuFromCamera)])]), terminator: "")
     }
 case "help", "--help", "-h":
     print(help)

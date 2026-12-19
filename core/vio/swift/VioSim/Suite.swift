@@ -52,10 +52,29 @@ public enum Suite {
         Scenario(name: "rot_far_standing", scene: .far, motion: .standingSway, duration: 300, what: "everything 8 to 30 m away"),
         Scenario(name: "rot_room_seated_rolling", scene: .room, motion: .seatedLook, duration: 300, rollingShutter: true, what: "rolling shutter, 5 to 30 ms readout"),
     ]
-    /// Scenario index offset of the rotation sweep, so its devices differ from the first suite's.
-    static let rotationIndexBase = 100
-    public static func scenarios(for tracker: TrackerKind) -> [Scenario] { tracker == .rotation ? rotationScenarios : scenarios }
-    static func indexBase(for tracker: TrackerKind) -> Int { tracker == .rotation ? rotationIndexBase : 0 }
+    /// The 6DoF tracker's sweep (plan M3): one simulated minute each, a random device per seed.
+    /// The exit targets are on the seated scenarios: median `ateM` under 0.02, `scaleErrorPct`
+    /// under 3, no losses.
+    public static let vioScenarios: [Scenario] = [
+        Scenario(name: "vio_room_seated", scene: .room, motion: .seatedLook, duration: 60, what: "seated, looking around a furnished room"),
+        Scenario(name: "vio_room_seated_hands", scene: .room, motion: .seatedLook, duration: 60, hands: true, what: "seated, two moving hands in view"),
+        Scenario(name: "vio_near_seated", scene: .near, motion: .seatedLook, duration: 60, what: "seated at a desk 0.3 to 0.9 m away"),
+        Scenario(name: "vio_room_seated_rolling", scene: .room, motion: .seatedLook, duration: 60, rollingShutter: true, what: "seated, rolling shutter of 5 to 30 ms (not modelled by the tracker)"),
+        Scenario(name: "vio_room_standing", scene: .room, motion: .standingSway, duration: 60, what: "standing, swaying a few centimetres"),
+        Scenario(name: "vio_room_mixed", scene: .room, motion: .mixed, duration: 60, what: "still, look, lean forward and back, fast turns"),
+        Scenario(name: "vio_room_fast_turns", scene: .room, motion: .fastTurns, duration: 60, what: "head turns at 150 to 300 deg/s"),
+        Scenario(name: "vio_room_walk", scene: .room, motion: .walk, duration: 60, what: "walking a small circle: tens of metres of path"),
+        Scenario(name: "vio_room_still", scene: .room, motion: .still, duration: 60, what: "holding still: no parallax, scale not observable"),
+        Scenario(name: "vio_lowtexture_seated", scene: .lowTexture, motion: .seatedLook, duration: 60, what: "blank walls, one small textured patch"),
+        Scenario(name: "vio_far_standing", scene: .far, motion: .standingSway, duration: 60, what: "everything 8 to 30 m away: almost no parallax"),
+        Scenario(name: "vio_room_seated_thermal", scene: .room, motion: .seatedLook, duration: 60, thermalRamp: true, what: "seated, thermal level rises to serious"),
+    ]
+    /// The scenarios the plan's M3 targets are counted on.
+    public static let vioSeated = ["vio_room_seated", "vio_room_seated_hands", "vio_near_seated", "vio_room_seated_thermal"]
+    /// Scenario index offsets, so each sweep's devices differ from the others'.
+    static let rotationIndexBase = 100, vioIndexBase = 200
+    public static func scenarios(for tracker: TrackerKind) -> [Scenario] { tracker == .rotation ? rotationScenarios : tracker == .vio ? vioScenarios : scenarios }
+    static func indexBase(for tracker: TrackerKind) -> Int { tracker == .rotation ? rotationIndexBase : tracker == .vio ? vioIndexBase : 0 }
 
     public static let defaultSeeds: [UInt64] = [1, 2, 3, 4, 5]
     /// Seeds no baseline or tuning run uses, for checking that a change generalises.
@@ -90,7 +109,8 @@ public enum Suite {
     public static func runOne(tracker: TrackerKind, scenario index: Int, seed: UInt64, duration: Double? = nil, measureRuntime: Bool = false) -> Metrics? {
         let sim = Simulator.run(config(tracker: tracker, scenario: index, seed: seed, duration: duration))
         guard let r = Replay.run(sim.trace, tracker: tracker, measureRuntime: measureRuntime) else { return nil }
-        return Scorer.score(r, groundTruth: sim.trace.groundTruth, truth: sim.trace.header.truth)
+        return Scorer.score(r, groundTruth: sim.trace.groundTruth, truth: sim.trace.header.truth,
+                            reportedCamera: sim.trace.header.camera, reportedExtrinsic: sim.trace.header.imuFromCamera)
     }
 
     /// Every scenario of the tracker's suite over the seeds. `jobs` runs that many simulations

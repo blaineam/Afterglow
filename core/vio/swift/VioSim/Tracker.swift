@@ -7,7 +7,9 @@ public enum TrackerKind: String, Sendable, CaseIterable {
     case deadReckoning = "dead-reckoning"
     /// Orientation only: gyro held by the camera (plan M2). Position is not estimated.
     case rotation = "rotation"
-    var abi: Int32 { self == .rotation ? Int32(AG_TRACKER_ROTATION) : Int32(AG_TRACKER_DEAD_RECKONING) }
+    /// 6DoF from one camera and the IMU (plan M3).
+    case vio = "vio"
+    var abi: Int32 { self == .vio ? Int32(AG_TRACKER_VIO) : self == .rotation ? Int32(AG_TRACKER_ROTATION) : Int32(AG_TRACKER_DEAD_RECKONING) }
     public var estimatesPosition: Bool { self != .rotation }
 }
 
@@ -16,9 +18,11 @@ public final class Tracker {
     public let kind: TrackerKind
 
     /// `camera` and `imuFromCamera` are the platform's report: a starting guess, not truth.
-    public init?(kind: TrackerKind = .deadReckoning, camera: CameraIntrinsics, imuFromCamera: RigidTransform) {
+    /// `timeBudgetShare`: the part of a frame interval the tracker may spend (nil = the default).
+    public init?(kind: TrackerKind = .deadReckoning, camera: CameraIntrinsics, imuFromCamera: RigidTransform, timeBudgetShare: Double? = nil) {
         var c = ag_default_config()
         c.tracker = kind.abi
+        if let timeBudgetShare { c.time_budget_share = timeBudgetShare }
         c.camera = camera.abi
         c.imu_from_camera = Tracker.abi(imuFromCamera)
         guard let h = ag_create(&c) else { return nil }
@@ -70,21 +74,26 @@ public final class Tracker {
         e.imuRateHz = c.imu_rate_hz; e.frameRateHz = c.frame_rate_hz
         e.frameDropFraction = c.frame_drop_fraction; e.frameJitterS = c.frame_jitter_s
         if c.td_valid != 0 { e.tdS = c.td_s }
-        if kind == .rotation {
+        if kind != .deadReckoning {
             e.tdRawS = c.td_s; e.tdSigmaS = c.td_sigma_s
             e.gyroBias = V3(c.gyro_bias.0, c.gyro_bias.1, c.gyro_bias.2); e.gyroBiasValid = c.gyro_bias_valid != 0
             e.visualScale = c.visual_scale
             e.keyframes = Int(c.keyframes); e.visualUpdates = Int(c.visual_updates)
             e.loopClosures = Int(c.loop_closures); e.relocalisations = Int(c.relocalisations)
         }
-        if c.camera_valid != 0 {
-            let d = withUnsafeBytes(of: c.camera.dist) { Array($0.bindMemory(to: Double.self)) }
-            e.camera = CameraIntrinsics(model: c.camera.model == Int32(AG_CAMERA_RADTAN) ? .radtan : .kannalaBrandt, width: Int(c.camera.width), height: Int(c.camera.height),
-                                        fx: c.camera.fx, fy: c.camera.fy, cx: c.camera.cx, cy: c.camera.cy, dist: d)
-        }
-        if c.extrinsic_valid != 0 {
-            let t = c.imu_from_camera
-            e.imuFromCamera = RigidTransform(q: Quat(x: t.q.0, y: t.q.1, z: t.q.2, w: t.q.3), p: V3(t.p.0, t.p.1, t.p.2))
+        let d = withUnsafeBytes(of: c.camera.dist) { Array($0.bindMemory(to: Double.self)) }
+        let cam = CameraIntrinsics(model: c.camera.model == Int32(AG_CAMERA_RADTAN) ? .radtan : .kannalaBrandt, width: Int(c.camera.width), height: Int(c.camera.height),
+                                   fx: c.camera.fx, fy: c.camera.fy, cx: c.camera.cx, cy: c.camera.cy, dist: d)
+        let x = c.imu_from_camera
+        let extrinsic = RigidTransform(q: Quat(x: x.q.0, y: x.q.1, z: x.q.2, w: x.q.3), p: V3(x.p.0, x.p.1, x.p.2))
+        if c.camera_valid != 0 { e.camera = cam }
+        if c.extrinsic_valid != 0 { e.imuFromCamera = extrinsic }
+        if kind == .vio {
+            e.cameraRaw = cam; e.imuFromCameraRaw = extrinsic
+            e.accelBias = V3(c.accel_bias.0, c.accel_bias.1, c.accel_bias.2); e.accelBiasValid = c.accel_bias_valid != 0
+            e.landmarks = Int(c.landmarks); e.rememberedLandmarks = Int(c.remembered_landmarks)
+            e.zeroVelocityUpdates = Int(c.zero_velocity_updates)
+            e.scaleSigma = c.scale_sigma; e.pixelSigma = c.pixel_sigma
         }
         e.featureBudget = Int(c.feature_budget); e.updateDivisor = Int(c.update_divisor)
         e.thermal = Int(c.thermal); e.rejectedSamples = Int(c.rejected_samples)
@@ -115,6 +124,9 @@ public struct ReplayResult: Equatable, Sendable {
         if tracker == .rotation, let b = c.gyroBias {
             extra = ",\"tdRaw\":\(num(c.tdRawS ?? 0)),\"tdSigma\":\(num(c.tdSigmaS ?? 0)),\"gyroBias\":\(arr(b)),\"gyroBiasValid\":\(c.gyroBiasValid),\"visualScale\":\(num(c.visualScale ?? 0)),\"extrinsicQ\":\(c.imuFromCamera.map { arr($0.q) } ?? "null"),\"keyframes\":\(c.keyframes),\"visualUpdates\":\(c.visualUpdates),\"loopClosures\":\(c.loopClosures),\"relocalisations\":\(c.relocalisations)"
         }
+        if tracker == .vio, let cam = c.cameraRaw, let x = c.imuFromCameraRaw, let bg = c.gyroBias, let ba = c.accelBias {
+            extra = ",\"tdRaw\":\(num(c.tdRawS ?? 0)),\"tdSigma\":\(num(c.tdSigmaS ?? 0)),\"gyroBias\":\(arr(bg)),\"accelBias\":\(arr(ba)),\"camera\":[\(([cam.fx, cam.fy, cam.cx, cam.cy] + cam.dist.prefix(4)).map(num).joined(separator: ","))],\"extrinsicQ\":\(arr(x.q)),\"extrinsicP\":\(arr(x.p)),\"landmarks\":\(c.landmarks),\"remembered\":\(c.rememberedLandmarks),\"scaleSigma\":\(num(c.scaleSigma ?? 1)),\"pixelSigma\":\(num(c.pixelSigma ?? 0)),\"visualUpdates\":\(c.visualUpdates),\"recalls\":\(c.loopClosures),\"restarts\":\(c.relocalisations),\"zeroVelocity\":\(c.zeroVelocityUpdates)"
+        }
         out += "{\"type\":\"calibration\",\"imuHz\":\(num(c.imuRateHz)),\"frameHz\":\(num(c.frameRateHz)),\"frameDrop\":\(num(c.frameDropFraction)),\"frameJitter\":\(num(c.frameJitterS)),\"td\":\(c.tdS.map(num) ?? "null"),\"featureBudget\":\(c.featureBudget),\"updateDivisor\":\(c.updateDivisor),\"thermal\":\(c.thermal),\"rejected\":\(c.rejectedSamples)\(extra)}\n"
         return out
     }
@@ -123,8 +135,8 @@ public struct ReplayResult: Equatable, Sendable {
 public enum Replay {
     /// Feeds the trace to a fresh tracker in file order. Ground truth lines are skipped: the
     /// tracker never sees them. Returns nil if the tracker refuses the header's configuration.
-    public static func run(_ trace: VioTrace, tracker kind: TrackerKind = .deadReckoning, measureRuntime: Bool = false) -> ReplayResult? {
-        guard let tracker = Tracker(kind: kind, camera: trace.header.camera, imuFromCamera: trace.header.imuFromCamera) else { return nil }
+    public static func run(_ trace: VioTrace, tracker kind: TrackerKind = .deadReckoning, measureRuntime: Bool = false, timeBudgetShare: Double? = nil) -> ReplayResult? {
+        guard let tracker = Tracker(kind: kind, camera: trace.header.camera, imuFromCamera: trace.header.imuFromCamera, timeBudgetShare: timeBudgetShare) else { return nil }
         var poses: [PoseSample] = []
         let clock = ContinuousClock()
         var spent = Duration.zero
