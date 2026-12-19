@@ -3,7 +3,7 @@ import QuartzCore
 import SwiftUI
 
 /// The settings as a window of rows: each a name, a value and − and +, plus toggles. Display,
-/// tracking, hands, browser text, the lock. The toolbar keeps the quick toggles.
+/// tracking (including the own tracker's switch, experimental), hands, browser text, the lock. The toolbar keeps the quick toggles.
 @MainActor
 final class SettingsWindow {
     let panel: ScenePanel
@@ -28,7 +28,7 @@ final class SettingsWindow {
 
     /// The panel's size in pixels: the rows below are laid out in these units (they were fractions of 1100 before the recording rows).
     static let pixelWidth: CGFloat = 1400
-    static let pixelHeight: CGFloat = 1320
+    static let pixelHeight: CGFloat = 1530
     /// The window's shape, for the renderer to open it with.
     static let aspect = Float(pixelWidth / pixelHeight)
 
@@ -72,18 +72,23 @@ final class SettingsWindow {
             ("phone", String(localized: "Phone view"), settings.phoneView),
             ("passcode", String(localized: "Passcode"), hasPasscode()),
             ("trackrec", String(localized: "Record hand traces"), settings.trackRecording),
+            // The own visual-inertial tracker instead of ARKit (off by default; experimental).
+            ("tracker", String(localized: "Own tracker"), settings.ownTracker),
         ]
         for (i, (id, label, on)) in toggles.enumerated() {
             m.append(.init(id: "toggle:\(id)", rect: CGRect(x: 0.03 + CGFloat(i % 2) * 0.485, y: y(660 + CGFloat(i / 2) * 104.5), width: 0.465, height: y(96.8)),
                            label: label, wide: true, style: .row, value: on ? String(localized: "On") : String(localized: "Off"), accent: on))
         }
+        // What the own tracker's switch means, under it: a line that only shows.
+        m.append(.init(id: "caption:tracker", rect: CGRect(x: 0.05, y: y(660 + 5 * 104.5), width: 0.92, height: y(96.8)),
+                       label: String(localized: "Own tracker is experimental. Off uses ARKit."), style: .label))
         // The recording's files: how many and how big (a row that only shows), then share and delete (Documents/HandTraces, also in Files).
         let saved = recording?.summary ?? "-"
-        m.append(.init(id: "traces:info", rect: CGRect(x: 0.03 + 0.485, y: y(660 + 4 * 104.5), width: 0.465, height: y(96.8)),
+        m.append(.init(id: "traces:info", rect: CGRect(x: 0.03, y: y(660 + 6 * 104.5), width: 0.95, height: y(96.8)),
                        label: String(localized: "Saved traces"), wide: true, style: .row, value: saved))
-        m.append(.init(id: "traces:share", rect: CGRect(x: 0.03, y: y(660 + 5 * 104.5), width: 0.465, height: y(96.8)),
+        m.append(.init(id: "traces:share", rect: CGRect(x: 0.03, y: y(660 + 7 * 104.5), width: 0.465, height: y(96.8)),
                        label: shareNote ?? String(localized: "Share traces"), wide: true, icon: "square.and.arrow.up", style: .row, accent: shareNote != nil))
-        m.append(.init(id: "traces:delete", rect: CGRect(x: 0.03 + 0.485, y: y(660 + 5 * 104.5), width: 0.465, height: y(96.8)),
+        m.append(.init(id: "traces:delete", rect: CGRect(x: 0.03 + 0.485, y: y(660 + 7 * 104.5), width: 0.465, height: y(96.8)),
                        label: confirmingDelete ? String(localized: "Tap again to delete") : String(localized: "Delete traces"), wide: true, icon: "trash",
                        style: .row, accent: confirmingDelete))
         panel.set(buttons: m, version: "settings|\(rows.map { $0.2 }.joined())|\(toggles.map { "\($0.2)" }.joined())|\(saved)|\(confirmingDelete)|\(shareNote ?? "")")
@@ -113,6 +118,7 @@ final class SettingsWindow {
         case "toggle:phone": settings.phoneView.toggle()
         case "toggle:passcode": if hasPasscode() { onRemovePasscode?() } else { onSetPasscode?() }
         case "toggle:trackrec": settings.trackRecording.toggle()
+        case "toggle:tracker": settings.ownTracker.toggle()
         case "traces:share":
             switch onShareTraces?() {
             case .presented: shareNote = String(localized: "Sheet is on the phone screen")

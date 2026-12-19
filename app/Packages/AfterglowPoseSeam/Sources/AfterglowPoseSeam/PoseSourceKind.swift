@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/// Where the head pose comes from. ARKit stays the default and nothing changes unless the hidden
-/// launch option `poseSource 2` asks for the own tracker.
+/// Where the head pose comes from. ARKit stays the default and nothing changes unless the own
+/// tracker is asked for: by the Settings window's switch (off by default, saved) or by the hidden
+/// developer launch option `poseSource 2`.
 public enum PoseSourceKind: Int, Sendable, CaseIterable, CustomStringConvertible {
     /// ARKit world tracking (6DoF), the default.
     case arkit = 0
@@ -18,12 +19,13 @@ public enum PoseSourceKind: Int, Sendable, CaseIterable, CustomStringConvertible
         }
     }
 
-    /// The source to run. `requested` is the launch option (nil or 0: none, follow the DoF
-    /// setting exactly as before; 2: the own tracker whatever the DoF setting says, so the app's
-    /// forced 6DoF/3DoF swaps do not restart it; anything else is ignored). `degreesOfFreedom`
-    /// is the saved setting: 3 picks the ultra-wide 3DoF source, anything else ARKit.
-    public static func resolve(requested: Int?, degreesOfFreedom: Int) -> PoseSourceKind {
-        if requested == PoseSourceKind.vio.rawValue { return .vio }
+    /// The source to run. `requested` is the launch option (nil or 0: none; 2: the own tracker;
+    /// anything else is ignored). `ownTracker` is the saved switch (off by default). Either one
+    /// runs the own tracker whatever the DoF setting says, so the app's forced 6DoF/3DoF swaps
+    /// do not restart it. Otherwise `degreesOfFreedom`, the saved setting, decides exactly as
+    /// before: 3 picks the ultra-wide 3DoF source, anything else ARKit.
+    public static func resolve(requested: Int?, degreesOfFreedom: Int, ownTracker: Bool = false) -> PoseSourceKind {
+        if requested == PoseSourceKind.vio.rawValue || ownTracker { return .vio }
         return degreesOfFreedom == 3 ? .ultraWide3DoF : .arkit
     }
 }

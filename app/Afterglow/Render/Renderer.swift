@@ -146,9 +146,9 @@ final class Renderer {
     private(set) var source: CameraSource
     private var sourceKind = PoseSourceKind.arkit
     /// The source the settings ask for now (ARKit for 6DoF, the ultra-wide for 3DoF, or the own
-    /// tracker when the hidden launch option asks, whatever the DoF).
+    /// tracker when its switch or the hidden launch option asks, whatever the DoF).
     private var wantedSourceKind: PoseSourceKind {
-        PoseSourceKind.resolve(requested: settings.poseSourceOption, degreesOfFreedom: settings.degreesOfFreedom)
+        PoseSourceKind.resolve(requested: settings.poseSourceOption, degreesOfFreedom: settings.degreesOfFreedom, ownTracker: settings.ownTracker)
     }
     let settings: Settings
     let thermal: ThermalLog
@@ -180,7 +180,7 @@ final class Renderer {
                                    screenHeightMeters: screen.heightMeters)
         self.cameraToEyes = SIMD3<Float>(settings.cameraToEyesMm) / 1000
         let hands = settings.hands ? HandTracker(hertz: settings.handHz, useDepth: settings.handDepth) : nil
-        let kind = PoseSourceKind.resolve(requested: settings.poseSourceOption, degreesOfFreedom: settings.degreesOfFreedom)
+        let kind = PoseSourceKind.resolve(requested: settings.poseSourceOption, degreesOfFreedom: settings.degreesOfFreedom, ownTracker: settings.ownTracker)
         self.source = Self.makeSource(kind, device: device, hands: hands, settings: settings)
         self.sourceKind = kind
         if hands != nil { handRecording = HandRecording(settings: settings, tracker: hands, device: device) }
@@ -644,7 +644,7 @@ final class Renderer {
             let hands = source.hands
             sourceKind = wantedSourceKind
             source = Self.makeSource(sourceKind, device: device, hands: hands, settings: settings)
-            log("[Pose] Switched to \(source.degreesOfFreedom)DoF (\(source.cameraName) camera)")
+            log("[Pose] Switched to \(sourceKind) (\(source.degreesOfFreedom)DoF, \(source.cameraName) camera)")
             wireSource()
             // The new tracker has its own frame: once its first poses are in, the windows and
             // any WebXR session are hung again round the way the head faces.

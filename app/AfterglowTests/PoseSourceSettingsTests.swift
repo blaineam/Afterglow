@@ -1,3 +1,4 @@
+import Metal
 import XCTest
 import simd
 import AfterglowPoseSeam
@@ -14,7 +15,23 @@ final class PoseSourceSettingsTests: XCTestCase {
         XCTAssertNil(s.poseSourceOption)
         XCTAssertFalse(s.vioTrace)
         XCTAssertFalse(s.vioTracePixels)
-        XCTAssertEqual(PoseSourceKind.resolve(requested: s.poseSourceOption, degreesOfFreedom: s.degreesOfFreedom), .arkit)
+        XCTAssertFalse(s.ownTracker, "the own tracker's switch is off by default")
+        XCTAssertEqual(PoseSourceKind.resolve(requested: s.poseSourceOption, degreesOfFreedom: s.degreesOfFreedom, ownTracker: s.ownTracker), .arkit)
+    }
+
+    /// The switch picks the own tracker, and the Settings window's row flips it.
+    func testTheSwitchSelectsTheOwnTracker() throws {
+        let s = Settings(launchOptions: [:], persist: false)
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        let window = SettingsWindow(device: device, settings: s)
+        window.press("toggle:tracker")
+        XCTAssertTrue(s.ownTracker)
+        XCTAssertEqual(PoseSourceKind.resolve(requested: s.poseSourceOption, degreesOfFreedom: s.degreesOfFreedom, ownTracker: s.ownTracker), .vio)
+        window.press("toggle:tracker")
+        XCTAssertFalse(s.ownTracker)
+        XCTAssertEqual(PoseSourceKind.resolve(requested: s.poseSourceOption, degreesOfFreedom: s.degreesOfFreedom, ownTracker: s.ownTracker), .arkit)
+        let on = Settings(launchOptions: ["ownTracker": "1"], persist: false)
+        XCTAssertTrue(on.ownTracker)
     }
 
     func testTheDoFSettingStillPicksTheUltraWide() {

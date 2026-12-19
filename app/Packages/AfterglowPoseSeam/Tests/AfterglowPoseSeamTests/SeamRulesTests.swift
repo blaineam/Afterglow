@@ -55,6 +55,18 @@ final class SourceChoiceTests: XCTestCase {
         XCTAssertEqual(PoseSourceKind.resolve(requested: 2, degreesOfFreedom: 3), .vio, "forced DoF swaps keep the tracker")
     }
 
+    /// The Settings switch (off by default) selects the own tracker; off, nothing changes.
+    func testTheSwitchSelectsTheOwnTrackerAndOffChangesNothing() {
+        for dof in [3, 6] {
+            for requested in [nil, 0, 1, 7] as [Int?] {
+                XCTAssertEqual(PoseSourceKind.resolve(requested: requested, degreesOfFreedom: dof, ownTracker: false),
+                               PoseSourceKind.resolve(requested: requested, degreesOfFreedom: dof))
+                XCTAssertEqual(PoseSourceKind.resolve(requested: requested, degreesOfFreedom: dof, ownTracker: true), .vio)
+            }
+            XCTAssertEqual(PoseSourceKind.resolve(requested: 2, degreesOfFreedom: dof, ownTracker: false), .vio, "the developer option still works")
+        }
+    }
+
     func testCameraFallsBackToTheWideWithoutAnUltraWide() {
         XCTAssertEqual(TrackerCamera.choose(hasUltraWide: true, hasWide: true), .ultraWide)
         XCTAssertEqual(TrackerCamera.choose(hasUltraWide: false, hasWide: true), .wide)
