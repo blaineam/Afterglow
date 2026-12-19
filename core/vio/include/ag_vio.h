@@ -152,13 +152,17 @@ void ag_destroy(ag_vio *h);
 void ag_reset(ag_vio *h);                              // forget the state, keep the config
 
 // Inputs. IMU and frames each in non-decreasing time order; the two streams may interleave in
-// any order. Returns AG_OK or an AG_ERR_*; a refused sample changes nothing but the counter.
+// any order, as long as the IMU is no more than about 0.5 s behind the frames (the 6DoF filter
+// holds frames waiting for the IMU that long, at most 32 of them, and drops older ones).
+// Returns AG_OK or an AG_ERR_*; a refused sample changes nothing but the counter.
 int ag_push_imu(ag_vio *h, int64_t t_ns, const double gyro_rad_s[3], const double accel_m_s2[3]);
 int ag_push_features(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t count, const ag_feature *features);
 int ag_push_image(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t width, int32_t height,
                   int32_t stride, const uint8_t *luma);
 int ag_set_thermal(ag_vio *h, int32_t level);
 // The platform measures how long the last frame's processing took (the core has no clock).
+// Report it after every ag_push_features; a report for a frame the budget skipped (see
+// update_divisor) is ignored, so skipped frames never count as cheap ones.
 int ag_report_frame_cost(ag_vio *h, int64_t cost_ns);
 
 // Outputs.

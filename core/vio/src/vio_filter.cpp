@@ -31,8 +31,13 @@ const double kFreeAccel = 1.0;                 // map units/s^2/sqrt(Hz): the he
 const double kAlignWindowS = 4.0, kAlignMinSpanS = 1.0, kAlignSpacingS = 0.02;
 const int kAlignMinFrames = 16;
 const double kAlignRelSd = 0.05;               // the scale found must be this sharp (relative, one sigma, as the fit sees it)
-const double kAlignInflate = 3.0;              // the fit's errors are not white: what the filter is told is this much wider
-const double kAlignedTiltSd = 0.01;            // rad, floor of the tilt uncertainty after the fit  // map units per metre: nearly unknown at the start
+// The fit's rows are running double integrals from one start, so their errors are correlated
+// (an integrated random walk), not white. Least squares then understates its own uncertainty by
+// a factor that depends on the motion. The variance the filter is told is corrected by the
+// residuals' own lag-one correlation (an effective number of independent rows), never by less
+// than kAlignInflate and at most by kAlignMaxInflate (both factors on the sigma).
+const double kAlignInflate = 3.0, kAlignMaxInflate = 30.0;
+const double kAlignedTiltSd = 0.01;            // rad, floor of the tilt uncertainty after the fit
 const double kKappaWalk = 2e-3;                // relative/sqrt(s): the map's own unit creeps as landmarks come and go
 const double kGyroBiasSd = 0.02, kAccelBiasSd = 0.1, kTdSd = 0.03;
 const double kExtrinsicRotSd = 0.05, kExtrinsicPosSd = 0.04;
@@ -46,20 +51,27 @@ const double kBoundSigmas = 3.0;               // an intrinsic stays within this
 // one (kRhoUnitSd is only there to keep the arithmetic regular). Every later point gets the
 // mean inverse depth of the map's points, give or take an individual spread (kRhoSpread,
 // relative), and is correlated with them. So no point brings information about metric scale.
-// After a restart the unit is already fixed by kappa, and the first point's depth in it is
-// only roughly what the map's was (kRhoRestartSd).
-const double kRhoUnitSd = 0.05, kRhoSpread = 0.7, kRhoRestartSd = 0.5;
+// A restart starts a new map with a new unit in the same way (metric scale is found again).
+const double kRhoUnitSd = 0.05, kRhoSpread = 0.7;
 const double kRhoMin = 1e-3;
 const double kBearingSd = 0.3;                 // prior width of a new landmark's image-plane coordinates
 const double kMinForward = 0.15;               // a new landmark must be this far in front (z of the unit bearing)
 const double kGate = 13.8;                     // chi-square, 2 degrees of freedom, 99.9%
 const int64_t kProbationNs = 250000000;
 const int kProbationHits = 3;
+// A landmark refused on consecutive frames for this long (and at least this many frames) is
+// dropped and its track refused: a time, so that a 60 Hz camera does not lose its map faster
+// than a 24 Hz one.
+const int64_t kStrikeNs = 60000000, kProbationStrikeNs = 30000000;
 const int kStrikesOut = 3, kProbationStrikesOut = 2;
-const double kPixelSdMin = 0.2, kPixelSdMax = 4.0, kPixelSdTau = 2.0;  // px, px, s
+// Pixel noise bounds, in pixels of a 640-wide image: scaled to the image the device delivers
+// (pixelScale_), so that the same angular noise means the same thing at any resolution.
+const double kPixelSdStart = 1.0, kPixelSdMin = 0.2, kPixelSdMax = 4.0, kPixelSdTau = 2.0;  // px, px, px, s
+const double kPixelRefWidth = 640.0;
+const int64_t kPendingNs = 500000000;          // a frame waits at most this long (behind the newest) for the IMU
 // Memory of landmarks that left
 const double kRememberRelDepth = 0.25;         // only points whose depth is known this well
-const double kRecallRadiusSigmas = 3.0, kRecallRadiusMin = 3.0;  // px
+const double kRecallRadiusSigmas = 3.0, kRecallRadiusMin = 3.0;  // px (of a 640-wide image)
 const int kRecallHits = 3;
 const bool kRecall = false;
 // Stillness
@@ -125,6 +137,7 @@ void applyF(double M[16][16], double dt, const Mat3 &R, Vec3 Rf, Vec3 a, double 
 
 // MARK: Setup
 
+
 void VioFilter::configure(const ag_camera &camera, Quat imuFromCameraQ, Vec3 imuFromCameraP, double tdGuessS) {
     cam0_ = camera;
     qicConfig_ = normalized(imuFromCameraQ);
@@ -171,8 +184,9 @@ void VioFilter::reset() {
     for (int i = 0; i < kMemory; ++i) memory_[i] = Memory();
     memoryNext_ = 0;
     for (int i = 0; i < kCandidates; ++i) cand_[i] = Candidate();
-    pixelSd_ = 1.0;
-    rhoTypical_ = 0;
+    pixelScale_ = cam0_.width > 0 ? double(cam0_.width) / kPixelRefWidth : 1.0;
+    pixelSd_ = kPixelSdStart * pixelScale_;
+    framesDropped_ = 0;
     stillSince_ = 0;
     still_ = false;
     health_ = AG_HEALTH_INITIALISING;
@@ -241,8 +255,7 @@ void VioFilter::restart(int64_t t) {
         Nav keep;
         nav_ = keep;
         kappa_ = kKappaStart;
-        rhoTypical_ = 0;
-        bg_ = ba_ = Vec3();
+            bg_ = ba_ = Vec3();
         td_ = tdConfig_;
         qic_ = qicConfig_;
         pic_ = picConfig_;
@@ -251,13 +264,16 @@ void VioFilter::restart(int64_t t) {
         priors(false);
     } else {
         priors(true);
+        // Until scale is found again the state's position is the camera's (no lever arm).
+        if (aligned_) nav_.p = nav_.p + (toMat(nav_.q) * pic_) * kappa_;
     }
     // Scale is found again from the start: the new map has its own unit.
     nav_.p = nav_.p * (kKappaStart / kappa_);
     kappa_ = kKappaStart;
     for (int k = 0; k < kN; ++k) P_[iK * kN + k] = P_[k * kN + iK] = 0;
     P_[iK * kN + iK] = kKappaSd * kKappaSd;
-    rhoTypical_ = 0;
+    // The velocity prior in the new unit (priors() ran with the old map's kappa).
+    for (int k = 0; k < 3; ++k) P_[(iV + k) * kN + iV + k] = kVelocitySd * kVelocitySd * kappa_ * kappa_;
     aligned_ = false;
     alignHead_ = alignCount_ = 0;
     acc_ = Align();
@@ -387,6 +403,11 @@ void VioFilter::propagateTo(int64_t tc) {
         for (int i = 0; i < kNav; ++i)
             for (int j = i + 1; j < kNav; ++j) std::swap(Qa_[i][j], Qa_[j][i]);
         applyF(Qa_, dt, R, Rf, a, kappa);
+        navStep(nav_, dt, w, f, kappa);
+        // Walking back (the time offset estimate moved the capture time before the state):
+        // the transition is undone, no noise is taken away.
+        if (dt < 0) return;
+        accDt_ += dt;
         // White noise, plus what a straight line between two samples misses of the signal.
         double qg = kGyroNoise * kGyroNoise * dt + 0.0625 * dot(dw, dw) * dt * dt;
         double qa = aligned_ ? (kAccelNoise * kAccelNoise * dt + 0.0625 * dot(df, df) * dt * dt) * kappa_ * kappa_ : kFreeAccel * kFreeAccel * dt;
@@ -397,8 +418,6 @@ void VioFilter::propagateTo(int64_t tc) {
             Qa_[iBa + k][iBa + k] += kAccelBiasWalk * kAccelBiasWalk * dt;
         }
         if (aligned_) Qa_[iK][iK] += kKappaWalk * kKappaWalk * kappa_ * kappa_ * dt;
-        navStep(nav_, dt, w, f, kappa);
-        accDt_ += dt;
     });
     tf_ = tc;
     valueAt(tc, &curW_, &curF_);
@@ -467,8 +486,11 @@ bool VioFilter::linearise(int j, double u, double v, Linear *out) const {
     const Landmark &L = lm_[j];
     Mat3 R = toMat(nav_.q), Ric = toMat(qic_);
     Mat3 Rcw = transpose(R * Ric);
+    // Until metric scale is found the lever arm has no length in map units: the state's position
+    // is then the camera's own (solveAlignment moves it to the IMU).
+    const double kl = leverKappa();
     Vec3 leverM = R * pic_;              // metres
-    Vec3 lever = leverM * kappa_;        // map units
+    Vec3 lever = leverM * kl;            // map units
     Vec3 pwc = nav_.p + lever;
     double rho = L.s[2];
     Vec3 m{L.s[0], L.s[1], 1.0};
@@ -496,10 +518,10 @@ bool VioFilter::linearise(int j, double u, double v, Linear *out) const {
     mul23(Jh, mRcw, Jp);
     mul23(Jh, skew(h), Jex);
     Mat3 mRic = transpose(Ric);
-    for (int i = 0; i < 9; ++i) mRic.m[i] *= -rho * kappa_;
+    for (int i = 0; i < 9; ++i) mRic.m[i] *= -rho * kl;
     mul23(Jh, mRic, Jpic);
     // Scale moves the camera along the lever arm only.
-    Vec3 dk = (Rcw * leverM) * -rho;
+    Vec3 dk = (Rcw * leverM) * (aligned_ ? -rho : 0.0);
     double Jk[2] = {Jh[0][0] * dk.x + Jh[0][1] * dk.y + Jh[0][2] * dk.z, Jh[1][0] * dk.x + Jh[1][1] * dk.y + Jh[1][2] * dk.z};
     Mat3 D;   // columns: d(x)/d(alpha), d(x)/d(beta), d(x)/d(rho)
     for (int r = 0; r < 3; ++r) { D.m[r * 3] = L.frame.m[r * 3]; D.m[r * 3 + 1] = L.frame.m[r * 3 + 1]; }
@@ -671,10 +693,8 @@ bool VioFilter::addLandmark(int j, int64_t track, double u, double v, int64_t t)
     for (int k = 0; k < slotLimit_; ++k)
         if (k != j && lm_[k].used && (lm_[k].trusted || nTrusted < kMinTracked)) ref[nRef++] = kBase + 3 * k + 2;
     bool fromMap = nRef > 0;
-    // No map: after a restart the unit is known and the depth is roughly the old map's; at
-    // the very start this point defines the unit.
-    bool unitKnown = rhoTypical_ > 0;
-    double rho = unitKnown ? rhoTypical_ : 1.0;
+    // No map (the start, or after a restart): this point defines the unit.
+    double rho = 1.0;
     if (fromMap) {
         rho = 0;
         for (int a = 0; a < nRef; ++a) rho += lm_[(ref[a] - kBase) / 3].s[2];
@@ -685,7 +705,7 @@ bool VioFilter::addLandmark(int j, int64_t track, double u, double v, int64_t t)
     L.used = true;
     L.track = track;
     L.bornT = t;
-    L.anchor = nav_.p + (R * pic_) * kappa_;
+    L.anchor = nav_.p + (R * pic_) * leverKappa();
     L.frame = R * toMat(qic_);
     L.s[0] = b[0] / b[2];
     L.s[1] = b[1] / b[2];
@@ -706,7 +726,7 @@ bool VioFilter::addLandmark(int j, int64_t track, double u, double v, int64_t t)
         for (int a = 0; a < nRef; ++a) own += P_[ir * kN + ref[a]];
         P_[ir * kN + ir] = own * w + kRhoSpread * kRhoSpread * rho * rho;
     } else {
-        double sd = (unitKnown ? kRhoRestartSd : kRhoUnitSd) * rho;
+        double sd = kRhoUnitSd * rho;
         P_[ir * kN + ir] = sd * sd;
     }
     // Its first observation ties it to the pose, the mounting and the lens it was seen through.
@@ -724,7 +744,7 @@ void VioFilter::remember(int j, int64_t t) {
     if (!L.trusted || health_ != AG_HEALTH_GOOD || !(rhoVar < kRememberRelDepth * kRememberRelDepth * L.s[2] * L.s[2])) return;
     // If a remembered point already sits where this one was last seen, it is the same point,
     // put away earlier: the older record stays, because it has drifted less.
-    double radius = std::max(kRecallRadiusMin, kRecallRadiusSigmas * pixelSd_);
+    double radius = std::max(kRecallRadiusMin * pixelScale_, kRecallRadiusSigmas * pixelSd_);
     for (int i = 0; i < kMemory; ++i) {
         const Memory &o = memory_[i];
         if (o.used && o.visible && (o.u - L.u) * (o.u - L.u) + (o.v - L.v) * (o.v - L.v) < radius * radius) return;
@@ -788,7 +808,7 @@ void VioFilter::recall(const Frame &fr, int64_t t, const uint8_t *taken, uint8_t
     bool renewed[kCandidates];
     for (int i = 0; i < kCandidates; ++i) renewed[i] = false;
     if (visible > 0) {
-        double radius = std::max(kRecallRadiusMin, kRecallRadiusSigmas * pixelSd_);
+        double radius = std::max(kRecallRadiusMin * pixelScale_, kRecallRadiusSigmas * pixelSd_);
         double r2 = radius * radius;
         for (int f = 0; f < fr.n; ++f) {
             if (taken[f] || blacklisted(fr.id[f])) continue;
@@ -897,10 +917,12 @@ void VioFilter::addLandmarks(const Frame &fr, int64_t t, const uint8_t *taken, c
 
 void VioFilter::pushFrame(int64_t t_ns, int32_t count, const ag_feature *features, int landmarkBudget) {
     budget_ = landmarkBudget;
-    if (pendingCount_ == kPending) {
-        // The IMU has stopped or the offset estimate is far in the future: drop the oldest.
+    // The IMU has stopped or is far behind: frames that waited too long, or that do not fit,
+    // are dropped (oldest first) and counted.
+    while (pendingCount_ > 0 && (pendingCount_ == kPending || t_ns - pending_[size_t(pendingHead_)].t > kPendingNs)) {
         pendingHead_ = (pendingHead_ + 1) % kPending;
         --pendingCount_;
+        ++framesDropped_;
     }
     Frame &fr = pending_[size_t((pendingHead_ + pendingCount_) % kPending)];
     ++pendingCount_;
@@ -933,7 +955,9 @@ void VioFilter::processFrame(const Frame &fr) {
         startNav(tc);
     }
     if (health_ == AG_HEALTH_LOST) restart(tf_);
-    if (tc > tf_) propagateTo(tc);
+    // The state is walked to the capture time, back as well as forward (the time offset may have
+    // moved the capture time before the state).
+    if (tc != tf_) propagateTo(tc);
     const int64_t t = tf_;
     double frameDt = lastFrameT_ ? seconds(fr.t - lastFrameT_) : 0;
     lastFrameT_ = fr.t;
@@ -973,6 +997,7 @@ void VioFilter::processFrame(const Frame &fr) {
             if (wasTrusted) ++offered;
             if (ok) {
                 L.strikes = 0;
+                L.strikeSince = 0;
                 ++L.hits;
                 if (wasTrusted) {
                     ++accepted;
@@ -981,10 +1006,13 @@ void VioFilter::processFrame(const Frame &fr) {
                     L.trusted = true;
                     L.refU = fr.u[f]; L.refV = fr.v[f];
                 }
-            } else if (++L.strikes >= (wasTrusted ? kStrikesOut : kProbationStrikesOut)) {
-                blacklist(L.track);
-                clearLandmark(j);
-                continue;
+            } else {
+                if (L.strikes++ == 0) L.strikeSince = t;
+                if (L.strikes >= (wasTrusted ? kStrikesOut : kProbationStrikesOut) && t - L.strikeSince >= (wasTrusted ? kStrikeNs : kProbationStrikeNs)) {
+                    blacklist(L.track);
+                    clearLandmark(j);
+                    continue;
+                }
             }
             L.u = fr.u[f]; L.v = fr.v[f];
             L.seen = true;
@@ -997,7 +1025,7 @@ void VioFilter::processFrame(const Frame &fr) {
         std::nth_element(resid, resid + nResid / 2, resid + nResid);
         double sd = resid[nResid / 2] / 1.1774;
         double k = std::min(1.0, frameDt / kPixelSdTau);
-        pixelSd_ = std::max(kPixelSdMin, std::min(kPixelSdMax, std::sqrt(pixelSd_ * pixelSd_ + k * (sd * sd - pixelSd_ * pixelSd_))));
+        pixelSd_ = std::max(kPixelSdMin * pixelScale_, std::min(kPixelSdMax * pixelScale_, std::sqrt(pixelSd_ * pixelSd_ + k * (sd * sd - pixelSd_ * pixelSd_))));
     }
     if (!aligned_ && accepted >= kMinTracked) {
         recordAlignment(t);
@@ -1054,10 +1082,6 @@ void VioFilter::assess(int64_t t, int accepted, int offered) {
         if (lm_[j].used && lm_[j].trusted) inv[n++] = lm_[j].s[2];
     trusted_ = n;
     scaleSd_ = std::min(1.0, std::sqrt(std::max(0.0, P_[iK * kN + iK])) / kappa_);
-    if (n >= kMinTracked) {
-        std::nth_element(inv, inv + n / 2, inv + n);
-        rhoTypical_ = inv[n / 2];
-    }
     travel_ = std::max(travel_, norm(nav_.p - origin_) / kappa_);
 
     if (accepted >= kMinTracked) lastVisualT_ = t;
@@ -1089,7 +1113,8 @@ void VioFilter::recordAlignment(int64_t) {
     Align &e = align_[size_t((alignHead_ + alignCount_) % kAlign)];
     ++alignCount_;
     e = acc_;
-    e.p = nav_.p;
+    e.p = nav_.p;                       // the camera's position (no lever arm before alignment)
+    e.lever = toMat(nav_.q) * pic_;     // metres, map axes
     // Only the last few seconds count: older positions were made with a rougher map.
     while (alignCount_ > 0 && acc_.t - align_[size_t(alignHead_)].t > kAlignWindowS) { alignHead_ = (alignHead_ + 1) % kAlign; --alignCount_; }
 }
@@ -1101,11 +1126,13 @@ void VioFilter::recordAlignment(int64_t) {
 // The accelerometer's integral is on the left because that is where the error is (gravity
 // leaking through a tilt that is slightly off): with it among the regressors the scale found
 // is pulled towards "the head moved more than it did" (measured: 2 to 10 times).
+// p is the camera's path; the IMU's is that minus the lever arm, which is known in metres:
+//   D_j + (l_j - l_0) - g dt^2/2 z = s (c_j - c_0) - v dt + g dt^2/2 e + B_j b
 bool VioFilter::solveAlignment(int64_t) {
     if (alignCount_ < kAlignMinFrames) return false;
     const Align &s0 = align_[size_t(alignHead_)];
     if (acc_.t - s0.t < kAlignMinSpanS) return false;
-    double x[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0}, varKappa = 0, varTilt = 0, ridge = 0;
+    double x[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0}, varKappa = 0, varTilt = 0, ridge = 0, inflate = kAlignInflate;
     for (int pass = 0; pass < 2; ++pass) {
         const int nu = pass == 0 ? 6 : 9;
         double N[81], inv[81], b[9], yy = 0;
@@ -1114,7 +1141,7 @@ bool VioFilter::solveAlignment(int64_t) {
         for (int j = 1; j < alignCount_; ++j) {
             const Align &e = align_[size_t((alignHead_ + j) % kAlign)];
             double dt = e.t - s0.t, gh = 0.5 * kGravity * dt * dt;
-            Vec3 D = e.s2 - s0.s2 - s0.s1 * dt, dp = e.p - s0.p;
+            Vec3 D = e.s2 - s0.s2 - s0.s1 * dt + (e.lever - s0.lever), dp = e.p - s0.p;
             Vec3 y{D.x, D.y, D.z - gh};
             double A[3][9];
             for (int r = 0; r < 3; ++r) {
@@ -1151,6 +1178,27 @@ bool VioFilter::solveAlignment(int64_t) {
         if (!(x[3] > 1e-6) || !std::isfinite(x[3])) return false;
         varKappa = sigma2 * inv[3 * nu + 3] / (x[3] * x[3]);   // relative
         varTilt = sigma2 * std::max(inv[4 * nu + 4], inv[5 * nu + 5]);
+        if (pass == 1) {
+            // Lag-one correlation of the residuals, in time order: rows that are not
+            // independent are worth fewer rows.
+            double prev[3] = {0, 0, 0}, num = 0, den = 0;
+            for (int j = 1; j < alignCount_; ++j) {
+                const Align &e = align_[size_t((alignHead_ + j) % kAlign)];
+                double dt = e.t - s0.t, gh = 0.5 * kGravity * dt * dt;
+                Vec3 D = e.s2 - s0.s2 - s0.s1 * dt + (e.lever - s0.lever), dp = e.p - s0.p;
+                const double yv[3] = {D.x, D.y, D.z - gh}, dpv[3] = {dp.x, dp.y, dp.z};
+                for (int r = 0; r < 3; ++r) {
+                    double fit = -dt * x[r] + dpv[r] * x[3] + (r == 0 ? gh * x[4] : r == 1 ? gh * x[5] : 0);
+                    for (int c = 0; c < 3; ++c) fit += (e.m2.m[r * 3 + c] - s0.m2.m[r * 3 + c] - s0.m1.m[r * 3 + c] * dt) * x[6 + c];
+                    double res = yv[r] - fit;
+                    den += res * res;
+                    if (j > 1) num += res * prev[r];
+                    prev[r] = res;
+                }
+            }
+            double rho = den > 0 ? std::max(0.0, std::min(0.999, num / den)) : 0.0;
+            inflate = std::min(kAlignMaxInflate, std::max(kAlignInflate, std::sqrt((1 + rho) / (1 - rho))));
+        }
         // The bias is held near zero as firmly as its prior says.
         ridge = sigma2 / (kAccelBiasSd * kAccelBiasSd);
     }
@@ -1163,6 +1211,19 @@ bool VioFilter::solveAlignment(int64_t) {
     up = up * (1.0 / norm(up));
     Quat Q = between(up, Vec3{0, 0, 1});
     Mat3 Qm = toMat(Q);
+    // The world-frame error states (attitude, position, velocity) turn with the world:
+    // P <- T P T' with T = Qm on each of those three blocks.
+    for (int blk = 0; blk < 3; ++blk) {
+        const int o = blk * 3;   // iTh, iP, iV are 0, 3, 6
+        for (int k = 0; k < kN; ++k) {
+            double a0 = P_[(o + 0) * kN + k], a1 = P_[(o + 1) * kN + k], a2 = P_[(o + 2) * kN + k];
+            for (int r = 0; r < 3; ++r) P_[(o + r) * kN + k] = Qm.m[r * 3] * a0 + Qm.m[r * 3 + 1] * a1 + Qm.m[r * 3 + 2] * a2;
+        }
+        for (int k = 0; k < kN; ++k) {
+            double a0 = P_[k * kN + o], a1 = P_[k * kN + o + 1], a2 = P_[k * kN + o + 2];
+            for (int r = 0; r < 3; ++r) P_[k * kN + o + r] = Qm.m[r * 3] * a0 + Qm.m[r * 3 + 1] * a1 + Qm.m[r * 3 + 2] * a2;
+        }
+    }
     nav_.q = normalized(Q * nav_.q);
     nav_.p = Qm * nav_.p;
     nav_.v = Qm * nav_.v;
@@ -1174,18 +1235,26 @@ bool VioFilter::solveAlignment(int64_t) {
     }
     // Rescale the map so that its unit stays the unit (kappa absorbs the scale).
     kappa_ = kappa;
+    // The state's position was the camera's: from now on it is the IMU's, behind the lever arm.
+    {
+        Mat3 R = toMat(nav_.q);
+        Vec3 lever = R * pic_;
+        nav_.p = nav_.p - lever * kappa_;
+        nav_.v = nav_.v - cross(R * (curW_ - bg_), lever) * kappa_;
+    }
     for (int k = 0; k < kN; ++k) P_[iK * kN + k] = P_[k * kN + iK] = 0;
-    P_[iK * kN + iK] = kAlignInflate * kAlignInflate * varKappa;
-    double tiltSd = std::max(kAlignedTiltSd, kAlignInflate * std::sqrt(varTilt));
+    P_[iK * kN + iK] = inflate * inflate * varKappa;
+    double tiltSd = std::max(kAlignedTiltSd, inflate * std::sqrt(varTilt));
     for (int a = 0; a < 2; ++a) {
         double now = std::sqrt(std::max(1e-18, P_[a * kN + a]));
         if (tiltSd >= now) continue;
         double f = tiltSd / now;
         for (int k = 0; k < kN; ++k) { P_[a * kN + k] *= f; P_[k * kN + a] *= f; }
     }
+    // x[6..8] corrects the bias the integrals were made with (ba_ is kept across a restart).
     for (int c = 0; c < 3; ++c) {
         double v = std::max(-2 * kAccelBiasSd, std::min(2 * kAccelBiasSd, x[6 + c]));
-        if (c == 0) ba_.x = v; else if (c == 1) ba_.y = v; else ba_.z = v;
+        if (c == 0) ba_.x += v; else if (c == 1) ba_.y += v; else ba_.z += v;
     }
     aligned_ = true;
     travel_ = norm(nav_.p - origin_) / kappa_;
