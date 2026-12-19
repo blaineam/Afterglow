@@ -8,6 +8,7 @@
 
 #include "budget.hpp"
 #include "dead_reckoning.hpp"
+#include "frontend.hpp"
 #include "rate_estimator.hpp"
 #include "rotation_filter.hpp"
 #include "vio_filter.hpp"
@@ -31,6 +32,15 @@ struct ag_vio {
     // must not.
     double nominalPeriodS = 0;
     int32_t rejected = 0;
+    // The image front-end (ag_push_image) and the gyro it predicts with: the last samples, by
+    // time, so the rotation between two capture times can be integrated whatever the rates.
+    ag::FrontEnd frontEnd;
+    static constexpr int kGyroRing = 4096;
+    int64_t gyroT[kGyroRing];
+    ag::Vec3 gyroW[kGyroRing];
+    int gyroHead = 0, gyroCount = 0;
+    int64_t lastCaptureNs = 0;
+    bool haveCapture = false;
 };
 
 namespace {
@@ -74,6 +84,11 @@ void resetState(ag_vio *h) {
     h->costPending = false;
     h->nominalPeriodS = 0;
     h->rejected = 0;
+    h->frontEnd.reset();
+    h->gyroHead = 0;
+    h->gyroCount = 0;
+    h->haveCapture = false;
+    h->lastCaptureNs = 0;
 }
 
 const double kNominalTauS = 30.0;
@@ -95,6 +110,67 @@ int pushFrameTime(ag_vio *h, int64_t t_ns, int64_t exposure_ns) {
         else h->nominalPeriodS += (p - h->nominalPeriodS) * std::min(1.0, dt / kNominalTauS);
     }
     return AG_OK;
+}
+
+// The tracker's current guesses the front-end predicts with: time offset, gyro bias, camera
+// lens and camera-to-IMU rotation (running estimates, valid or not yet: they start at the
+// platform's report and only get better).
+void predictionModel(const ag_vio *h, double *td, ag::Vec3 *bias, ag::Quat *qic, ag_camera *cam) {
+    const ag_transform &e = h->config.imu_from_camera;
+    *td = h->config.td_guess_s;
+    *bias = ag::Vec3{};
+    *qic = ag::Quat{e.q[0], e.q[1], e.q[2], e.q[3]};
+    *cam = h->config.camera;
+    if (h->config.tracker == AG_TRACKER_VIO) {
+        ag_calibration c = ag_calibration();
+        h->vio.calibration(&c);
+        *td = c.td_s;
+        *bias = ag::Vec3{c.gyro_bias[0], c.gyro_bias[1], c.gyro_bias[2]};
+        *qic = ag::normalized(ag::Quat{c.imu_from_camera.q[0], c.imu_from_camera.q[1], c.imu_from_camera.q[2], c.imu_from_camera.q[3]});
+        *cam = c.camera;
+    } else if (h->config.tracker == AG_TRACKER_ROTATION) {
+        *td = h->rotation.tdS();
+        *bias = h->rotation.gyroBias();
+        *qic = h->rotation.imuFromCamera();
+    }
+    if (!std::isfinite(*td)) *td = h->config.td_guess_s;
+}
+
+// The gyro's rotation imu(t1)-from-imu(t0) (t0 < t1, IMU clock), bias removed: midpoint steps
+// between samples, the rate held at the ends where samples are missing. False with no samples.
+bool gyroRotation(const ag_vio *h, int64_t t0, int64_t t1, ag::Vec3 bias, ag::Quat *out) {
+    *out = ag::Quat{};
+    if (h->gyroCount == 0 || t1 <= t0) return h->gyroCount > 0;
+    const int n = h->gyroCount, oldest = (h->gyroHead - n + ag_vio::kGyroRing) % ag_vio::kGyroRing;
+    auto at = [&](int k) { return (oldest + k) % ag_vio::kGyroRing; };
+    // The rate at time t: linear between samples, held outside.
+    auto rate = [&](int64_t t) {
+        if (t <= h->gyroT[at(0)]) return h->gyroW[at(0)] - bias;
+        if (t >= h->gyroT[at(n - 1)]) return h->gyroW[at(n - 1)] - bias;
+        int lo = 0, hi = n - 1;
+        while (hi - lo > 1) { int mid = (lo + hi) / 2; if (h->gyroT[at(mid)] <= t) lo = mid; else hi = mid; }
+        int a = at(lo), b = at(hi);
+        double f = double(t - h->gyroT[a]) / double(h->gyroT[b] - h->gyroT[a]);
+        return h->gyroW[a] + (h->gyroW[b] - h->gyroW[a]) * f - bias;
+    };
+    // Integration knots: t0, every sample inside, t1.
+    ag::Quat q;
+    int64_t prev = t0;
+    ag::Vec3 wPrev = rate(t0);
+    int k = 0;
+    while (k < n && h->gyroT[at(k)] <= t0) ++k;
+    for (;; ++k) {
+        int64_t t = k < n && h->gyroT[at(k)] < t1 ? h->gyroT[at(k)] : t1;
+        ag::Vec3 w = rate(t);
+        double dt = double(t - prev) * 1e-9;
+        q = ag::normalized(q * ag::expq((wPrev + w) * (0.5 * dt)));
+        prev = t;
+        wPrev = w;
+        if (t >= t1) break;
+    }
+    // q is imu(t0)-from-imu(t1): the body rotates by it. imu(t1)-from-imu(t0) is its inverse.
+    *out = ag::conj(q);
+    return true;
 }
 
 }  // namespace
@@ -142,6 +218,10 @@ int ag_push_imu(ag_vio *h, int64_t t_ns, const double gyro[3], const double acce
         : h->config.tracker == AG_TRACKER_ROTATION ? h->rotation.pushImu(t_ns, g, a) : h->tracker.pushImu(t_ns, g, a);
     if (!ok) { ++h->rejected; return AG_ERR_TIME; }
     h->imuRate.push(t_ns);
+    h->gyroT[h->gyroHead] = t_ns;
+    h->gyroW[h->gyroHead] = g;
+    h->gyroHead = (h->gyroHead + 1) % ag_vio::kGyroRing;
+    h->gyroCount = std::min(h->gyroCount + 1, ag_vio::kGyroRing);
     return AG_OK;
 }
 
@@ -162,10 +242,34 @@ int ag_push_features(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t count
     return AG_OK;
 }
 
-int ag_push_image(ag_vio *h, int64_t, int64_t, int32_t, int32_t, int32_t, const uint8_t *) {
-    if (!h) return AG_ERR_ARGUMENT;
-    // The pixel front-end (pyramid, corners, KLT) is a later stage.
-    return AG_ERR_UNSUPPORTED;
+int ag_push_image(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t width, int32_t height,
+                  int32_t stride, const uint8_t *luma) {
+    if (!h || !luma || width < 32 || height < 32 || stride < width) return AG_ERR_ARGUMENT;
+    if (exposure_ns < 0) { ++h->rejected; return AG_ERR_VALUE; }
+    if (h->haveFrame && t_ns <= h->lastFrameT) { ++h->rejected; return AG_ERR_TIME; }
+    ag::FrontEndInput in;
+    in.luma = luma;
+    in.width = width;
+    in.height = height;
+    in.stride = stride;
+    double td;
+    ag::Vec3 bias;
+    ag::Quat qic;
+    predictionModel(h, &td, &bias, &qic, &in.camera);
+    // The capture time on the IMU clock (td as the tracker has it now), and the gyro's rotation
+    // since the last image, turned into the camera frame: camera(now) from camera(before).
+    int64_t capture = t_ns - int64_t(std::llround(td * 1e9));
+    ag::Quat imuRot;
+    if (h->haveCapture && gyroRotation(h, h->lastCaptureNs, capture, bias, &imuRot)) {
+        in.rotation = ag::normalized(ag::conj(qic) * imuRot * qic);
+        in.haveRotation = true;
+    }
+    in.targetFeatures = h->budget.features();
+    in.pressure = h->budget.divisor() > 1 ? 2 : h->budget.features() <= h->config.min_features ? 1 : 0;
+    if (!h->frontEnd.process(in)) { ++h->rejected; return AG_ERR_VALUE; }
+    h->lastCaptureNs = capture;
+    h->haveCapture = true;
+    return ag_push_features(h, t_ns, exposure_ns, h->frontEnd.count(), h->frontEnd.out());
 }
 
 int ag_set_thermal(ag_vio *h, int32_t level) {
@@ -188,6 +292,20 @@ int ag_pose_at(const ag_vio *h, int64_t t_ns, ag_pose *out) {
     if (h->config.tracker == AG_TRACKER_VIO) h->vio.poseAt(t_ns, out);
     else if (h->config.tracker == AG_TRACKER_ROTATION) h->rotation.poseAt(t_ns, out);
     else h->tracker.poseAt(t_ns, out);
+    return AG_OK;
+}
+
+int ag_get_frontend_stats(const ag_vio *h, ag_frontend_stats *out) {
+    if (!h || !out) return AG_ERR_ARGUMENT;
+    *out = h->frontEnd.stats();
+    return AG_OK;
+}
+
+int ag_get_tracks(const ag_vio *h, int32_t capacity, ag_feature *out, int32_t *count) {
+    if (!h || !count || capacity < 0 || (capacity > 0 && !out)) return AG_ERR_ARGUMENT;
+    int32_t n = std::min(capacity, int32_t(h->frontEnd.count()));
+    for (int32_t i = 0; i < n; ++i) out[i] = h->frontEnd.out()[i];
+    *count = n;
     return AG_OK;
 }
 

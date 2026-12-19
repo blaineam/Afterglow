@@ -12,6 +12,11 @@
 #   zsh Tools/vio_score.sh run --tracker vio --runs --jobs 4         # the 6DoF filter's sweep (1 min x 12 scenarios x 5 seeds) and its plan targets
 #   zsh Tools/vio_score.sh check --tracker vio --jobs 4              # its gate, against its own baseline
 #   zsh Tools/vio_score.sh inspect vio_room_seated --tracker vio --seed 3 [--ideal | --keep td,lens,...]   # one run over time
+#   zsh Tools/vio_score.sh run --tracker vio --images --runs --jobs 4           # rendered images through the front-end (7 x 30 s scenarios), front-end table
+#   zsh Tools/vio_score.sh run --tracker vio --images --features --runs --jobs 4   # the same runs fed the simulator's feature tracks instead
+#   zsh Tools/vio_score.sh check --tracker vio --images --seeds 1,2,3 --jobs 4     # the image gate (its baseline was written with the same seeds)
+#   zsh Tools/vio_score.sh render img_room_seated /tmp/f.pgm --seed 2 --frame 200   # one rendered image
+#   zsh Tools/vio_score.sh tracks img_room_seated /tmp/t.pgm --seed 2 --frame 200   # the same with the front-end's tracks drawn
 #   zsh Tools/vio_score.sh list | devices | help
 #   zsh Tools/vio_score.sh export <scenario> <out.jsonl> [--seed N] [--duration S]
 #   zsh Tools/vio_score.sh replay <trace.jsonl> [--out poses.jsonl] [--score]
@@ -23,6 +28,9 @@ BASE=$P/core/vio/Baselines/vio-baseline.json
 # Each tracker has its own suite and its own baseline: `--tracker rotation` anywhere in the arguments.
 [[ " $* " == *" --tracker rotation "* ]] && BASE=$P/core/vio/Baselines/vio-rotation-baseline.json
 [[ " $* " == *" --tracker vio "* ]] && BASE=$P/core/vio/Baselines/vio-6dof-baseline.json
+# The image suite (rendered pixels through the core's front-end into the 6DoF filter) has its own.
+[[ " $* " == *" --images "* ]] && BASE=$P/core/vio/Baselines/vio-image-baseline.json
+[[ " $* " == *" --images "* && " $* " == *" --features "* ]] && BASE=$P/core/vio/Baselines/vio-image-features-baseline.json
 ARGS=()
 for a in "$@"; do
     if [[ "$a" != /* && "$a" != -* && ( -e "$a" || "$a" == *.jsonl ) ]]; then ARGS+=("${a:A}"); else ARGS+=("$a"); fi

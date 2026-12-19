@@ -120,7 +120,7 @@ final class VioBridgeTests: XCTestCase {
         XCTAssertTrue(bridge.status(at: last).hasPrefix("health "), bridge.status(at: last))
         let luma = [UInt8](repeating: 0, count: 16)
         XCTAssertEqual(luma.withUnsafeBufferPointer { bridge.pushImage(tNs: last + 1, exposureNs: 0, width: 4, height: 4, stride: 4, luma: $0.baseAddress!) },
-                       Int32(AG_ERR_UNSUPPORTED), "no pixel front-end yet")
+                       Int32(AG_ERR_ARGUMENT), "too small an image to track")
     }
 }
 

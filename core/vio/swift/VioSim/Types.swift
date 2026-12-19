@@ -80,7 +80,7 @@ public struct FeatureFrame: Equatable, Sendable {
     public init(t: Int64, exposure: Int64, features: [Feature]) { self.t = t; self.exposure = exposure; self.features = features }
 }
 
-/// A camera frame as 8-bit luma, for the pixel front-end of a later stage. Not carried by traces yet.
+/// A camera frame as 8-bit luma, for the pixel front-end (ag_push_image). Traces carry it beside them as PGM files (ImageTrace).
 public struct ImageFrame: Sendable {
     public var t: Int64
     public var exposure: Int64

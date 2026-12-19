@@ -11,7 +11,7 @@ final class CoreTests: XCTestCase {
     @discardableResult func imu(_ h: OpaquePointer, _ t: Int64, _ g: [Double], _ a: [Double]) -> Int32 { ag_push_imu(h, t, g, a) }
 
     func testAbiVersionAndConfigValidation() {
-        XCTAssertEqual(ag_abi_version(), 3)
+        XCTAssertEqual(ag_abi_version(), 4)
         var c = ag_default_config()
         let h = ag_create(&c)
         XCTAssertNotNil(h)
@@ -148,7 +148,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(ag_push_features(h, 600_000_000, 0, 3, nil), Int32(AG_ERR_ARGUMENT))
         var f = [ag_feature(id: 1, u: .nan, v: 2)]
         XCTAssertEqual(ag_push_features(h, 600_000_000, 0, 1, &f), Int32(AG_ERR_VALUE))
-        XCTAssertEqual(ag_push_image(h, 700_000_000, 0, 4, 4, 4, [UInt8](repeating: 0, count: 16)), Int32(AG_ERR_UNSUPPORTED), "the pixel front-end is a later stage and must say so")
+        XCTAssertEqual(ag_push_image(h, 700_000_000, 0, 4, 4, 4, [UInt8](repeating: 0, count: 16)), Int32(AG_ERR_ARGUMENT), "too small an image to track")
         XCTAssertEqual(ag_set_thermal(h, 9), Int32(AG_ERR_ARGUMENT))
         var c = ag_calibration()
         ag_get_calibration(h, &c)
@@ -317,7 +317,7 @@ final class CoreTests: XCTestCase {
     func testCoreIncludesNoPlatformHeaders() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let allowed: Set<String> = ["<stdint.h>", "<cmath>", "<algorithm>", "<array>", "<cstdint>", "<new>",
-                                    "\"ag_vio.h\"", "\"math.hpp\"", "\"budget.hpp\"", "\"dead_reckoning.hpp\"", "\"rate_estimator.hpp\"", "\"relative_rotation.hpp\"", "\"rotation_filter.hpp\"", "\"small_linalg.hpp\"", "\"vio_filter.hpp\""]
+                                    "\"ag_vio.h\"", "\"math.hpp\"", "\"budget.hpp\"", "\"dead_reckoning.hpp\"", "\"frontend.hpp\"", "\"rate_estimator.hpp\"", "\"relative_rotation.hpp\"", "\"rotation_filter.hpp\"", "\"small_linalg.hpp\"", "\"vio_filter.hpp\""]
         var seen = 0
         for dir in ["include", "src"] {
             for name in try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(dir).path).sorted() {

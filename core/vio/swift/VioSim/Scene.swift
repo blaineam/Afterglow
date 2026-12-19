@@ -9,9 +9,20 @@ public enum SceneKind: String, CaseIterable, Sendable {
     case far           // a hall or outdoors: almost everything is 8 to 30 m away
 }
 
+/// The geometry behind the landmarks, for the image renderer: what the landmark draws were
+/// placed on. Recording it draws nothing, so the landmarks are what they always were.
+public struct SceneLayout: Sendable {
+    public var lo = V3.zero, hi = V3.zero      // the room's box (world)
+    public var eye = 0.0                        // eye height above the floor
+    public var furniture: [V3] = []             // furniture centres (room)
+    public var patch: (wallX: Double, cy: Double, cz: Double)? = nil   // the textured patch (low texture)
+    public var strays: Range<Int> = 0..<0       // landmark indices of stray points drawn as small marks
+}
+
 public struct Scene: Sendable {
     public var kind: SceneKind
     public var landmarks: [V3]
+    public var layout = SceneLayout()
 
     public static func make(_ kind: SceneKind, rng: inout SeededRNG) -> Scene {
         var pts: [V3] = []
@@ -28,17 +39,21 @@ public struct Scene: Sendable {
             switch face { case 0: p.x = lo.x; case 1: p.x = hi.x; case 2: p.y = lo.y; case 3: p.y = hi.y; case 4: p.z = lo.z; default: p.z = hi.z }
             return p
         }
+        var layout = SceneLayout(lo: lo, hi: hi, eye: eye)
         switch kind {
         case .room:
             for _ in 0..<520 { pts.append(onBox(&rng)) }
             for _ in 0..<4 {     // furniture
                 let c = V3(rng.uniform(lo.x + 0.4, hi.x - 0.4), rng.uniform(lo.y + 0.4, hi.y - 0.4), lo.z + rng.uniform(0.3, 0.9))
                 if length(V3(c.x, c.y, 0)) < 1.6 { continue }      // keep the walking space clear
+                layout.furniture.append(c)
                 for _ in 0..<40 { pts.append(c + rng.uniform3(0.35)) }
             }
         case .lowTexture:
             let wall = hi.x, cy = rng.uniform(-0.8, 0.8), cz = rng.uniform(-0.3, 0.5)
+            layout.patch = (wall, cy, cz)
             for _ in 0..<22 { pts.append(V3(wall, cy + rng.uniform(-0.5, 0.5), cz + rng.uniform(-0.4, 0.4))) }
+            layout.strays = pts.count..<(pts.count + 12)
             for _ in 0..<12 { pts.append(onBox(&rng)) }
         case .near:
             for _ in 0..<160 { pts.append(V3(rng.uniform(0.3, 0.9), rng.uniform(-0.6, 0.6), rng.uniform(-0.55, 0.1))) }
@@ -53,6 +68,6 @@ public struct Scene: Sendable {
                 pts.append(V3(r * cos(az), r * sin(az), -eye))
             }
         }
-        return Scene(kind: kind, landmarks: pts)
+        return Scene(kind: kind, landmarks: pts, layout: layout)
     }
 }

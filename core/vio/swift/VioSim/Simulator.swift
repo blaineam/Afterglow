@@ -31,6 +31,11 @@ public struct SimRun: Sendable {
     /// The landmark behind each feature track: index = track id - 1. Ground truth for tests.
     /// An index at or past `scene.landmarks.count` is a point on a hand, not the world.
     public var trackLandmarks: [Int]
+    /// Capture time (simulation seconds, the middle of the exposure and of the readout) of each
+    /// frame of the trace, in order. For the image renderer; not part of the trace.
+    public var frameCaptureS: [Double] = []
+    /// The hands (when the scenario has them), for the image renderer.
+    var handModels: [Hand] = []
 }
 
 /// A hand: a blob of trackable points carried with the head and moving on its own in front of it.
@@ -120,6 +125,7 @@ public enum Simulator {
         var frames: [(FeatureFrame, GroundTruthPose)] = []
         var lastFrameStamp = Int64.min
         var n = 0
+        var captures: [Double] = []
 
         func cameraFromWorld(_ t: Double) -> RigidTransform { (imuPose(traj.at(t)) * device.imuFromCamera).inverse }
         // A landmark through the camera, or nil if it is out of range or off the image.
@@ -198,6 +204,7 @@ public enum Simulator {
             let exposure = ns(device.exposureS * frameRng.uniform(0.8, 1.2))
             frames.append((FeatureFrame(t: stamp, exposure: exposure, features: feats),
                            GroundTruthPose(t: stamp, p: truth.p, q: truth.q)))
+            captures.append(tCapture)
         }
 
         // Merge by stamp; an IMU sample goes before a frame with the same stamp.
@@ -219,6 +226,7 @@ public enum Simulator {
                                    rollingShutterS: device.rollingShutterS)
         let header = VioTrace.Header(device: "VioSim", synthetic: true, scenario: config.name.isEmpty ? "\(config.scene.rawValue)_\(config.motion.rawValue)" : config.name,
                                      seed: config.seed, camera: device.reportedCamera, imuFromCamera: device.reportedImuFromCamera, truth: truth)
-        return SimRun(config: config, device: device, trajectory: traj, scene: scene, trace: VioTrace(header: header, events: events), trackLandmarks: trackLandmarks)
+        return SimRun(config: config, device: device, trajectory: traj, scene: scene, trace: VioTrace(header: header, events: events),
+                      trackLandmarks: trackLandmarks, frameCaptureS: captures, handModels: hands)
     }
 }

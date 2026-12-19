@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define AG_ABI_VERSION 3u
+#define AG_ABI_VERSION 4u
 
 typedef struct ag_vio ag_vio;
 
@@ -69,8 +69,8 @@ typedef struct ag_config {
     double time_budget_share;
 } ag_config;
 
-// The front-end interface. A front-end (the simulator today; a pixel tracker on the platform or
-// behind ag_push_image later) hands the tracker one list of features per frame:
+// The front-end interface. A front-end (the simulator, a platform tracker, or the core's own pixel
+// front-end behind ag_push_image) hands the tracker one list of features per frame:
 //   - id: the same number for as long as the front-end follows the same image point, never
 //     reused for another point. A point lost and found again may come back under a new id.
 //   - u, v: sub-pixel position in the image as the sensor saw it (distorted; no undistortion).
@@ -157,6 +157,14 @@ void ag_reset(ag_vio *h);                              // forget the state, keep
 // Returns AG_OK or an AG_ERR_*; a refused sample changes nothing but the counter.
 int ag_push_imu(ag_vio *h, int64_t t_ns, const double gyro_rad_s[3], const double accel_m_s2[3]);
 int ag_push_features(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t count, const ag_feature *features);
+// Since ABI 4: the core's own front-end. 8-bit luma (any size; it need not be the configured
+// camera's size: positions are scaled to the configured camera's pixels, an integer box
+// reduction exactly), stride in bytes. The image pyramid, corner detection on a grid, pyramidal
+// Lucas-Kanade tracking started from the gyro's rotation, the forward-backward, patch and
+// geometric checks all run here, and the tracks go to the tracker as ag_push_features would.
+// Feature count, pyramid levels and patch size follow the budget (ag_calibration.feature_budget)
+// and the image size; thresholds follow the image noise measured on every frame. Do not mix
+// ag_push_image and ag_push_features in one session. The luma is read during the call only.
 int ag_push_image(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t width, int32_t height,
                   int32_t stride, const uint8_t *luma);
 int ag_set_thermal(ag_vio *h, int32_t level);
@@ -168,6 +176,33 @@ int ag_report_frame_cost(ag_vio *h, int64_t cost_ns);
 // Outputs.
 int ag_pose_at(const ag_vio *h, int64_t t_ns, ag_pose *out);
 int ag_get_calibration(const ag_vio *h, ag_calibration *out);
+
+// Since ABI 4: what the front-end did with the last image (ag_push_image), and in total.
+typedef struct ag_frontend_stats {
+    int64_t images;              // images processed since create or reset
+    int32_t image_width, image_height;
+    int32_t features;            // tracks handed to the tracker for the last image
+    int32_t tracked;             // of them, followed from the image before
+    int32_t detected;            // of them, new on this image
+    int32_t lost_view;           // tracks whose predicted position left the image or the lens's field
+    int32_t lost_klt;            // Lucas-Kanade did not converge or ran off the image
+    int32_t lost_backward;       // failed the forward-backward check
+    int32_t lost_photometric;    // the patch no longer looks like itself (normalised correlation)
+    int32_t lost_geometry;       // outliers to the two-view geometry (RANSAC given the rotation)
+    int32_t levels;              // pyramid levels used for tracking (1 = the image alone)
+    int32_t patch_radius;        // Lucas-Kanade window half-size, pixels of the image
+    int32_t grid_cols, grid_rows;// detection grid
+    int32_t target;              // tracks the front-end aims for (from the budget)
+    int32_t reserved;
+    double noise_sigma;          // image noise, grey levels, measured on this image
+    double geometry_threshold_px;// the RANSAC inlier threshold this image used
+    double gyro_rotation_rad;    // rotation between the two images predicted from the gyro
+    double rotation_correction_rad; // the correction the tracks made to it
+} ag_frontend_stats;
+int ag_get_frontend_stats(const ag_vio *h, ag_frontend_stats *out);
+// The tracks of the last image, in the configured camera's pixels, as handed to the tracker.
+// Writes at most capacity features and sets *count to the number written.
+int ag_get_tracks(const ag_vio *h, int32_t capacity, ag_feature *out, int32_t *count);
 
 // Stateless camera maths, shared by the tracker, the simulator and the app.
 // Project a point in the camera frame to pixels. Returns 1 if it projects (in front of the

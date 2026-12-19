@@ -44,6 +44,8 @@ public struct Metrics: Equatable, Sendable {
     /// Share of the frames (with ground truth) that were not scored because the tracker said
     /// "initialising": the first start-up and every re-initialisation after a loss.
     public var unscoredPct = 100.0
+    /// The pixel front-end's own metrics (runs on rendered images only).
+    public var frontEnd: FrontEndMetrics? = nil
     /// ATE of a tracker that never moves (one constant position) over the same scored frames:
     /// the RMS spread of the true path. `ateM` is only meaningful well below it.
     public var ateConstM: Double? = nil
@@ -56,6 +58,7 @@ public struct Metrics: Equatable, Sendable {
         if let v = tdErrorMs { g.append(("tdErrorMs", v)) }
         if let v = imuRateErrorPct { g.append(("imuRateErrorPct", v)) }
         if let v = frameRateErrorPct { g.append(("frameRateErrorPct", v)) }
+        if let f = frontEnd { g += f.gated }
         // Nothing was scored: no trajectory metric, rather than a perfect one.
         guard initialised else { return g }
         if positionEstimated { g += [("ateM", ateM), ("rpeTransM", rpeTransM)] }

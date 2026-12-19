@@ -164,11 +164,21 @@ public final class VioBridge {
         return rc
     }
 
-    /// Hands the core the image itself. The pixel front-end is not built: the core answers
-    /// AG_ERR_UNSUPPORTED today, and the app does not call this on the phone.
+    /// Hands the core the image itself (8-bit luma, any size from 32 pixels, a whole-factor
+    /// downscale of the configured camera or not): the core's front-end tracks features in it and
+    /// feeds them to the filter as pushFrame would. Use one or the other per frame.
     @discardableResult public func pushImage(tNs: Int64, exposureNs: Int64, width: Int, height: Int, stride: Int,
                                              luma: UnsafePointer<UInt8>) -> Int32 {
-        ag_push_image(handle, tNs, exposureNs, Int32(width), Int32(height), Int32(stride), luma)
+        let rc = ag_push_image(handle, tNs, exposureNs, Int32(width), Int32(height), Int32(stride), luma)
+        if rc != AG_OK { refusedFrames += 1 }
+        return rc
+    }
+
+    /// The image front-end's counters for the last image (zeros before the first).
+    public var frontEndStats: ag_frontend_stats {
+        var s = ag_frontend_stats()
+        _ = ag_get_frontend_stats(handle, &s)
+        return s
     }
 
     public func setThermal(platformLevel: Int) { _ = ag_set_thermal(handle, ThermalLevel.core(fromPlatform: platformLevel)) }
@@ -204,5 +214,15 @@ public final class VioBridge {
             + "time offset \(c.td_valid != 0 ? f(c.td_s * 1000, 1) + " ms" : "unknown"), "
             + "budget \(c.feature_budget) features every \(c.update_divisor) frame(s), thermal \(c.thermal), "
             + "scale sigma \(f(c.scale_sigma * 100, 1))%, refused \(c.rejected_samples)"
+            + frontEndStatus
+    }
+
+    /// The image front-end's part of the status line (empty before the first image).
+    private var frontEndStatus: String {
+        let s = frontEndStats
+        guard s.images > 0 else { return "" }
+        func f(_ x: Double, _ digits: Int) -> String { x.formatted(.number.precision(.fractionLength(digits)).grouping(.never)) }
+        return ", images \(s.images) at \(s.image_width)x\(s.image_height), \(s.features) features (\(s.tracked) tracked, \(s.detected) new), "
+            + "noise \(f(s.noise_sigma, 1)), \(s.levels) levels r \(s.patch_radius)"
     }
 }

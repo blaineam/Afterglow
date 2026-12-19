@@ -57,6 +57,19 @@ public final class Tracker {
     @discardableResult public func push(_ f: ImageFrame) -> Int32 {
         f.luma.withUnsafeBufferPointer { ag_push_image(handle, f.t, f.exposure, Int32(f.width), Int32(f.height), Int32(f.stride), $0.baseAddress) }
     }
+    /// What the core's front-end did with the last image (ABI 4).
+    public var frontEndStats: ag_frontend_stats {
+        var s = ag_frontend_stats()
+        ag_get_frontend_stats(handle, &s)
+        return s
+    }
+    /// The tracks of the last image, in the configured camera's pixels.
+    public func tracks() -> [Feature] {
+        var buf = [ag_feature](repeating: ag_feature(), count: 320)
+        var n: Int32 = 0
+        buf.withUnsafeMutableBufferPointer { _ = ag_get_tracks(handle, Int32($0.count), $0.baseAddress, &n) }
+        return buf.prefix(Int(n)).map { Feature(id: $0.id, u: $0.u, v: $0.v) }
+    }
     @discardableResult public func setThermal(_ level: Int) -> Int32 { ag_set_thermal(handle, Int32(level)) }
     @discardableResult public func reportFrameCost(ns: Int64) -> Int32 { ag_report_frame_cost(handle, ns) }
 
@@ -151,6 +164,45 @@ public enum Replay {
                     tracker.push(f)
                     poses.append(tracker.pose(at: f.t))
                 }
+            case .thermal(_, let level): tracker.setThermal(level)
+            case .cost(_, let ns): tracker.reportFrameCost(ns: ns)
+            case .groundTruth: break
+            }
+        }
+        var r = ReplayResult(tracker: kind, poses: poses, calibration: tracker.calibration)
+        if measureRuntime, !poses.isEmpty {
+            let c = spent.components
+            r.secondsPerFrame = (Double(c.seconds) + Double(c.attoseconds) * 1e-18) / Double(poses.count)
+        }
+        return r
+    }
+
+    /// The same replay with pixels: every frame of the trace is replaced by the image `image`
+    /// returns for it (frame index in trace order, and the frame), which goes through the core's
+    /// own front-end (ag_push_image); the trace's feature tracks are not used. `observe` sees
+    /// the image and the tracker after each image (for front-end metrics). Images are made on demand, so a
+    /// long run never holds them all. Returns nil if the tracker refuses the configuration.
+    public static func runImages(_ trace: VioTrace, tracker kind: TrackerKind = .vio, measureRuntime: Bool = false, timeBudgetShare: Double? = nil,
+                                 image: (Int, FeatureFrame) -> ImageFrame?, observe: ((Int, ImageFrame, Tracker) -> Void)? = nil) -> ReplayResult? {
+        guard let tracker = Tracker(kind: kind, camera: trace.header.camera, imuFromCamera: trace.header.imuFromCamera, timeBudgetShare: timeBudgetShare) else { return nil }
+        var poses: [PoseSample] = []
+        let clock = ContinuousClock()
+        var spent = Duration.zero
+        var index = 0
+        for e in trace.events {
+            switch e {
+            case .imu(let s):
+                if measureRuntime { spent += clock.measure { tracker.push(s) } } else { tracker.push(s) }
+            case .frame(let f):
+                defer { index += 1 }
+                guard let img = image(index, f) else { continue }
+                if measureRuntime {
+                    spent += clock.measure { tracker.push(img); poses.append(tracker.pose(at: f.t)) }
+                } else {
+                    tracker.push(img)
+                    poses.append(tracker.pose(at: f.t))
+                }
+                observe?(index, img, tracker)
             case .thermal(_, let level): tracker.setThermal(level)
             case .cost(_, let ns): tracker.reportFrameCost(ns: ns)
             case .groundTruth: break
