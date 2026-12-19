@@ -124,8 +124,7 @@ Afterglow is split across three licenses, by what each part is.
 - **The app** (`app/`, `Tools/`, `docs/`) is GNU AGPL-3.0-or-later, see [LICENSE](LICENSE). It began
   as a fork of brenpoly's CardboardXR, but the Unity code is gone and the native Swift app is a
   rebuild. Changes you share, including a modified version offered as an online service, must stay
-  open under the same terms. An AGPL section 7 [app-store distribution exception](LICENSE-EXCEPTIONS.md)
-  makes store distribution safe for the official listings and for compliant forks. The older Unity
+  open under the same terms. The older Unity
   releases and their history stay Apache-2.0 for anyone who already has them
   ([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)).
 - **The Cardboard SDK ports** in `app/Afterglow/Stereo/` are translated from Google's

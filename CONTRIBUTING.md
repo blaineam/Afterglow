@@ -33,9 +33,8 @@ Follow what the code around your change already does: Swift and Metal, small foc
 
 ## License of your contribution
 
-Contributions are accepted under the project's [GNU AGPL-3.0-or-later](LICENSE) **including the
-additional permissions in [LICENSE-EXCEPTIONS.md](LICENSE-EXCEPTIONS.md)**, so the app-store distribution
-exception survives whoever holds copyright in a given part. Sign off your commits (`git commit -s`) to
+Contributions are accepted under the project's [GNU AGPL-3.0-or-later](LICENSE). The maintainer
+alone holds the right to distribute the official store builds. Sign off your commits (`git commit -s`) to
 certify the [Developer Certificate of Origin](https://developercertificate.org/): that you wrote the change,
 or have the right to submit it under these terms. Do not paste in code under an incompatible license.
 
