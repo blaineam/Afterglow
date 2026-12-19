@@ -10,7 +10,9 @@ import PackageDescription
 let package = Package(
     name: "AfterglowVIO",
     platforms: [.iOS(.v26), .macOS(.v14)],
-    products: [.library(name: "AGVio", targets: ["AGVio"])],
+    // VioSim is a product only so the app seam's host tests (app/Packages/AfterglowPoseSeam) can
+    // check that a phone recording reads back; the app itself links AGVio alone.
+    products: [.library(name: "AGVio", targets: ["AGVio"]), .library(name: "VioSim", targets: ["VioSim"])],
     targets: [
         .target(
             name: "AGVio",

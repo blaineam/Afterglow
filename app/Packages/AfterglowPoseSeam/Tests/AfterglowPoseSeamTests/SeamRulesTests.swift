@@ -1,0 +1,150 @@
+// The floor rule, the source choice, the pixel layout rule, the IMU pairing and the handover.
+import XCTest
+import simd
+@testable import AfterglowPoseSeam
+
+final class FloorChoiceTests: XCTestCase {
+    typealias P = FloorChoice.Plane
+    func level(_ y: Float, _ w: Float, _ d: Float, _ c: String = "surface") -> P { P(centreY: y, width: w, depth: d, isHorizontal: true, classification: c) }
+
+    /// Plan M1: the preference order. A labelled floor of at least 0.3 m2 beats a lower, larger
+    /// unlabelled plane; the largest labelled one wins over a lower labelled one.
+    func testLabelledFloorWinsThenLargestLabelled() throws {
+        let head: Float = 1.6
+        let r = try XCTUnwrap(FloorChoice.fromPlanes([level(-0.2, 3, 3), level(0.05, 0.6, 0.6, "floor"), level(0, 1, 1, "floor")], headY: head))
+        XCTAssertEqual(r.y, 0)
+        XCTAssertEqual(r.reason, .labelledFloor(area: 1))
+        // Under 0.3 m2 a labelled floor does not count; the large unlabelled plane does.
+        let s = try XCTUnwrap(FloorChoice.fromPlanes([level(-0.2, 3, 3), level(0.05, 0.5, 0.5, "floor")], headY: head))
+        XCTAssertEqual(s.y, -0.2)
+        XCTAssertEqual(s.reason, .lowestLargeLevelPlane)
+    }
+
+    func testFallbackIsTheLowestLargeLevelPlaneWellBelowTheHeadAndNeverATableOrSeat() throws {
+        let head: Float = 1.2
+        // A table 0.8 m below the head is too close; a seat and a small plane do not count.
+        XCTAssertNil(FloorChoice.fromPlanes([level(0.4, 2, 2), level(-0.5, 2, 2, "table"), level(-0.5, 2, 2, "seat"), level(-0.5, 0.9, 1)], headY: head))
+        let r = try XCTUnwrap(FloorChoice.fromPlanes([level(0.2, 1, 1), level(-0.1, 2, 2), level(0.25, 1, 1.5)], headY: head))
+        XCTAssertEqual(r.y, -0.1, "lowest of the qualifying ones")
+    }
+
+    func testCeilingsWallsAndPlanesNearTheHeadAreNeverTheFloor() {
+        let wall = P(centreY: -1, width: 3, depth: 3, isHorizontal: false, classification: "floor")
+        XCTAssertNil(FloorChoice.fromPlanes([level(-1, 3, 3, "ceiling"), wall, level(1.4, 3, 3, "floor")], headY: 1.6))
+    }
+
+    func testRayEstimatesAreKeptTenSecondsAndMustBeWellBelowTheHead() {
+        var rays: [(y: Float, time: Double)] = [(-0.5, 0), (0.95, 5), (0.2, 6)]
+        XCTAssertEqual(FloorChoice.fromRays(&rays, headY: 1.6, now: 10), -0.5, "exactly ten seconds old is kept")
+        XCTAssertEqual(FloorChoice.fromRays(&rays, headY: 1.6, now: 10.5), 0.2, "older than ten seconds is dropped; 0.95 is only 0.65 m below")
+        XCTAssertEqual(rays.count, 2)
+        var none: [(y: Float, time: Double)] = [(1.0, 0)]
+        XCTAssertNil(FloorChoice.fromRays(&none, headY: 1.6, now: 1))
+    }
+}
+
+final class SourceChoiceTests: XCTestCase {
+    /// ARKit stays the default and the DoF setting behaves exactly as before.
+    func testDefaultIsARKitAndOnlyTheLaunchOptionSelectsTheOwnTracker() {
+        XCTAssertEqual(PoseSourceKind.resolve(requested: nil, degreesOfFreedom: 6), .arkit)
+        XCTAssertEqual(PoseSourceKind.resolve(requested: nil, degreesOfFreedom: 3), .ultraWide3DoF)
+        XCTAssertEqual(PoseSourceKind.resolve(requested: 0, degreesOfFreedom: 6), .arkit)
+        XCTAssertEqual(PoseSourceKind.resolve(requested: 1, degreesOfFreedom: 6), .arkit, "only 2 selects anything")
+        XCTAssertEqual(PoseSourceKind.resolve(requested: 7, degreesOfFreedom: 3), .ultraWide3DoF)
+        XCTAssertEqual(PoseSourceKind.resolve(requested: 2, degreesOfFreedom: 6), .vio)
+        XCTAssertEqual(PoseSourceKind.resolve(requested: 2, degreesOfFreedom: 3), .vio, "forced DoF swaps keep the tracker")
+    }
+
+    func testCameraFallsBackToTheWideWithoutAnUltraWide() {
+        XCTAssertEqual(TrackerCamera.choose(hasUltraWide: true, hasWide: true), .ultraWide)
+        XCTAssertEqual(TrackerCamera.choose(hasUltraWide: false, hasWide: true), .wide)
+        XCTAssertNil(TrackerCamera.choose(hasUltraWide: false, hasWide: false))
+    }
+
+    func testThermalMapping() {
+        XCTAssertEqual((-1...4).map(ThermalLevel.core(fromPlatform:)), [0, 0, 1, 2, 3, 3])
+    }
+
+    func testDisplayFallsBackToAttitudeUnlessTheCoreIsGood() {
+        XCTAssertEqual(VioDisplay.choose(health: .good), .core6DoF)
+        for h in [TrackerHealth.initialising, .degraded, .lost] { XCTAssertEqual(VioDisplay.choose(health: h), .attitude3DoF) }
+    }
+}
+
+final class PixelLayoutTests: XCTestCase {
+    func testTheFourFormats() {
+        XCTAssertEqual(PixelLayout(pixelFormat: 0x3432_3076), PixelLayout(tenBit: false, videoRange: true), "420v")
+        XCTAssertEqual(PixelLayout(pixelFormat: 0x3432_3066), PixelLayout(tenBit: false, videoRange: false), "420f")
+        XCTAssertEqual(PixelLayout(pixelFormat: 0x7834_3230), PixelLayout(tenBit: true, videoRange: true), "x420")
+        XCTAssertEqual(PixelLayout(pixelFormat: 0x7866_3230), PixelLayout(tenBit: true, videoRange: false), "xf20")
+        XCTAssertEqual(PixelLayout.name(PixelLayout.yuv420v10), "x420")
+        XCTAssertEqual(PixelLayout.name(0x0102_0304), "?")
+    }
+}
+
+final class ImuPairerTests: XCTestCase {
+    func testGyroIsPairedWithTheAccelerometerInterpolatedToItsStamp() {
+        var p = ImuPairer()
+        XCTAssertEqual(p.addGyro(tNs: 5, rate: SIMD3(9, 9, 9)), [])
+        XCTAssertEqual(p.droppedBeforeAccel, 1)
+        XCTAssertEqual(p.addAccel(tNs: 10, specificForce: SIMD3(0, 0, 10)), [])
+        XCTAssertEqual(p.addGyro(tNs: 12, rate: SIMD3(1, 0, 0)), [])
+        XCTAssertEqual(p.addGyro(tNs: 15, rate: SIMD3(2, 0, 0)), [])
+        XCTAssertEqual(p.addGyro(tNs: 25, rate: SIMD3(3, 0, 0)), [])
+        let out = p.addAccel(tNs: 20, specificForce: SIMD3(0, 0, 20))
+        XCTAssertEqual(out, [PairedImuSample(tNs: 12, gyro: SIMD3(1, 0, 0), accel: SIMD3(0, 0, 12)),
+                             PairedImuSample(tNs: 15, gyro: SIMD3(2, 0, 0), accel: SIMD3(0, 0, 15))])
+        XCTAssertEqual(p.addAccel(tNs: 30, specificForce: SIMD3(0, 0, 0)), [PairedImuSample(tNs: 25, gyro: SIMD3(3, 0, 0), accel: SIMD3(0, 0, 10))])
+        XCTAssertEqual(p.addGyro(tNs: 30, rate: SIMD3(4, 0, 0)), [PairedImuSample(tNs: 30, gyro: SIMD3(4, 0, 0), accel: .zero)], "same stamp pairs at once")
+    }
+
+    func testOutOfOrderAndOverflowAreDroppedAndCounted() {
+        var p = ImuPairer(capacity: 2)
+        _ = p.addAccel(tNs: 0, specificForce: .zero)
+        for t in [1, 2, 3, 3, 2] as [Int64] { _ = p.addGyro(tNs: t, rate: .zero) }
+        XCTAssertEqual(p.droppedOutOfOrder, 2)
+        XCTAssertEqual(p.droppedOverflow, 1)
+        XCTAssertEqual(p.addAccel(tNs: 10, specificForce: .zero).map(\.tNs), [2, 3])
+        XCTAssertEqual(p.addAccel(tNs: 10, specificForce: .zero), [])
+        XCTAssertEqual(p.droppedOutOfOrder, 3)
+    }
+
+    func testPlatformConventions() {
+        // Lying screen-up at rest, CoreMotion's accelerometer reads z = -1 g; the core wants +g up.
+        XCTAssertEqual(PlatformConvention.specificForce(fromAccelerometerG: SIMD3(0, 0, -1)), SIMD3(0, 0, 9.80665))
+        XCTAssertEqual(PlatformConvention.nanoseconds(12345.678901234), 12_345_678_901_234)
+        XCTAssertEqual(PlatformConvention.seconds(1_500_000_000), 1.5)
+    }
+}
+
+final class PoseHandoverTests: XCTestCase {
+    func pose(yaw: Float, at p: SIMD3<Float>) -> simd_float4x4 {
+        var m = simd_float4x4(simd_quatf(angle: yaw, axis: SIMD3(0, 1, 0)))
+        m.columns.3 = SIMD4(p, 1)
+        return m
+    }
+
+    func testTheShownPoseStaysPutAcrossAChangeAndThenFollowsTheNewEstimate() {
+        var h = PoseHandover()
+        let a = pose(yaw: 0.3, at: .zero)
+        XCTAssertEqual(h.show(a, from: .attitude3DoF), a, "the first estimate is shown as it is")
+        // The core comes in with another heading and origin.
+        let b = pose(yaw: -1.0, at: SIMD3(2, 1.5, -3))
+        let shown = h.show(b, from: .core6DoF)
+        XCTAssertEqual(h.handovers, 1)
+        XCTAssertEqual(PoseHandover.heading(shown), 0.3, accuracy: 1e-5)
+        XCTAssertLessThan(simd_length(shown.columns.3 - a.columns.3), 1e-5)
+        // The core then moves 10 cm along its own forward and turns 0.2 rad: the shown pose does the same.
+        var c = pose(yaw: -0.8, at: .zero)
+        c.columns.3 = SIMD4(SIMD3(2, 1.5, -3) + simd_quatf(angle: -1.0, axis: SIMD3(0, 1, 0)).act(SIMD3(0, 0, -0.1)), 1)
+        let next = h.show(c, from: .core6DoF)
+        XCTAssertEqual(PoseHandover.heading(next), 0.5, accuracy: 1e-5)
+        let expected = simd_quatf(angle: 0.3, axis: SIMD3(0, 1, 0)).act(SIMD3(0, 0, -0.1))
+        XCTAssertLessThan(simd_length(SIMD3(next.columns.3.x, next.columns.3.y, next.columns.3.z) - expected), 1e-5)
+        // Back to the attitude: again no jump.
+        let back = h.show(pose(yaw: 2.0, at: .zero), from: .attitude3DoF)
+        XCTAssertEqual(PoseHandover.heading(back), 0.5, accuracy: 1e-5)
+        XCTAssertLessThan(simd_length(back.columns.3 - next.columns.3), 1e-5)
+        XCTAssertEqual(h.handovers, 2)
+    }
+}
