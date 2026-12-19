@@ -48,6 +48,29 @@ final class HandSolverTests: XCTestCase {
         XCTAssertEqual(hand.joints[HandGeometry.wrist].z, 3 - 0.455, accuracy: 0.05)
     }
 
+    // MARK: output deadband (M2b C)
+
+    func testSubMillimetreWobbleOfAStillHandDoesNotMoveTheDrawnHand() throws {
+        let solver = HandSolver()
+        var t = R.feed(solver, [R.hand()], count: 20)
+        var shown: [[SIMD3<Float>]] = []
+        for i in 0..<20 {
+            // Half a pixel either way is 0.17 mm at this depth.
+            t = R.feed(solver, [R.hand(at: SIMD2(960 + (i % 2 == 0 ? 0.5 : -0.5), 720))], count: 1, from: t)
+            shown.append(try XCTUnwrap(solver.hands(at: t - 0.05).first).joints)
+        }
+        XCTAssertTrue(shown.dropFirst().allSatisfy { $0 == shown[1] }, "inside the deadband the joints do not change")
+    }
+
+    func testAHandThatMovesIsFollowedToWithinTheDeadband() throws {
+        let solver = HandSolver()
+        var t = R.feed(solver, [R.hand()], count: 20)
+        let before = try XCTUnwrap(solver.hands(at: t - 0.05).first).joints[HandGeometry.wrist]
+        t = R.feed(solver, [R.hand(at: SIMD2(960 + 30, 720))], count: 60, from: t)   // 1 cm to the right, held
+        let after = try XCTUnwrap(solver.hands(at: t - 0.05).first).joints[HandGeometry.wrist]
+        XCTAssertEqual(after.x - before.x, 0.01, accuracy: 0.0012, "followed, less the deadband and the filter's residue")
+    }
+
     // MARK: pinch
 
     func testAPinchStartsOnTheThirdResultAndHoldsBetweenTheDistances() throws {

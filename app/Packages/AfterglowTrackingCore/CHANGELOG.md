@@ -7,6 +7,31 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **M2b B (C-shape false pinches without a depth cue) was tried and not landed; M2b C: a 0.4 mm output deadband lands a small jitter
+  win (direction-only evidence).** *C:* each axis of a joint now moves only once the smoothed value is more than 0.4 mm past the
+  shown one, then follows it 0.4 mm behind (a deadband on the output, after the One Euro stage, so the velocity read from it sees
+  a still hand as still). The shown pose is within 0.4 mm per axis of the smoothed one, against a 7-12 mm median error. Static
+  jitter falls 5-6 % on average over the 34 rows (the LiDAR rows with a still hand fall 11-22 %: `edge_on_pitch` 0.79 to 0.65 mm,
+  `two_hand_cross` 0.94 to 0.84, `slow_hesitant_pinch` 0.76 to 0.63) with no gated regression on any of four seed sets (11-44,
+  101-104, 201-204, 301-304); clasp P95 error and swaps move the right way. The plan's target (jitter -40 %) is far from
+  met: it was swept first on the knobs and every one trades jitter against error and lag: the joint One Euro cutoff (1.5 to 1.0
+  Hz: -5 % jitter, a regression in a moving row), the derivative cutoff, beta, the depth filter (0.6 Hz: -5 %, P95 +9 % in
+  `head_motion`), prediction gain and blend (0.6 gain: -4 %, 14 regressions), and an adaptive blend of the speed estimate
+  (speed-gated, 0.1-0.2 at rest to 0.5 at speed: no jitter win, 3-11 regressions). Larger deadbands buy more jitter and pay for it
+  (1 mm: -8 % and four regressions, P50 +0.6 mm; 2 mm: -11 % to -12 % and six to eight). A deadband of 0.5 to 0.7 mm gave 0 regressions on three sets and one on 11-44
+  (`edge_on_pitch` no-depth lost-run mean, a metric that flips by seed), which would fail the baseline check, so 0.4 mm. Why jitter
+  is stubborn: with the smoothing pushed absurdly far (cutoff 0.3 Hz, no prediction) the still-hand rows only fall to about 60-80 %,
+  because the metric also counts the fingers' own motion in a pinch (only the wrist has to be still), so the floor is not noise.
+  Golden replay regenerated (the output changed by design). Baseline rewritten for this improvement.
+  *B:* the C-shaped hand's tips are 1.1 cm apart in the image and 2.5 cm in space; its distance falls from 2.1 cm to 1.1 cm over
+  0.6 s as the hand turns and then stays, the same image a pinch gives. Kinematic evidence tried: a start also needs a closing speed
+  of 8 cm/s over 0.05-0.15 s inside the last 0.5 s. On seeds 201-204 it cut the C-shape's stuck time only from 3.2 / 3.5 s to
+  2.6 s (false pinches stayed 15 a minute: the turn passes 5 cm/s, a slow deliberate pinch 3-4 cm/s), added 25-60 ms to every onset
+  (`pinch_hold_drag` 202 to 243 ms, P95 233 to 354 ms) and lost recall in `slow_hesitant_pinch` (0.99 to 0.90, onset 22 to 286 ms).
+  A rule that needs the hand to have been open recently (approach profile) would stop this scenario only because it starts in the C,
+  and so is a scenario hack; contact depth (the tips' confidence drop) separates a pinch only if real pinches always hide a tip,
+  which the owner's log says they do not (a quarter start at 2.2-3 cm, both tips seen). The C-shape stays a pinned failure.
+
 - **Fresh-seed validation of M2 fixes 2, 3, 4 and 7 (M2b A; no solver change, direction-only evidence).** `handeval heldout --seeds
   201,202,203,204` runs any seed set (the seed ledger is in `HandScorer`). Pre-M2 solver (ab94748) against each M2 commit, each
   with today's scorer, on seeds 201-204 that no change was tuned on: **fix 3 holds** (`pinch_hidden_behind_hand` F1 0.54 to 0.82,

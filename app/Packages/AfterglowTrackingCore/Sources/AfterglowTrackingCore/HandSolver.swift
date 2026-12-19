@@ -85,6 +85,8 @@ public final class HandSolver {
     private static let maxPredictionSeconds = 0.15
     private static let maxSpeedGapSeconds = 0.2
     private static let speedBlend: Float = 0.5
+    /// Metres per axis a joint's smoothed value must move past the shown one before the shown one follows.
+    private static let outputDeadband: Float = 0.0004
     private static let edgeMargin: Float = 0.04   // of the image's width, where a pinch may not start
     private static let sureTipConfidence: Float = 0.4   // a fingertip Vision was less sure of was hidden, and guessed
     private static let seenTipConfidence: Float = 0.15  // below this a tip was not seen at all, so no pinch starts on it
@@ -495,7 +497,19 @@ public final class HandSolver {
             }
             var joints: [SIMD3<Float>] = []
             for (j, world) in rawJoints.enumerated() {
-                joints.append(slot.jointFilters[j].filter(world, time: now))
+                var filtered = slot.jointFilters[j].filter(world, time: now)
+                // A hand's own tremor and the detector's sub-millimetre wobble should not move the drawn hand: each axis of a joint
+                // moves only once the smoothed value is past the shown one by the deadband, and then follows it, the deadband behind
+                // (M2b C). The shown pose is within the deadband of the smoothed one, a fraction of the 7-12 mm median error.
+                if let shown = slot.state?.joints[j], now - slot.imageTime < Self.maxSpeedGapSeconds {
+                    var step = filtered - shown
+                    for a in 0..<3 {
+                        let size = abs(step[a])
+                        step[a] = size <= Self.outputDeadband ? 0 : step[a] - (step[a] > 0 ? Self.outputDeadband : -Self.outputDeadband)
+                    }
+                    filtered = shown + step
+                }
+                joints.append(filtered)
             }
             slot.rejectedRun = 0
             slot.lastSpan = span
