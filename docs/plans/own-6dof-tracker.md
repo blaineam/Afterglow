@@ -1,6 +1,6 @@
 # Own 6DoF tracker (visual-inertial odometry) on the ultra-wide camera
 
-Status: plan, 2026-12-16. Nothing here is built or measured. Afterglow XR stays open source (AGPL-3.0-or-later) and free; this plan has no monetization design. No third-party site is named anywhere in this plan or in what it produces.
+Status: plan, 2026-12-16; revised 2026-12-18 for the any-iPhone requirement (section 1a) and stage 1 (section 5a) started on branch `tracker`. Sections 2 to 4 and 6 onward describe intent, not built code, unless section 5a says otherwise. Afterglow XR stays open source (AGPL-3.0-or-later) and free; this plan has no monetization design. No third-party site is named anywhere in this plan or in what it produces.
 
 ## 1. Goal
 
@@ -9,6 +9,19 @@ Status: plan, 2026-12-16. Nothing here is built or measured. Afterglow XR stays 
 3. One source that is both wide and 6DoF, so the forced 6DoF/3DoF swaps (and the lost world frame on each swap) go away.
 4. An estimator core that has no Apple types, so an Android port is possible if demand appears.
 5. Improvement driven by replay and simulation in the Hank/Soren guest, so in-person QA is only for feel, hardware and taste.
+
+## 1a. Owner requirement (2026-12-18): any iPhone, no per-phone constants
+
+This overrides anything below that disagrees.
+
+1. The tracker must work on any iPhone a user has. There are no per-model tables and no constant that was measured on one phone.
+2. Everything that differs between devices is estimated online, on every device, from the data and its timestamps: the camera-to-IMU time offset; intrinsics and distortion (the platform's reported values are only a starting guess that the filter refines); the camera-to-IMU extrinsic; IMU and frame rates, jitter and drops; IMU biases and noise level.
+3. The compute budget adapts: feature count and update rate follow the measured cost per frame, the estimated frame interval and the platform's thermal level. There is no fixed "12 ms on a performance core" number.
+4. Fallbacks: the wide camera when the phone has no ultra-wide; ARKit or 3DoF when the tracker's own quality estimate is poor.
+5. Phone measurements are validation only. They check that the online estimates land near what a careful measurement gives and that the simulator's randomised ranges contain real devices. They never feed constants into the code.
+6. The core stays portable (Android possible later): no Apple-only API inside the core.
+
+How the simulator enforces it: every run draws its device at random from the seed (frame rate 24 to 60 Hz with jitter and drops, IMU rate 50 to 800 Hz, time offset -40 to +40 ms, field of view 90 to 130 degrees, intrinsics error, extrinsic error, IMU axis convention, noise and bias levels), and the trace header carries no rates and no time offset. A tracker tuned to one device fails the sweep.
 
 ## 2. Current state (read from code; nothing run for this plan)
 
@@ -27,7 +40,7 @@ Reported by the code and research readers, not re-verified by me:
 - Hand pipeline: Vision hand pose 5 to 8 ms per image, handHz 20 default, result latency about 165 ms (older pipeline, not re-measured natively). No recorded `[Pose] prediction rms` numbers exist in the docs. Yaw drift of the current 3DoF heading is unmeasured.
 - A 10 images/s stall in 3DoF (2026-11-07) was only inferred to be hand work on the capture queue.
 
-Not verified by anyone (the M0 spike must answer): multi-camera wide plus ultra-wide at 30 Hz or more and its `hardwareCost`; LiDAR depth running next to the ultra-wide; raw gyro/accelerometer rate above 100 Hz or `CMBatchedSensorManager`; whether the AVFoundation ultra-wide stream is distortion-corrected and the edge residual; the camera-to-IMU clock offset and exposure/rolling-shutter timing; on-phone CPU cost of any VIO.
+Not verified by anyone, and by section 1a not something the tracker may depend on: frame and IMU rates, whether the stream is distortion-corrected and the edge residual, the camera-to-IMU clock offset and exposure/rolling-shutter timing, CPU cost. These differ per device and are estimated online. Capability questions that the app (not the core) must answer at run time on each device: is there an ultra-wide camera; does multi-camera wide plus ultra-wide run and at what `hardwareCost`; does LiDAR depth run next to it; is a raw gyro/accelerometer stream or `CMBatchedSensorManager` available.
 
 ## 3. Decision and why
 
@@ -50,7 +63,7 @@ Key judgments:
 3. Build versus borrow. OpenVIO (MIT, arXiv 2610.41671, Oct 2026) is a MSCKF but is very new and single-source (author-reported mean ATE 0.135 m EuRoC mono against OpenVINS 0.160 m). Basalt (BSD-3) and OpenVINS (GPLv3) serve as measuring oracles run as separate CLI processes, never linked. Decision gate at the end of M1: fork OpenVIO if it builds in the guest without ROS and its code reads cleanly; otherwise clean-room write from published papers. Never copy GPL code into the core (AGPL could absorb GPLv3 under GPLv3 section 13, but it would bind the core and block a later relicense or dual use). Anything borrowed is recorded in `THIRD_PARTY_NOTICES.md`; transitive licences are checked before linking anything.
 4. Language: a shared C++17 core (Eigen, no exceptions, no global state, time in int64 nanoseconds, sans-IO) behind a flat C ABI, plus Swift/Metal at the platform edges. Reasons: the hands plan already specifies a C++17 core for the pose lane; JNI and Swift both bind a C ABI; Swift-on-Android is not a mature base for a numeric core (judgment, unverified); VIO reference code is C++. Build it as a SwiftPM C++ target (host `swift test`) with a CMake file for Linux guest and Android NDK. Rust was rejected: a third toolchain for one maintainer, and the hands plan already rejected it.
 5. Keep ARKit. ARKit stays a selectable source until the parity gate passes, and doubles as the pseudo ground truth recorder. `Settings.degreesOfFreedom` (Int 3 or 6, persisted) becomes a source enum (`arkit`, `ultrawide3dof`, `vio`, later `auto`) with a migration.
-6. Fallback ladder, fixed in advance: F0 stay on ARKit; F1 ultra-wide 3DoF with drift-free yaw from the filter's rotation mode plus damped, clamped VIO translation; F2 VIO pose for the hand tracker only; F3 VIO as the full default source. Even F1 delivers the hand-range win and fixes open-loop yaw.
+6. Fallback ladder, fixed in advance, chosen at run time per device and per session from capabilities and the tracker's own quality estimate (never from a model table): the tracking camera is the ultra-wide when the phone has one, else the wide camera; F0 stay on ARKit; F1 ultra-wide 3DoF with drift-free yaw from the filter's rotation mode plus damped, clamped VIO translation; F2 VIO pose for the hand tracker only; F3 VIO as the full default source. Even F1 delivers the hand-range win and fixes open-loop yaw.
 
 ## 4. Architecture
 
@@ -72,7 +85,9 @@ core/vio/                      C++17, Eigen only, no Apple or Android headers
 
 C ABI (nanoseconds, one monotonic clock): `ag_create(config)`, `ag_push_imu(t_ns, gyro[3], acc[3])`, `ag_push_image(t_ns, exposure_ns, w, h, stride, luma*)`, `ag_pose_at(t_ns, out)` (position, quaternion, velocity, 6x6 covariance, health, td estimate), `ag_landmarks`, `ag_reset`, `ag_destroy`.
 
-Camera models: pinhole+radtan first; Kannala-Brandt and Double Sphere added after M0 shows whether the AVFoundation output needs them. The model is chosen by measured reprojection RMS, not taste.
+Camera models: pinhole+radtan and Kannala-Brandt from the start (both are in the core since stage 1); Double Sphere only if neither fits. The model and its coefficients start from what the platform reports and are refined online on the device; the model is chosen by the reprojection residual the filter sees, not by phone model.
+
+Revision 2026-12-18: the ABI also has `ag_push_features` (tracks from a platform or simulated front-end, no pixels), `ag_set_thermal`, `ag_report_frame_cost` and `ag_get_calibration` (online estimates: rates, drops, time offset, intrinsics, extrinsic, current budget). The layout as built is in `core/vio/README.md`.
 
 ### 4.2 Shared with the simulation plan (do not duplicate)
 
@@ -83,10 +98,10 @@ Camera models: pinhole+radtan first; Kannala-Brandt and Double Sphere added afte
 ### 4.3 App side (Swift/Metal, `app/Afterglow/Tracking/`), later stages
 
 - Seam first (host-testable, no behaviour change): extend `CameraSource` with `room: RoomProviding`, `depth: DepthProviding?`, `trackingState`; replace `HandImage.sceneDepth: ARDepthData?` with a neutral `DepthFrame` (buffer, confidence, intrinsics, extrinsic to the image camera) which the hands plan names `DepthGrid`; remove the 8 `as? ARController` casts; extract the CVMetalTextureCache and 10-bit x420 handling duplicated in `ARController` and `UltraWideController` into one helper; lift RoomModel's floor selection (labelled floor plane at least 0.3 m2, else lowest large level plane at least 1.0 m2 and 0.9 m below head, else ray-down at least 0.7 m below head within 10 s) into a pure function; inject a motion source into `PosePredictor`.
-- `CaptureRig`: ultra-wide 8-bit full-range 420f session (single camera, or `AVCaptureMultiCamSession` if M0 shows it is worth it), per-connection intrinsics, exposure duration and ISO per frame, distortion-correction setting per M0 result. A dedicated serial high-priority VIO queue; the capture callback does no Vision or Metal work; hands read the newest frame from a mailbox (drop-oldest). Luma downscaled once to about 640 x 480 into a pooled buffer; full-resolution textures go to passthrough and hands, keeping the existing `CapturedFrame` lifetime rule.
-- `ImuCapture`: raw `CMMotionManager` gyro and accelerometer (not fused device motion) at the highest allowed rate, or `CMBatchedSensorManager` if M0 finds it; stamps on the same clock as the camera; the existing `PosePredictor` keeps its tap and lock duties on the same stream.
+- `CaptureRig`: ultra-wide 8-bit full-range 420f session (the ultra-wide when the device has one, else the wide camera; `AVCaptureMultiCamSession` only where the device reports it can), per-connection intrinsics as the starting guess, exposure duration and ISO per frame, distortion correction off when the device allows it. A dedicated serial high-priority VIO queue; the capture callback does no Vision or Metal work; hands read the newest frame from a mailbox (drop-oldest). Luma downscaled once to the tracker's working size (about 640 x 480 to start, lowered by the budget controller under load) into a pooled buffer; full-resolution textures go to passthrough and hands, keeping the existing `CapturedFrame` lifetime rule.
+- `ImuCapture`: raw `CMMotionManager` gyro and accelerometer (not fused device motion) at the highest rate the device gives (the core measures the real rate from the stamps), or `CMBatchedSensorManager` where the device has it; stamps on the same clock as the camera; the existing `PosePredictor` keeps its tap and lock duties on the same stream.
 - `VIOController: CameraSource`: owns the core handle, emits `PoseSample`, `CapturedFrame`, `HandImage` (camera pose interpolated at image mid-exposure, so VIO latency does not add to hand registration), tracking state. `PosePredictor`'s position path is replaced by `ag_pose_at(predictTo)`; `HeadSmoother` stays.
-- Shader: `passthroughFragment` is pure pinhole. Add a uniform-driven camera-model branch only if M0 shows residual distortion above about 1% of image width at the edge; depth-mesh and occlusion passes stay ARKit-source-only until a depth frame registered to the ultra-wide exists.
+- Shader: `passthroughFragment` is pure pinhole. Add a uniform-driven camera-model branch fed by the online-refined model, used when its residual distortion is above about 1% of image width at the edge; depth-mesh and occlusion passes stay ARKit-source-only until a depth frame registered to the ultra-wide exists.
 
 ### 4.4 What ARKit gives us today and how each is replaced
 
@@ -96,24 +111,29 @@ Camera models: pinhole+radtan first; Kannala-Brandt and Double Sphere added afte
 | Tracking state | core health metric (feature count, covariance, rejection rate) | app finally uses it (today log only) |
 | LiDAR depth: hand palm teaching (0.3 to 0.6 m), pinch tip-depth guard, depth-mesh passthrough, occlusion | decoupled. Hands fall back to flat-palm fit plus learned palm size (known weak: fit-only pinned palm size at its 4 cm floor). LiDAR via AVFoundation next to the ultra-wide only if M0 proves it; wide+ultra-wide stereo hand depth is a spike (about 1.2 cm baseline, estimate only, unverified) | passthrough stays rotation-only; occlusion and depth mesh remain ARKit-source-only |
 | Planes, classification, floor | landmark-based floor and planes, `placeFeet` toolbar, eye-height prompt instead of the hard-coded -1.6 m (Renderer line 149) | no table/seat/wall classification; WebXR keeps up to 40 planes and an infinite floor |
-| Capture timestamps and intrinsics | `CaptureRig` per-frame metadata, online td | assumed-zero offset today; measured in M0 |
+| Capture timestamps and intrinsics | `CaptureRig` per-frame metadata, online td | assumed-zero offset today; estimated online on every device |
 | Light estimation, world maps, relocalization, anchors, mesh | not used by the app | nothing to replace |
 
 Loss handling: fewer than 15 inliers for more than 0.5 s gives degraded (IMU-only propagation up to 1 s, growing covariance), then reinit gravity-aligned; a recorded offset keeps world yaw and position and windows re-hang through the existing `recentreAfterSwitch` path. No map relocalization in v1.
 
 ## 5. Milestones and exit criteria
 
-All numeric targets are proposals and are re-based on M0 measurements. Week numbers are for one maintainer and are estimates, not commitments.
+All numeric targets are proposals. They are re-based on the simulator sweep over randomised devices, and checked (not set) by phone validation. Week numbers are for one maintainer and are estimates, not commitments.
 
-- **M0 (weeks 1 to 2) Measure first.** Phone spike with debug-only recorder (launch option, no upload path), plus guest bake-off. Exit: written report with numbers for (a) ultra-wide frame interval jitter p99 and dropped-frame % at 30 and 60 Hz with Vision running at handHz 20; (b) camera-to-IMU time offset by gyro-versus-image-rotation cross-correlation, repeatable within 3 ms over 5 clips; (c) raw IMU max rate and `CMBatchedSensorManager` yes/no; (d) intrinsics delivered, distortion-correction on versus off, FOV and edge residual from a checkerboard clip; (e) multi-cam wide plus ultra-wide fps and `hardwareCost`, LiDAR concurrency yes/no, `extrinsicMatrix(from:to:)` yes/no; (f) baselines from the current app: `[Pose] prediction rms` lines, hand latency, CoreMotion yaw drift in a 5 min static and return-to-mark test; (g) OpenVIO and Basalt run on EuRoC MH_01/MH_02 in the guest with ATE and runtime recorded, and the fork-or-clean-room decision.
+- **M0 (weeks 1 to 2) Self-calibration foundation and simulator, no phone needed.** (a) Core package with portable types, the C ABI, online rate and drop estimation from timestamps, the adaptive budget controller. (b) Seeded visual-inertial simulator with exact ground truth and a randomised device per run (section 1a). (c) Trace format, deterministic replay, scorer, baseline and gate, with a dead-reckoning tracker as the first baseline. Exit: the loop runs end to end on the host with `swift test`; replay is bit-identical; the scorer reports ATE, RPE over 1 s, yaw drift, scale error, time-offset error, rate-estimate error, losses and runtime per frame for every scenario over several random devices. This is stage 1; its status is in section 5a.
+- **M0v (when a phone session is convenient; validation only, never blocks M1 to M3)** A debug-only recorder (launch option, no upload path) writes the same trace format from a real phone. Report, per device tried: the online estimates (time offset, rates, drops, intrinsics, extrinsic) against an independent measurement (gyro-versus-image-rotation cross-correlation over 5 clips; a checkerboard clip), and whether each real value lies inside the simulator's randomised range. If one does not, widen the simulator's range; do not add a constant. Also the baselines from the current app (`[Pose] prediction rms`, hand latency, CoreMotion yaw drift in a 5 min static and return-to-mark test) and, in the guest, the oracle runs (OpenVIO and Basalt on EuRoC MH_01/MH_02, ATE and runtime) with the fork-or-clean-room decision.
 - **M1 (weeks 2 to 4) Seam refactor and replay harness (host-testable).** `CameraSource` extension, neutral depth type, casts removed, shared texture helper, injectable motion source, floor function lifted. Core skeleton with CMake and SwiftPM, replay CLI, determinism test. Exit: existing tests pass; new characterization tests for `PosePredictor` (rotation extrapolation cap 0.15 s, position cap 0.1 s, ignore above 3 m/s), floor preference order, settings migration; replaying one session twice gives bit-identical output; ARKit behaviour unchanged on replayed metrics.
 - **M2 (weeks 3 to 6) Rotation-only filter shipped as ultra-wide 3DoF with drift-free yaw.** Gyro plus visual rotation constraint, online td. Behind the source enum, ARKit default. Exit: on synthetic data yaw error under 0.5 deg after 5 min; on the phone, with a static textured scene, yaw drift under 1 deg per 10 min versus the M0 CoreMotion baseline; 60 fps render with under 1% dropped frames over 10 min; hand throughput unchanged at handHz 20.
 - **M3 (weeks 4 to 9) Full mono-inertial 6DoF in the core, validated offline.** Exit: synthetic seated sequences median ATE under 2 cm over 60 s, scale error under 3%, zero losses in 20 of 20 seeded sequences with td up to 30 ms (online td within 10 ms); EuRoC MH_01 and MH_02 at or below our own measured oracle number times 1.5 (published OpenVINS mono about 0.16 m is a sanity bound only); on 10 ARKit-wide pseudo-GT recordings, ATE under 3 cm over 60 s; no heap allocation in the steady-state update (counting allocator in tests).
-- **M4 (weeks 8 to 12) On-phone 6DoF bring-up.** `VIOController`, `CaptureRig`, `ImuCapture`, tracking-state hint. Exit: tag-board return error under 2 cm and 1 deg after 60 s of seated head motion in 9 of 10 runs; 10 min without loss; core p95 per frame at or below 12 ms on a performance core (kill at 20 ms); thermal state not above fair in 15 min (reported honestly if it fails); `[Pose]` prediction rms no worse than the ARKit source's M0 number.
-- **M5 (weeks 10 to 14) Hands on the wide field.** `HandImage.cameraTransform` from the VIO pose at mid-exposure; hand-region feature masks; undistorted crop for Vision at the periphery if M0 shows strong distortion. Exit (replay harness, not feel): hand in view at least 90% of reach-task frames; registration error no worse than the ARKit source on the same scripted moves; pinch false and missed counts without LiDAR no worse than the stored baseline from the hands plan; one in-person reach session agrees in direction.
+- **M4 (weeks 8 to 12) On-phone 6DoF bring-up.** `VIOController`, `CaptureRig`, `ImuCapture`, tracking-state hint. Exit: tag-board return error under 2 cm and 1 deg after 60 s of seated head motion in 9 of 10 runs; 10 min without loss; the budget controller holds the core's p95 per frame under 35% of that device's frame interval by lowering feature count and then update rate (kill: it cannot, even at the minimum budget); thermal state not above fair in 15 min (reported honestly if it fails); `[Pose]` prediction rms no worse than the ARKit source's M0 number.
+- **M5 (weeks 10 to 14) Hands on the wide field.** `HandImage.cameraTransform` from the VIO pose at mid-exposure; hand-region feature masks; undistorted crop for Vision at the periphery when the online-refined model shows strong distortion. Exit (replay harness, not feel): hand in view at least 90% of reach-task frames; registration error no worse than the ARKit source on the same scripted moves; pinch false and missed counts without LiDAR no worse than the stored baseline from the hands plan; one in-person reach session agrees in direction.
 - **M6 (weeks 12 to 16) Room services and single-source behaviour.** Landmark floor and planes behind `RoomProviding`; forced 6DoF/3DoF swaps skipped for the VIO source (Renderer around lines 880 to 905 and 1132 to 1142); reinit offset logic. Exit: floor within 5 cm of ARKit's on 10 replayed sessions with a visible floor; WebXR local-floor and AR hit-test work on the new source; no `recentreAfterSwitch` from a source change; reinit within 1.0 s after a 3 s camera cover in 90% of sim cases.
 - **M7 (weeks 14 to 20) Parity gate and default decision.** Exit: closure and 1 s RPE within 1.5x of ARKit measured the same way (separate runs, same scripted motion, since the two cannot run together); jitter at rest under 0.3 mm and 0.03 deg RMS; tracking-loss rate at most 1 per 10 min; two consecutive weekly sweeps green; owner sign-off on feel. If not met after two tuning cycles, VIO stays opt-in and labelled experimental (K4). ARKit stays supported; depth passthrough and occlusion keep selecting ARKit until a registered ultra-wide depth exists.
 - **M8 (only on demand) Android readiness.** Core cross-compiles under the NDK in CI from M3 on (compile and unit tests only). The on-demand step is a Camera2 plus SensorManager recorder on one dual-camera device measuring timestamp source and td repeatability. No UI work until the owner sees demand.
+
+## 5a. Status of what is built
+
+Stage 1 (M0) is in progress on branch `tracker`; this section is filled in with measured numbers when it lands. Nothing is built yet.
 
 ## 6. Automated test strategy
 
@@ -123,13 +143,13 @@ Tier 0, host (under 30 s): SO(3) and quaternion maths, camera-model project/unpr
 
 Tier 1, guest:
 1. Determinism: replay twice, byte-identical trajectory on one architecture; tolerance across architectures.
-2. Synthetic sweep: 20 seeded smoke sequences per push, 300 nightly across six motion classes (slow look-around, fast turn up to 300 deg/s, walk, reach with hand-sized occluders up to about 30% of the lower field, camera cover, low light), noise from measured Allan variance, td 0 to 30 ms, rolling shutter 0 to 20 ms. Failures print seed and replay command.
+2. Synthetic sweep: 20 seeded smoke sequences per push, 300 nightly across six motion classes (slow look-around, fast turn up to 300 deg/s, walk, reach with hand-sized occluders up to about 30% of the lower field, camera cover, low light), a randomised device per seed (section 1a: rates, td -40 to +40 ms, field of view, intrinsics and extrinsic error, IMU noise and bias drawn from a range that spans phone-grade sensors), rolling shutter 0 to 30 ms. Failures print seed and replay command.
 3. Fault injection: dropped frames, non-monotonic or duplicated timestamps, NaN or saturated IMU, black frames, zero features, clock jump. Expected: a defined health state and recovery, never a crash or a NaN pose.
 4. Recorded-session regression: phone recordings live on the NAS, outside the repo (they contain imagery of the owner's home); only metrics JSON and landmark-only or synthetic goldens are committed. Gate: no more than 10% worse than baseline, plus absolute ceilings from the milestones.
 5. EuRoC and TUM-VI subsets as sanity checks, downloaded inside the guest only after the owner approves the download and licence terms are written down.
 6. Sanitizers (ASan, UBSan; TSan on the threaded wrapper), compile-only NDK build, per-frame benchmark with a relative threshold (2x regression), mutation check (a deliberately broken parameter must turn gates red).
 7. Hand-pipeline replay (with the hands plan): recorded or synthetic image plus VIO pose into the hand solver, scoring in-view fraction and registration error.
-8. Sim-to-real gate before any sim-based tuning is trusted: sim noise within 20% of real Allan parameters, and at least 6 algorithm variants (td estimation on/off, rolling shutter on/off, hand mask on/off, feature cap 100/200) rank the same in sim and on real clips (Spearman at least 0.8).
+8. Sim-to-real gate before any sim-based tuning is trusted: each validated phone's measured parameters (IMU noise, rates, jitter, td, distortion) lie inside the simulator's randomised ranges, and at least 6 algorithm variants (td estimation on/off, rolling shutter on/off, hand mask on/off, feature cap 100/200) rank the same in sim and on real clips (Spearman at least 0.8).
 
 Improvement loop: a parameter or algorithm change goes sweep, then recorded regression, then metrics diff in one guest job; a tuning change is accepted only if it improves both the sim set and the real-clip set (no sim-only wins). Every field failure becomes a recorded or seeded regression case.
 
@@ -137,14 +157,14 @@ Improvement loop: a parameter or algorithm change goes sweep, then recorded regr
 
 Numeric kill criteria, fixed now, before any data:
 
-- **K1 (M0):** td not repeatable within 3 ms over 5 clips, or ultra-wide dropped frames above 2% at 30 Hz with Vision running, or no steady 30 fps: stop VIO engineering, fix the capture pipeline first; if unfixable, ship F1 only.
+- **K1 (M0v):** on a validated phone the online td estimate is not repeatable within 3 ms over 5 clips, or the capture path drops more than 2% of frames with Vision running, or delivers under 24 fps: fix the capture pipeline first; if unfixable on that device, that device gets F1 (the decision is made at run time from the measured drop rate, not from the model name).
 - **K2 (end of M0/M1):** on our own clips both oracles (OpenVINS and Basalt, tuned) lose track more than once per 60 s clip, or exceed 5% path-length drift on more than half the clips: the data domain is the problem; do not write our own estimator; pursue F1 and hand range only.
-- **K3 (M4):** core p95 per frame above 20 ms on the phone after tuning (feature cap, 30 Hz updates): drop to 15 Hz or cut scope to F1.
+- **K3 (M4):** at the minimum budget (lowest feature cap, updates on every fourth frame) the core still exceeds its share of the frame interval, or quality at that budget is poor: that session falls back to F1 or ARKit at run time.
 - **K4 (M7):** parity gate not met after two tuning cycles: VIO stays opt-in, labelled experimental.
 - **K5 (M5):** without LiDAR, pinch false or missed counts regress against the stored baseline and the stereo hand-depth spike is a no: LiDAR-dependent hand modes keep selecting the ARKit source.
 
 Risks:
-1. Timing (largest). Camera timestamp versus CoreMotion clock, exposure-midpoint and rolling shutter are assumed zero in code and unmeasured; 10 ms at 200 deg/s is 2 degrees. Mitigation: M0 measurement, online td with a prior of about plus or minus 15 ms, sim randomises td.
+1. Timing (largest). Camera timestamp versus CoreMotion clock, exposure-midpoint and rolling shutter are assumed zero in code and unmeasured; 10 ms at 200 deg/s is 2 degrees. Mitigation: online td on every device with a wide prior (the simulator draws -40 to +40 ms), validated against an independent measurement in M0v.
 2. Capture throughput and threading: the VIO needs every frame; hands never block capture; drop counters in the trace.
 3. Domain mismatch: hands fill the lower field, the viewer body may vignette the lens, the phone heats in the viewer, low-texture rooms. No public dataset covers it. Mitigation: own clips, hand masks plus gating, thermal-soak clips, K2.
 4. Hardware concurrency: ultra-wide plus wide plus LiDAR may exceed the multi-cam budget; LiDAR depth for hands, occlusion and parallax may be unavailable on this path. Largest threat to hand quality; K5 and the ARKit fallback bound it.
@@ -160,7 +180,7 @@ Risks:
 
 ## 8. What needs a real phone (kept small)
 
-- M0 spike facts: capture rates, td, IMU rates, distortion state, multi-cam and LiDAR concurrency, baselines (once per device and OS release).
+- M0v validation (section 1a: validation only, nothing measured here becomes a constant): online estimates of capture rates, td, IMU rates and distortion against an independent measurement, on whichever phones are at hand; multi-cam and LiDAR concurrency; baselines.
 - Reference recordings: tag-board loops, ARKit-wide pseudo-GT sessions, 5 min static drift, scripted reach tasks, 15 min thermal soak. Scripted with an on-screen checklist so the owner only performs the motions; each becomes a permanent replay case.
 - On-device CPU, thermal and dropped-frame gates (M2, M4); render-pose latency versus the ARKit source.
 - Feel: comfort, jitter perception, tracking-lost behaviour, reach range, passthrough alignment. Owner sign-off at M7.
@@ -177,7 +197,7 @@ Risks:
 
 ## 10. Decisions only the owner can make
 
-1. Approve the M0 phone spike and recorder (debug-only, one in-person session) and the 5 to 10 recorded clips of the home, kept on the NAS.
+1. Approve the M0v validation recorder (debug-only, one in-person session, any time; it does not block the simulator-driven milestones) and the 5 to 10 recorded clips of the home, kept on the NAS.
 2. Approve printing a tag board (for ground truth) and downloading public research datasets into the guest (licence terms to be written down first).
 3. Accept the fallback ladder and kill criteria as written, in particular that F1 (ultra-wide 3DoF with fixed yaw) is a valid, shippable outcome.
 4. Accept that ARKit stays the default and that LiDAR occlusion, depth passthrough and table/seat plane classification are not available on the VIO source at first.
