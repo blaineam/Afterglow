@@ -31,6 +31,13 @@ export default {
         + 'exits 1 if a gated metric is worse than Baselines/hands-baseline.json (direction-only, noise model unfitted)',
       tags: ['regression'],
     },
+    'video-mirror': {
+      type: 'cmd', cmd: 'zsh',
+      args: ['Tools/test_video_mirror.sh'],
+      description: 'The browser\'s video mirror script under node: its picture checks, log lines and box maths, and the '
+        + 'whole script against a stand-in page (no Simulator, no browser; it cannot speak for WebKit on a phone)',
+      tags: ['regression'],
+    },
     l10n: {
       type: 'cmd', cmd: 'python3',
       args: ['-I', 'Tools/check_l10n.py'],

@@ -1,35 +1,222 @@
 // Video mirror and full screen, injected at document start into every frame.
+// First written in doctoravi8r's fork of Afterglow (see THIRD_PARTY_NOTICES.md); reworked here.
 //
 // The browser window in the scene is a picture of the page taken with WKWebView.takeSnapshot
 // (WebTab.swift). WebKit leaves hardware-decoded video out of those pictures, so a playing
-// video showed as a black box with its sound playing (2026-12-01). Canvases are in the
-// pictures, so each playing video is copied into a canvas laid over it. The canvas takes no
-// input: taps and the page's controls still reach the page. Drawing a cross-origin video only
-// taints the canvas; nothing here reads its pixels.
+// video showed as a black box with its sound playing (2026-12-01). Each playing video is copied
+// into a canvas laid over it. The canvas takes no input: taps and the page's controls still
+// reach the page.
+//
+// None of this could be checked on a phone when it was written (2026-12-18), so it does not
+// trust itself:
+//   - The canvas is a software one (willReadFrequently). A GPU canvas is its own layer, as WebGL
+//     is, and the pictures may leave those out; a software canvas is painted with the page.
+//   - The copy stays hidden until a look at its pixels finds a picture. A copy that came out
+//     black or empty is never laid over the video, and a second way of copying is tried.
+//   - The app looks at its own picture of the page where the video is. If that is black while
+//     the page has a picture, the page switches to the image path: frames as JPEG images in an
+//     <img>, which is ordinary page content.
+//   - A protected (DRM) video is not copied; the app is told and shows a notice.
+//   - Every step is logged, from every frame: docs/VIDEO-CHECK.md lists the lines.
 //
 // Full screen is off in the web view (Browser keeps video inline), so a player's full-screen
 // button did nothing. Here it is answered instead: a video with an http(s) source goes to the
 // app's own player (Browser "videofullscreen"), which also shows SBS, 360 and 180; a stream the
 // page builds itself (a blob: source) fills the browser window, and a player in
-// a frame asks the frames above it to fill the window with that frame.
+// a frame asks the frames above it to fill the window with that frame. Picture in Picture would
+// take the video out of the page: it is off in the web view and refused here.
 //
-// Logs [Afterglow] lines, which reach the app's log.
+// Lines go straight to the app's log through the message handler, so a player in an iframe
+// (where the helper script and its console forwarding do not run) is logged too.
+// The pure logic at the top is tested on the Mac: node --test Tools/tests/
 
 (function () {
   'use strict';
+
+  // ---- Pure logic: no page, no DOM (Tools/tests/video_mirror_logic.test.js) -------------------
+
+  var logic = (function () {
+    var PICTURE_LUMA = 20;   // the brightest sampled pixel of a frame that counts as a picture
+    var BLACK_MS = 1500;     // how long one way of copying may give black before the next is tried
+
+    function sourceKind(src, isProtected) {
+      src = src || '';
+      if (isProtected) return 'protected';
+      if (/^blob:/i.test(src)) return 'stream';
+      if (/^https?:/i.test(src)) return /\.m3u8(\?|$)/i.test(src) ? 'hls' : 'file';
+      return src ? 'other' : 'none';
+    }
+
+    // The copy's pixel size: no larger than the video, the cap, or what the box can show. The box
+    // is rounded up to 64 px steps so a box that changes by a pixel doesn't clear the canvas.
+    function mirrorSize(videoWidth, videoHeight, boxWidth, pixelRatio, maxWidth) {
+      if (!(videoWidth > 0) || !(videoHeight > 0)) return { width: 0, height: 0 };
+      var want = boxWidth > 0 ? Math.ceil(boxWidth * Math.max(1, pixelRatio || 1) / 64) * 64 : videoWidth;
+      var width = Math.max(2, Math.min(videoWidth, maxWidth, want));
+      return { width: width, height: Math.max(2, Math.round(width * videoHeight / videoWidth)) };
+    }
+
+    // RGBA bytes of a sampled frame: 'empty' when nothing was drawn (all transparent), 'black'
+    // when what was drawn has no light in it, else 'picture'.
+    function sampleVerdict(data) {
+      var count = data ? data.length >> 2 : 0, max = 0, sum = 0, alpha = 0;
+      for (var i = 0; i < count; i++) {
+        var o = i * 4, luma = (data[o] * 2 + data[o + 1] * 5 + data[o + 2]) >> 3;
+        if (luma > max) max = luma;
+        sum += luma;
+        if (data[o + 3] > alpha) alpha = data[o + 3];
+      }
+      if (!count || alpha === 0) return { verdict: 'empty', max: 0, mean: 0 };
+      return { verdict: max >= PICTURE_LUMA ? 'picture' : 'black', max: max, mean: Math.round(sum / count) };
+    }
+
+    function newPicture() { return { seen: false, readable: true, method: 'video', since: 0, gaveUp: false, tried: [] }; }
+
+    // What to do after a look at a drawn frame. verdict: picture, black, empty, failed (the draw
+    // threw) or unreadable (a cross-origin video: the pixels can't be read, or encoded).
+    // Returns show, wait, switch (try the other way of copying) or giveup (said once).
+    function judge(state, verdict, now, canBitmap) {
+      if (verdict === 'picture' || verdict === 'unreadable') {
+        state.seen = true;
+        state.readable = verdict === 'picture';
+        state.since = 0;
+        return 'show';
+      }
+      if (state.seen) return 'show';   // it has shown a picture: black now is a dark scene
+      if (!state.since) state.since = now;
+      if (now - state.since < BLACK_MS) return 'wait';
+      state.tried.push(verdict + ' via ' + state.method);
+      state.since = now;
+      if (state.gaveUp) { state.tried = []; return 'wait'; }
+      if (state.method === 'video' && canBitmap) { state.method = 'bitmap'; return 'switch'; }
+      state.method = 'video';
+      state.gaveUp = true;
+      return 'giveup';
+    }
+
+    // At most `burst` lines at once, one more every refillMs; says how many were dropped.
+    function makeLimiter(burst, refillMs) {
+      var tokens = burst, last = null, dropped = 0;
+      return function (now) {
+        if (last === null) last = now;
+        var gained = Math.floor((now - last) / refillMs);
+        if (gained > 0) { tokens = Math.min(burst, tokens + gained); last += gained * refillMs; }
+        if (tokens <= 0) { dropped++; return { allow: false, dropped: dropped }; }
+        tokens--;
+        var was = dropped;
+        dropped = 0;
+        return { allow: true, dropped: was };
+      };
+    }
+
+    function newFix() { return { dx: 0, dy: 0, sx: 1, sy: 1, tries: 0, off: false }; }
+
+    // The copy is laid out from its containing block, and an ancestor's transform moves or scales
+    // it away from the video. Given where it should be and where it was measured, the correction
+    // to add (dx, dy, in the copy's own pixels) and the scale to divide its size by. Returns the
+    // same object when it is within a pixel; gives up (off) after four tries that don't settle.
+    function boxFix(target, measured, fix) {
+      if (fix.off || !(measured.width > 0) || !(measured.height > 0) || !(target.width > 0) || !(target.height > 0)) return fix;
+      var ex = target.left - measured.left, ey = target.top - measured.top;
+      var rw = measured.width / target.width, rh = measured.height / target.height;
+      if (Math.abs(ex) <= 1 && Math.abs(ey) <= 1 && Math.abs(rw - 1) <= 0.01 && Math.abs(rh - 1) <= 0.01) {
+        fix.tries = 0;
+        return fix;
+      }
+      var sx = fix.sx * rw, sy = fix.sy * rh;
+      if (fix.tries >= 4 || !(sx > 0.05 && sx < 20 && sy > 0.05 && sy < 20)) return { dx: 0, dy: 0, sx: 1, sy: 1, tries: fix.tries, off: true };
+      return { dx: fix.dx + ex / sx, dy: fix.dy + ey / sy, sx: sx, sy: sy, tries: fix.tries + 1, off: false };
+    }
+
+    // A rectangle in a frame's viewport, as its parent sees it through the <iframe> element.
+    function frameRect(inner, outer, clientLeft, clientTop, clientWidth, clientHeight) {
+      var sx = clientWidth > 0 ? (outer.width - 2 * clientLeft) / clientWidth : 1;
+      var sy = clientHeight > 0 ? (outer.height - 2 * clientTop) / clientHeight : 1;
+      if (!(sx > 0)) sx = 1;
+      if (!(sy > 0)) sy = 1;
+      return { l: outer.left + clientLeft + inner.l * sx, t: outer.top + clientTop + inner.t * sy, w: inner.w * sx, h: inner.h * sy };
+    }
+
+    // A viewport rectangle as fractions of the viewport, cut to it, and how much of it is in view.
+    function unitRect(r, viewWidth, viewHeight) {
+      if (!(viewWidth > 0) || !(viewHeight > 0) || !(r.w > 0) || !(r.h > 0)) return { rect: null, share: 0 };
+      var x0 = Math.max(0, r.l), y0 = Math.max(0, r.t), x1 = Math.min(viewWidth, r.l + r.w), y1 = Math.min(viewHeight, r.t + r.h);
+      if (x1 <= x0 || y1 <= y0) return { rect: null, share: 0 };
+      function f(v) { return Math.round(v * 10000) / 10000; }
+      return { rect: [f(x0 / viewWidth), f(y0 / viewHeight), f((x1 - x0) / viewWidth), f((y1 - y0) / viewHeight)],
+               share: f((x1 - x0) * (y1 - y0) / (r.w * r.h)) };
+    }
+
+    function finite(v) { v = Number(v); return isFinite(v) ? v : 0; }
+
+    // A report from a frame below, which any page script could have written: numbers only.
+    function cleanReport(m) {
+      m = m || {};
+      return { picture: m.picture === true, path: m.path === 'image' ? 'image' : 'canvas',
+               mean: Math.max(0, Math.min(255, Math.round(finite(m.mean)))),
+               l: finite(m.l), t: finite(m.t), w: Math.max(0, finite(m.w)), h: Math.max(0, finite(m.h)) };
+    }
+
+    // True for a computed background colour that hides what is under it.
+    function opaqueColor(text) {
+      var m = /^rgba?\(([^)]*)\)$/.exec(String(text || '').trim());
+      if (!m) return false;
+      var parts = m[1].split(/[\s,\/]+/).filter(function (p) { return p !== ''; });
+      if (parts.length < 4) return parts.length === 3;
+      var a = parts[3].slice(-1) === '%' ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]);
+      return a >= 0.9;
+    }
+
+    // The one line that says what the first copy of a video came to.
+    function firstDrawLine(d) {
+      var picture = d.verdict === 'picture' ? 'yes (brightest ' + d.max + ', mean ' + d.mean + ')'
+        : d.verdict === 'unreadable' ? 'unreadable (cross-origin video: shown unchecked)'
+        : d.verdict === 'waiting' ? 'no frame to copy yet'
+        : 'no (' + d.verdict + ')';
+      return 'mirror first draw: ' + (d.ok ? 'ok' : 'failed' + (d.error ? ' (' + String(d.error).slice(0, 60) + ')' : '')) +
+        ', canvas ' + d.canvasWidth + 'x' + d.canvasHeight + ', source ' + d.kind + ' ' + d.videoWidth + 'x' + d.videoHeight +
+        ' ready ' + d.ready + ', picture ' + picture + ', path ' + d.path + ', via ' + d.method + ', on top: ' + d.onTop;
+    }
+
+    return { PICTURE_LUMA: PICTURE_LUMA, BLACK_MS: BLACK_MS, sourceKind: sourceKind, mirrorSize: mirrorSize,
+             sampleVerdict: sampleVerdict, newPicture: newPicture, judge: judge, makeLimiter: makeLimiter,
+             newFix: newFix, boxFix: boxFix, frameRect: frameRect, unitRect: unitRect, cleanReport: cleanReport,
+             opaqueColor: opaqueColor, firstDrawLine: firstDrawLine };
+  })();
+
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    if (typeof module === 'object' && module && module.exports) module.exports = logic;
+    return;
+  }
   if (window.__afterglowVideoMirror) return;
   window.__afterglowVideoMirror = true;
 
-  var MAX_WIDTH = 1920;
+  var MAX_WIDTH = 1280;           // the window's picture is 1280 across: a larger copy is wasted
+  var IMAGE_WIDTH = 640;          // the image path encodes a JPEG a frame: smaller
+  var MAX_MIRRORS = 4;            // a feed of previews does not get a copy each
+  var MIN_DRAW_MS = 45;           // the window is pictured 12 times a second: 20 copies a second is plenty
   var lastVideo = null;           // the video played last, in the document or not
   var inSession = false;          // an immersive session has the screen: nothing to copy
   var mirrors = new Map();        // video -> mirror
-  var logged = new WeakSet();
+  var encrypted = new WeakSet();  // videos the page was asked a key for
+  var mirrorCount = 0;
+  var framed = false;
+  try { framed = window !== window.top; } catch (e) { framed = true; }
+  // The path the copies take: the canvas, or images when the app found the canvas missing from
+  // its pictures (it remembers that, and says so here before the page loads).
+  var mirrorPath = window.__afterglowVideoMirrorPath === 'image' ? 'image' : 'canvas';
 
   function post(body) {
     try { window.webkit.messageHandlers.afterglow.postMessage(body); } catch (e) { /* no app */ }
   }
-  function say(text) { try { console.log('[Afterglow] ' + text); } catch (e) { /* no console */ } }
+  var limiter = logic.makeLimiter(14, 1500);
+  function say(text) {
+    var gate = limiter(Date.now());
+    if (!gate.allow) return;
+    var line = '[Afterglow] ' + (framed ? '[frame ' + location.host + '] ' : '') + text +
+               (gate.dropped ? ' (+' + gate.dropped + ' lines dropped)' : '');
+    post({ event: 'console', level: 'log', text: line.slice(0, 300) });
+  }
 
   // A stream the page builds itself (hls.js and the like, a blob: source) still comes from an HLS
   // playlist: note the last one the page fetched, which the app's player can play directly.
@@ -66,28 +253,73 @@
     return /(^|[^a-z])vr|vr($|[^a-z])|180|360|sbs|3d/.test(text) ? 'vr' : '';
   }
 
+  function hasKeys(video) { return !!(video.mediaKeys || video.webkitKeys); }
   function sourceKind(video) {
-    var src = video.currentSrc || video.src || '';
-    if (video.mediaKeys || video.webkitKeys) return 'protected';
-    if (/^blob:/i.test(src)) return 'stream';
-    if (/^https?:/i.test(src)) return /\.m3u8(\?|$)/i.test(src) ? 'hls' : 'file';
-    return src ? 'other' : 'none';
+    return logic.sourceKind(video.currentSrc || video.src || '', encrypted.has(video) || hasKeys(video));
   }
 
-  // ---- Finding videos, in the document and in open shadow roots -------------------------------
+  // ---- Finding videos, in the document and in shadow roots ------------------------------------
+  //
+  // Media events don't bubble and don't leave shadow trees. They are heard in the capture phase
+  // on the document and on every shadow root made after this script arrived (attachShadow is
+  // hooked, so closed roots too), play() is hooked, and once a second the document and the known
+  // roots are asked for their videos. Walking every element for shadow roots twice a second, as
+  // this did, cost a large page real time.
 
-  function eachVideo(root, fn, depth) {
-    if (!root || depth > 6) return;
+  var shadowRoots = [];
+
+  function eachVideo(root, fn) {
+    if (!root) return;
     var videos = root.querySelectorAll ? root.querySelectorAll('video') : [];
     for (var i = 0; i < videos.length; i++) fn(videos[i]);
-    var all = root.querySelectorAll ? root.querySelectorAll('*') : [];
-    for (var j = 0; j < all.length; j++) if (all[j].shadowRoot) eachVideo(all[j].shadowRoot, fn, depth + 1);
+    for (var j = 0; j < shadowRoots.length; j++) {
+      var shadow = shadowRoots[j];
+      if (shadow === root || !shadow.host || !shadow.host.isConnected) continue;
+      if (root !== document && !within(root, shadow.host)) continue;
+      var inner = shadow.querySelectorAll('video');
+      for (var k = 0; k < inner.length; k++) fn(inner[k]);
+    }
   }
+
+  // True when node is inside root, through shadow boundaries.
+  function within(root, node) {
+    for (var n = node, hops = 0; n && hops < 200; hops++) {
+      if (n === root) return true;
+      n = n.parentNode || n.host;
+    }
+    return false;
+  }
+
+  function watchRoot(root) {
+    if (!root || shadowRoots.indexOf(root) >= 0) return;
+    shadowRoots.push(root);
+    listen(root);
+  }
+
+  (function () {
+    var nativeAttach = Element.prototype.attachShadow;
+    if (!nativeAttach) return;
+    Element.prototype.attachShadow = function () {
+      var root = nativeAttach.apply(this, arguments);
+      try { watchRoot(root); } catch (e) { /* not ours to break */ }
+      return root;
+    };
+  })();
+
+  // Shadow roots the parser made itself (declarative ones) never pass through attachShadow: one
+  // walk when the page has loaded finds the open ones.
+  function findParsedRoots() {
+    try {
+      var all = document.querySelectorAll('*');
+      for (var i = 0; i < all.length; i++) if (all[i].shadowRoot) watchRoot(all[i].shadowRoot);
+    } catch (e) { /* no document */ }
+  }
+  window.addEventListener('load', findParsedRoots);
 
   // ---- The mirror -----------------------------------------------------------------------------
 
-  function containingOrigin(canvas) {
-    var op = canvas.offsetParent;
+  function containingOrigin(el) {
+    var op = el.offsetParent;
     if (!op || op === document.body || op === document.documentElement) {
       var bodyStyle = op ? getComputedStyle(op).position : 'static';
       if (!op || bodyStyle === 'static') return { left: -window.scrollX, top: -window.scrollY };
@@ -96,144 +328,524 @@
     return { left: r.left + op.clientLeft - op.scrollLeft, top: r.top + op.clientTop - op.scrollTop };
   }
 
-  function place(video, mirror) {
-    var parent = video.parentNode;
-    if (!parent) return;
-    if (mirror.canvas.parentNode !== parent || mirror.canvas.previousSibling !== video)
-      parent.insertBefore(mirror.canvas, video.nextSibling);
-    var rect = video.getBoundingClientRect();
-    var style = mirror.canvas.style;
-    var videoStyle = getComputedStyle(video);
-    var visible = rect.width > 1 && rect.height > 1 && videoStyle.visibility !== 'hidden' && videoStyle.display !== 'none';
-    style.display = visible ? 'block' : 'none';
-    if (mirror.bar && mirror.bar.parentNode !== parent) parent.insertBefore(mirror.bar, mirror.canvas.nextSibling);
+  // Lays the copy (and the bar) over its video or WebGL canvas. The copy is the target's next
+  // sibling, so it paints exactly where the target would: whatever the page lays over its video
+  // (controls, captions, a dialog) is still over the copy and still takes the taps. Lifting the
+  // copy to the top of the page instead would hide all of those. False when out of sight.
+  function place(target, mirror) {
+    var el = mirror.holder;
+    var parent = target.parentNode;
+    if (!parent) return false;
+    if (el.parentNode !== parent || !(target.compareDocumentPosition(el) & 4)) parent.insertBefore(el, target.nextSibling);
+    var rect = target.getBoundingClientRect();
+    var targetStyle = getComputedStyle(target);
+    var visible = rect.width > 1 && rect.height > 1 && targetStyle.visibility !== 'hidden' && targetStyle.display !== 'none';
+    mirror.rect = rect;
+    if (mirror.bar && mirror.bar.parentNode !== parent) parent.insertBefore(mirror.bar, el.nextSibling);
+    // A copy with no picture yet is not shown: never an empty or black box over the video.
+    var shown = visible && mirror.shown !== false;
+    el.style.display = shown ? 'block' : 'none';
     if (!visible) { if (mirror.bar) mirror.bar.style.display = 'none'; return false; }
-    var fixed = videoStyle.position === 'fixed';
-    setBox(mirror.canvas, rect.left, rect.top, rect.width, rect.height, fixed);
-    style.zIndex = videoStyle.zIndex;
-    style.objectFit = videoStyle.objectFit || 'contain';
-    style.borderRadius = videoStyle.borderRadius;
+    var fixed = targetStyle.position === 'fixed';
+    if (!mirror.fix) mirror.fix = logic.newFix();
+    if (shown) {
+      setBox(el, rect.left, rect.top, rect.width, rect.height, fixed, mirror.fix);
+      var now = Date.now();
+      if (!mirror.fix.off && now - (mirror.boxChecked || 0) > 1000) {
+        mirror.boxChecked = now;
+        var next = logic.boxFix(rect, el.getBoundingClientRect(), mirror.fix);
+        if (next !== mirror.fix) {
+          if (!mirror.fixLogged) {
+            mirror.fixLogged = true;
+            say('mirror box corrected for a transformed ancestor: scale ' + next.sx.toFixed(2) + 'x' + next.sy.toFixed(2) +
+                ', offset ' + Math.round(next.dx) + ',' + Math.round(next.dy) + (next.off ? ' (would not settle: left as laid out)' : ''));
+          }
+          mirror.fix = next;
+          setBox(el, rect.left, rect.top, rect.width, rect.height, fixed, next);
+        }
+      }
+      el.style.zIndex = targetStyle.zIndex;
+      el.style.borderRadius = targetStyle.borderRadius;
+      var fit = targetStyle.objectFit || 'contain', at = targetStyle.objectPosition || '';
+      var pictures = mirror.pictures || [el];
+      for (var i = 0; i < pictures.length; i++) { pictures[i].style.objectFit = fit; pictures[i].style.objectPosition = at; }
+    }
     if (mirror.bar) {
-      var target = mirror.target || video;
-      var shown = !!mirror.bar && barWanted(target);
-      mirror.bar.style.display = shown ? 'flex' : 'none';
-      if (shown) {
-        setBox(mirror.bar, rect.left, rect.top, rect.width, Math.min(52, rect.height), fixed);
-        mirror.bar.style.zIndex = videoStyle.zIndex;
-        updateBar(target, mirror);
+      var video = mirror.target || target;
+      var wanted = barWanted(video);
+      mirror.bar.style.display = wanted ? 'flex' : 'none';
+      if (wanted) {
+        setBox(mirror.bar, rect.left, rect.top, rect.width, Math.min(52, rect.height), fixed, mirror.fix);
+        mirror.bar.style.zIndex = targetStyle.zIndex;
+        updateBar(video, mirror);
       }
     }
     return true;
   }
 
   // Lays an element of ours over a viewport rectangle, from its own containing block.
-  function setBox(el, left, top, width, height, fixed) {
+  function setBox(el, left, top, width, height, fixed, fix) {
     var style = el.style;
     if (fixed) {
       style.position = 'fixed';
-      style.left = left + 'px';
-      style.top = top + 'px';
+      style.left = (left + fix.dx) + 'px';
+      style.top = (top + fix.dy) + 'px';
     } else {
       style.position = 'absolute';
       var origin = containingOrigin(el);
-      style.left = (left - origin.left) + 'px';
-      style.top = (top - origin.top) + 'px';
+      style.left = (left - origin.left + fix.dx) + 'px';
+      style.top = (top - origin.top + fix.dy) + 'px';
     }
-    style.width = width + 'px';
-    style.height = height + 'px';
+    style.width = (width / fix.sx) + 'px';
+    style.height = (height / fix.sy) + 'px';
+  }
+
+  var HOLDER = 'position:absolute;pointer-events:none;margin:0;padding:0;border:0;background:transparent;display:none;' +
+               'overflow:hidden;box-sizing:border-box;transform:none;max-width:none;max-height:none;min-width:0;min-height:0;';
+  var PICTURE = 'position:absolute;left:0;top:0;width:100%;height:100%;margin:0;padding:0;border:0;background:transparent;' +
+                'pointer-events:none;max-width:none;max-height:none;transform:none;';
+
+  // A software 2D context: painted with the page, and cheap to read back.
+  function softContext(canvas) {
+    var context = null;
+    try { context = canvas.getContext('2d', { willReadFrequently: true }); } catch (e) { /* old engine */ }
+    if (!context) try { context = canvas.getContext('2d'); } catch (e) { /* none */ }
+    return context;
+  }
+
+  function makeMirror(video) {
+    var holder = document.createElement('div');
+    holder.setAttribute('aria-hidden', 'true');
+    holder.dataset.afterglowVideoMirror = '';
+    holder.style.cssText = HOLDER;
+    var canvas = document.createElement('canvas');
+    canvas.dataset.afterglowVideoMirror = '';
+    canvas.style.cssText = PICTURE + 'display:block;';
+    holder.appendChild(canvas);
+    var probe = document.createElement('canvas');
+    probe.dataset.afterglowVideoMirror = '';
+    probe.width = probe.height = 8;
+    var mirror = { n: ++mirrorCount, holder: holder, canvas: canvas, context: softContext(canvas), pictures: [canvas],
+                   probe: probe, probeContext: softContext(probe), state: logic.newPicture(), shown: false,
+                   path: mirrorPath, shownPath: 'canvas', images: null, front: 0, encoding: false, imageScheme: 'blob',
+                   imageBlocked: false, frameHandle: 0, timerHandle: 0, lastDraw: 0, lastSample: 0, lastCallback: 0,
+                   attachedAt: Date.now(), checkUntil: Date.now() + 30000, reported: false, waitingSaid: false, brightSent: false, sentAt: 0, busy: false,
+                   draws: 0, callbacks: 0, timed: 0, healthAt: Date.now(), fix: logic.newFix(), boxChecked: 0, bar: null, rect: null };
+    mirror.bar = makeBar(video, mirror);
+    return mirror;
+  }
+
+  // What is in front of the video's middle, for the log: the page's own cover over a playing
+  // video would hide it in any browser, and would hide the copy here.
+  function onTop(video, rect) {
+    try {
+      var root = video.getRootNode ? video.getRootNode() : document;
+      var from = root && root.elementFromPoint ? root : document;
+      var el = from.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      if (!el) return 'nothing (out of view)';
+      if (el === video) return 'the video';
+      var cs = getComputedStyle(el);
+      var name = el.tagName.toLowerCase() + (el.id ? '#' + el.id : (typeof el.className === 'string' && el.className ? '.' + el.className.split(/\s+/)[0] : ''));
+      var painted = (cs.backgroundImage && cs.backgroundImage !== 'none') || logic.opaqueColor(cs.backgroundColor);
+      return name.slice(0, 40) + (painted ? ' (painted)' : ' (clear)');
+    } catch (e) { return 'unknown'; }
+  }
+
+  // A look at the copy: drawn small, sixty-four pixels read. A cross-origin video's can't be.
+  function sample(mirror) {
+    try {
+      mirror.probeContext.clearRect(0, 0, 8, 8);
+      mirror.probeContext.drawImage(mirror.canvas, 0, 0, 8, 8);
+      return logic.sampleVerdict(mirror.probeContext.getImageData(0, 0, 8, 8).data);
+    } catch (e) {
+      return { verdict: 'unreadable', max: 0, mean: 0 };
+    }
   }
 
   function draw(video, mirror) {
     mirror.lastDraw = Date.now();
-    if (!video.videoWidth || !video.videoHeight) return;
-    var width = Math.min(video.videoWidth, MAX_WIDTH);
-    var height = Math.round(width * video.videoHeight / video.videoWidth);
-    if (mirror.canvas.width !== width || mirror.canvas.height !== height) {
-      mirror.canvas.width = width;
-      mirror.canvas.height = height;
-    }
+    if (inSession || mirror.busy) return;
+    if (encrypted.has(video)) { protect(video, 'the page was asked for its key'); return; }
     if (!place(video, mirror)) return;  // out of sight (a VR player's hidden video): no copying
+    if (!video.videoWidth || !video.videoHeight || video.readyState < 2) return;
+    var size = logic.mirrorSize(video.videoWidth, video.videoHeight, mirror.rect ? mirror.rect.width : 0,
+                                Math.min(window.devicePixelRatio || 1, 2), mirror.path === 'image' ? IMAGE_WIDTH : MAX_WIDTH);
+    if (mirror.canvas.width !== size.width || mirror.canvas.height !== size.height) {
+      mirror.canvas.width = size.width;
+      mirror.canvas.height = size.height;
+    }
+    if (!mirror.context) { afterDraw(video, mirror, false, 'no 2D context'); return; }
+    if (mirror.state.method === 'bitmap' && window.createImageBitmap) {
+      // The second way: a bitmap of the frame, drawn from that.
+      mirror.busy = true;
+      try {
+        window.createImageBitmap(video).then(function (bitmap) {
+          mirror.busy = false;
+          var failed = '';
+          try { mirror.context.drawImage(bitmap, 0, 0, size.width, size.height); } catch (e) { failed = String(e); }
+          try { bitmap.close(); } catch (e) { /* fine */ }
+          afterDraw(video, mirror, !failed, failed);
+        }, function (e) { mirror.busy = false; afterDraw(video, mirror, false, String(e)); });
+      } catch (e) { mirror.busy = false; afterDraw(video, mirror, false, String(e)); }
+      return;
+    }
+    var error = '';
+    try { mirror.context.drawImage(video, 0, 0, size.width, size.height); } catch (e) { error = String(e); }
+    afterDraw(video, mirror, !error, error);
+  }
+
+  function afterDraw(video, mirror, ok, error) {
+    if (!mirrors.has(video)) return;
+    var now = Date.now();
+    var state = mirror.state;
+    if (ok) mirror.draws++;
+    // Looked at until a picture is seen, then once a second until the app has been told of a
+    // well-lit frame to check its own picture against (a dark opening proves nothing).
+    var every = !state.seen ? (state.gaveUp ? 1000 : 200) : (!mirror.brightSent && state.readable && now < mirror.checkUntil ? 1000 : 0);
+    var seen = null;
+    if (!ok) seen = { verdict: 'failed', max: 0, mean: 0 };
+    else if (every && now - mirror.lastSample >= every) { mirror.lastSample = now; seen = sample(mirror); }
+    if (seen) {
+      var wasSeen = state.seen, method = state.method;
+      var action = logic.judge(state, seen.verdict, now, !!window.createImageBitmap);
+      if (!mirror.reported) {
+        mirror.reported = true;
+        say(logic.firstDrawLine({ ok: ok, error: error, canvasWidth: mirror.canvas.width, canvasHeight: mirror.canvas.height,
+                                  kind: sourceKind(video), videoWidth: video.videoWidth, videoHeight: video.videoHeight,
+                                  ready: video.readyState, verdict: seen.verdict, max: seen.max, mean: seen.mean,
+                                  path: mirror.path, method: method, onTop: onTop(video, mirror.rect) }));
+      }
+      if (action === 'show') {
+        if (!wasSeen) {
+          mirror.shown = true;
+          mirror.boxChecked = 0;
+          place(video, mirror);
+          say('mirror ' + mirror.n + ' picture: ' + (state.readable ? 'yes' : 'unchecked (cross-origin)') + ' after ' +
+              ((now - mirror.attachedAt) / 1000).toFixed(1) + ' s via ' + state.method + ', path ' + mirror.path);
+          if (!state.readable) mirror.brightSent = true;  // nothing to compare, and no image path either
+        }
+        if (state.readable && !mirror.brightSent && (seen.mean >= 40 || !wasSeen) && now - mirror.sentAt > 2000) {
+          if (seen.mean >= 40) mirror.brightSent = true;
+          report(video, mirror, true, seen.mean);
+        }
+      } else if (action === 'switch') {
+        say('mirror ' + mirror.n + ': ' + seen.verdict + ' via ' + method + ' for ' + (logic.BLACK_MS / 1000) + ' s: trying via ' + state.method);
+      } else if (action === 'giveup') {
+        say('mirror ' + mirror.n + ' picture: none (' + state.tried.join(', ') + '): left hidden, still watching; on top: ' + onTop(video, mirror.rect));
+        if (hasKeys(video)) { protect(video, 'it has keys and its copy is black'); return; }
+        report(video, mirror, false, 0);
+      }
+    }
+    if (ok && state.seen && mirror.path === 'image') pushImage(video, mirror);
+  }
+
+  // ---- The image path -------------------------------------------------------------------------
+  //
+  // The copy as images: each frame encoded as a JPEG and loaded into one of two <img> elements,
+  // the loaded one shown and the other hidden, so there is always a whole picture. Used when the
+  // app finds the canvas missing from its pictures of the page. A page whose content policy
+  // refuses blob: images is tried with data: ones; one that refuses both stays on the canvas.
+
+  function ensureImages(mirror) {
+    if (mirror.images) return;
+    mirror.images = [0, 1].map(function () {
+      var img = document.createElement('img');
+      img.alt = '';
+      img.decoding = 'sync';
+      img.dataset.afterglowVideoMirror = '';
+      img.style.cssText = PICTURE + 'display:none;';
+      mirror.holder.appendChild(img);
+      return img;
+    });
+    mirror.pictures = [mirror.canvas, mirror.images[0], mirror.images[1]];
+  }
+
+  function release(img) {
+    var url = img.__afterglowUrl;
+    img.__afterglowUrl = null;
+    if (url) try { URL.revokeObjectURL(url); } catch (e) { /* fine */ }
+  }
+
+  function imageFailed(video, mirror, why) {
+    mirror.encoding = false;
+    if (mirror.imageScheme === 'blob' && mirror.state.readable && !/tainted|insecure|security/i.test(why)) {
+      mirror.imageScheme = 'data';
+      say('mirror ' + mirror.n + ' image path: blob images refused (' + why.slice(0, 60) + '): trying data images');
+      return;
+    }
+    mirror.imageBlocked = true;
+    mirror.path = 'canvas';
+    mirror.shownPath = 'canvas';
+    mirror.canvas.style.display = 'block';
+    if (mirror.images) mirror.images.forEach(function (img) { img.style.display = 'none'; release(img); });
+    say('mirror ' + mirror.n + ' image path failed (' + why.slice(0, 80) + '): back to the canvas');
+  }
+
+  function pushImage(video, mirror) {
+    if (mirror.encoding || mirror.imageBlocked) return;
+    ensureImages(mirror);
+    mirror.encoding = true;
+    var back = mirror.images[1 - mirror.front];
+    function load(src, url) {
+      back.onload = function () {
+        mirror.encoding = false;
+        if (!mirrors.has(video) || mirror.path !== 'image') { if (url) try { URL.revokeObjectURL(url); } catch (e) { /* fine */ } return; }
+        var front = mirror.images[mirror.front];
+        release(back);
+        back.__afterglowUrl = url;
+        back.style.display = 'block';
+        front.style.display = 'none';
+        mirror.canvas.style.display = 'none';
+        mirror.front = 1 - mirror.front;
+        if (mirror.shownPath !== 'image') {
+          // The next well-lit frame is reported again, for the app to look for this time's picture.
+          mirror.shownPath = 'image';
+          mirror.brightSent = false;
+          mirror.sentAt = 0;
+          mirror.checkUntil = Date.now() + 30000;
+          say('mirror ' + mirror.n + ' image path: first image shown, ' + mirror.canvas.width + 'x' + mirror.canvas.height + ' ' + mirror.imageScheme);
+        }
+      };
+      back.onerror = function () {
+        if (url) try { URL.revokeObjectURL(url); } catch (e) { /* fine */ }
+        imageFailed(video, mirror, 'the image did not load');
+      };
+      back.src = src;
+    }
     try {
-      mirror.context.drawImage(video, 0, 0, width, height);
-      mirror.frames++;
+      if (mirror.imageScheme === 'data') { load(mirror.canvas.toDataURL('image/jpeg', 0.8), null); return; }
+      mirror.canvas.toBlob(function (blob) {
+        if (!blob) { imageFailed(video, mirror, 'no image came back'); return; }
+        var url = URL.createObjectURL(blob);
+        load(url, url);
+      }, 'image/jpeg', 0.8);
     } catch (e) {
-      if (!mirror.failed) { mirror.failed = true; say('video mirror could not draw: ' + e); }
+      imageFailed(video, mirror, String(e));
     }
   }
 
-  function schedule(video, mirror) {
-    if (video.paused || video.ended || !mirrors.has(video)) return;
-    if (video.requestVideoFrameCallback && !mirror.noFrameCallbacks) {
+  // The app looked at its picture of the page (or a frame above passed its word on).
+  function setPath(path, why) {
+    path = path === 'image' ? 'image' : 'canvas';
+    if (mirrorPath !== path) say('mirror path: ' + path + ' (' + why + ')');
+    mirrorPath = path;
+    mirrors.forEach(function (mirror, video) {
+      if (mirror.path === path || (path === 'image' && (mirror.imageBlocked || !mirror.state.readable))) return;
+      mirror.path = path;
+      if (path === 'canvas') {
+        mirror.shownPath = 'canvas';
+        mirror.canvas.style.display = 'block';
+        if (mirror.images) mirror.images.forEach(function (img) { img.style.display = 'none'; });
+      }
+      draw(video, mirror);
+    });
+    var frames = document.querySelectorAll('iframe, frame');
+    for (var i = 0; i < frames.length; i++) {
+      try { frames[i].contentWindow.postMessage({ __afterglowMirrorPath: path }, '*'); } catch (e) { /* gone */ }
+    }
+  }
+  window.__afterglowMirrorPath = function (path) { setPath(path, 'the app saw black where the video is'); };
+
+  // Tells the app a video has a picture (or none), and where it is in the window, so the app can
+  // look for it in its own picture of the page. A frame passes it up through the frames above.
+  function report(video, mirror, picture, mean) {
+    mirror.sentAt = Date.now();
+    var r = mirror.rect || video.getBoundingClientRect();
+    sendUp({ picture: picture, path: mirror.shownPath, mean: mean, l: r.left, t: r.top, w: r.width, h: r.height });
+  }
+
+  function sendUp(m) {
+    if (framed) {
+      try { window.parent.postMessage({ __afterglowMirror: m }, '*'); } catch (e) { /* detached */ }
+      return;
+    }
+    var unit = logic.unitRect(m, window.innerWidth, window.innerHeight);
+    post({ event: 'videomirror', picture: m.picture, path: m.path, mean: m.mean, rect: unit.rect || [], share: unit.share });
+  }
+
+  window.addEventListener('message', function (e) {
+    var data = e.data;
+    if (!data || typeof data !== 'object') return;
+    if (typeof data.__afterglowMirrorPath === 'string') {
+      if (framed && e.source === window.parent) setPath(data.__afterglowMirrorPath, 'the app saw black where the video is');
+      return;
+    }
+    if (!data.__afterglowMirror) return;
+    var frames = document.querySelectorAll('iframe, frame');
+    for (var i = 0; i < frames.length; i++) {
+      if (frames[i].contentWindow !== e.source) continue;
+      var f = frames[i], m = logic.cleanReport(data.__afterglowMirror);
+      var mapped = logic.frameRect(m, f.getBoundingClientRect(), f.clientLeft, f.clientTop, f.clientWidth, f.clientHeight);
+      sendUp({ picture: m.picture, path: m.path, mean: m.mean, l: mapped.l, t: mapped.t, w: mapped.w, h: mapped.h });
+      // A frame that loaded after the path was chosen hears of it here.
+      if (mirrorPath === 'image' && m.path !== 'image') try { e.source.postMessage({ __afterglowMirrorPath: 'image' }, '*'); } catch (err) { /* gone */ }
+      return;
+    }
+  });
+
+  // ---- Protected video ------------------------------------------------------------------------
+  //
+  // A DRM video's frames never reach a canvas: the copy would be black. It is not copied; the app
+  // is told, and shows a notice. "Protected" is a video the page was asked a key for (the
+  // encrypted event), or one with keys attached whose copy came out black: players attach keys
+  // to clear video too, and that still gets its copy.
+
+  var protectedSaid = new WeakSet();
+  var lastNotice = 0;
+  function protect(video, why) {
+    if (!protectedSaid.has(video)) {
+      protectedSaid.add(video);
+      say('video is protected (' + why + ') on ' + location.host + ': not copied, the app shows a notice');
+    }
+    encrypted.add(video);
+    detach(video);
+    var now = Date.now();
+    if (!video.paused && now - lastNotice > 20000) { lastNotice = now; post({ event: 'videoprotected' }); }
+  }
+
+  // ---- When to draw ---------------------------------------------------------------------------
+  //
+  // A frame callback for each frame the video presents, and always a timer beside it: WebKit
+  // may stop the callbacks for a video it thinks is out of sight (the web view is behind the
+  // scene), and a stall must not turn them off for good.
+
+  function arm(video, mirror) {
+    if (!mirrors.has(video) || video.paused || video.ended) return;
+    if (video.requestVideoFrameCallback && !mirror.frameHandle) {
       mirror.frameHandle = video.requestVideoFrameCallback(function () {
         mirror.frameHandle = 0;
-        draw(video, mirror);
-        schedule(video, mirror);
+        mirror.callbacks++;
+        mirror.lastCallback = Date.now();
+        tick(video, mirror);
       });
-    } else {
+    }
+    if (!mirror.timerHandle) {
       mirror.timerHandle = setTimeout(function () {
         mirror.timerHandle = 0;
-        draw(video, mirror);
-        schedule(video, mirror);
-      }, 33);
+        mirror.timed++;
+        tick(video, mirror);
+      }, Date.now() - mirror.lastCallback > 500 ? 50 : 100);
     }
+  }
+
+  function tick(video, mirror) {
+    if (Date.now() - mirror.lastDraw >= MIN_DRAW_MS) draw(video, mirror);
+    arm(video, mirror);
+  }
+
+  function evict() {
+    var victim = null;
+    mirrors.forEach(function (m, v) { if (!victim && v !== lastVideo && (v.paused || v.ended || !v.isConnected)) victim = v; });
+    if (victim) detach(victim);
+    return !!victim;
   }
 
   function attach(video) {
-    var kind = sourceKind(video);
-    if (!logged.has(video)) {
-      logged.add(video);
-      say('video ' + kind + ' ' + video.videoWidth + 'x' + video.videoHeight + ' on ' + location.host +
-          (kind === 'protected' ? ' (DRM: the system keeps its picture out of reach)' : ''));
-    }
+    if (encrypted.has(video)) { protect(video, 'the page was asked for its key'); return; }
     var mirror = mirrors.get(video);
     if (!mirror) {
-      var canvas = document.createElement('canvas');
-      canvas.setAttribute('aria-hidden', 'true');
-      canvas.dataset.afterglowVideoMirror = '';
-      canvas.style.cssText = 'position:absolute;pointer-events:none;margin:0;padding:0;border:0;background:#000;display:none;';
-      mirror = { canvas: canvas, context: canvas.getContext('2d'), frameHandle: 0, timerHandle: 0,
-                 lastDraw: 0, frames: 0, failed: false, noFrameCallbacks: false, bar: null };
-      mirror.bar = makeBar(video, mirror);
+      if (mirrors.size >= MAX_MIRRORS && !evict()) return;
+      mirror = makeMirror(video);
       mirrors.set(video, mirror);
+      try {
+        if ('disablePictureInPicture' in video) video.disablePictureInPicture = true;
+        if ('autoPictureInPicture' in video) video.autoPictureInPicture = false;
+      } catch (e) { /* fine */ }
+      say('video ' + mirror.n + ': ' + sourceKind(video) + ' ' + video.videoWidth + 'x' + video.videoHeight + ' on ' + location.host +
+          (hasKeys(video) ? ', keys attached' : '') + (video.requestVideoFrameCallback ? '' : ', no frame callbacks'));
     }
-    if (!mirror.frameHandle && !mirror.timerHandle) {
-      draw(video, mirror);
-      schedule(video, mirror);
-    }
+    if (Date.now() - mirror.lastDraw >= MIN_DRAW_MS) draw(video, mirror);
+    arm(video, mirror);
+  }
+
+  function disarm(video, mirror) {
+    if (mirror.frameHandle && video.cancelVideoFrameCallback) try { video.cancelVideoFrameCallback(mirror.frameHandle); } catch (e) { /* fine */ }
+    if (mirror.timerHandle) clearTimeout(mirror.timerHandle);
+    mirror.frameHandle = mirror.timerHandle = 0;
   }
 
   function stop(video) {
     var mirror = mirrors.get(video);
     if (!mirror) return;
-    if (mirror.frameHandle && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(mirror.frameHandle);
-    if (mirror.timerHandle) clearTimeout(mirror.timerHandle);
-    mirror.frameHandle = mirror.timerHandle = 0;
+    disarm(video, mirror);
     draw(video, mirror);  // a paused video is still missing from the picture: keep its last frame
+  }
+
+  // The video let go of its source (a quality, ad or programme change): the copy is hidden and
+  // kept, and proves itself again on the next source. Removing it made the picture blink.
+  function emptied(video) {
+    encrypted.delete(video);
+    protectedSaid.delete(video);
+    var mirror = mirrors.get(video);
+    if (!mirror) return;
+    var method = mirror.state.method;
+    mirror.state = logic.newPicture();
+    mirror.state.method = method === 'bitmap' ? 'bitmap' : 'video';
+    mirror.shown = false;
+    mirror.reported = false;
+    mirror.waitingSaid = false;
+    mirror.brightSent = false;
+    mirror.attachedAt = Date.now();
+    mirror.checkUntil = mirror.attachedAt + 30000;
+    mirror.lastSample = 0;
+    mirror.holder.style.display = 'none';
   }
 
   function detach(video) {
     var mirror = mirrors.get(video);
     if (!mirror) return;
-    stop(video);
-    if (mirror.canvas.parentNode) mirror.canvas.parentNode.removeChild(mirror.canvas);
+    disarm(video, mirror);
+    if (mirror.holder.parentNode) mirror.holder.parentNode.removeChild(mirror.holder);
     if (mirror.bar && mirror.bar.parentNode) mirror.bar.parentNode.removeChild(mirror.bar);
+    if (mirror.images) mirror.images.forEach(release);
     mirrors.delete(video);
   }
 
-  // Media events don't bubble and don't leave shadow trees: listen in the capture phase, hook
-  // play(), and look again every half second for anything that started another way.
-  ['playing', 'play'].forEach(function (name) {
-    document.addEventListener(name, function (e) {
-      if (e.target instanceof HTMLVideoElement) { lastVideo = e.target; attach(e.target); }
-    }, true);
-  });
-  document.addEventListener('pause', function (e) { if (e.target instanceof HTMLVideoElement) stop(e.target); }, true);
-  document.addEventListener('seeked', function (e) { var m = mirrors.get(e.target); if (m) draw(e.target, m); }, true);
-  document.addEventListener('emptied', function (e) { if (e.target instanceof HTMLVideoElement) detach(e.target); }, true);
+  function onMedia(e) {
+    var video = e.target;
+    if (!(video instanceof HTMLVideoElement)) return;
+    var mirror = mirrors.get(video);
+    switch (e.type) {
+      case 'play': case 'playing':
+        lastVideo = video;
+        attach(video);
+        break;
+      case 'loadeddata': case 'canplay': case 'resize':
+        if (mirror) { if (Date.now() - mirror.lastDraw >= MIN_DRAW_MS) draw(video, mirror); arm(video, mirror); }
+        else if (!video.paused && !video.ended) attach(video);
+        break;
+      case 'timeupdate':
+        if (mirror && Date.now() - mirror.lastDraw > 200) { draw(video, mirror); arm(video, mirror); }
+        break;
+      case 'seeked':
+        if (mirror) draw(video, mirror);
+        break;
+      case 'pause': case 'ended':
+        stop(video);
+        break;
+      case 'emptied':
+        emptied(video);
+        break;
+      case 'encrypted': case 'webkitneedkey':
+        protect(video, 'the page was asked for its key');
+        break;
+    }
+  }
+
+  var MEDIA_EVENTS = ['play', 'playing', 'loadeddata', 'canplay', 'resize', 'timeupdate', 'seeked', 'pause', 'ended',
+                      'emptied', 'encrypted', 'webkitneedkey'];
+  function listen(root) { MEDIA_EVENTS.forEach(function (name) { root.addEventListener(name, onMedia, true); }); }
+  listen(document);
+
   var nativePlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
-    var result = nativePlay.apply(this, arguments);
     var video = this;
+    if (video instanceof HTMLVideoElement && !video.hasAttribute('playsinline')) {
+      // The helper script does this in the main frame only: a player in an iframe needs it too,
+      // or the phone hands its video to the system's own full-screen player.
+      try { video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', ''); } catch (e) { /* fine */ }
+    }
+    var result = nativePlay.apply(this, arguments);
     if (video instanceof HTMLVideoElement) {
       lastVideo = video;
       if (result && result.then) result.then(function () { attach(video); }, function () {});
@@ -242,24 +854,51 @@
     return result;
   };
 
+  // A scroll or a resize moves the videos: the copies follow on the next frame.
+  var placing = false;
+  function placeSoon() {
+    if (placing) return;
+    placing = true;
+    requestAnimationFrame(function () {
+      placing = false;
+      mirrors.forEach(function (mirror, video) { place(video, mirror); });
+    });
+  }
+  window.addEventListener('scroll', placeSoon, true);
+  window.addEventListener('resize', placeSoon);
+
+  // Once a second: anything that started another way, anything that left, anything stalled, and
+  // every fifteen seconds a line on how the copying is going.
   setInterval(function () {
+    var now = Date.now();
     eachVideo(document, function (video) {
       if (!video.paused && !video.ended && video.readyState >= 2) attach(video);
-    }, 0);
+    });
+    for (var i = shadowRoots.length - 1; i >= 0; i--) {
+      if (shadowRoots.length > 200 && !(shadowRoots[i].host && shadowRoots[i].host.isConnected)) shadowRoots.splice(i, 1);
+    }
     mirrors.forEach(function (mirror, video) {
       if (!video.isConnected) { detach(video); return; }
-      place(video, mirror);
-      // Frame callbacks can stop arriving for a video WebKit thinks is out of sight: fall back
-      // on a timer when a playing video hasn't been drawn for a second.
-      if (!video.paused && Date.now() - mirror.lastDraw > 1000 && !mirror.noFrameCallbacks) {
-        mirror.noFrameCallbacks = true;
-        if (mirror.frameHandle && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(mirror.frameHandle);
-        mirror.frameHandle = 0;
-        say('video frame callbacks stalled; drawing on a timer');
-        schedule(video, mirror);
+      if (video.paused || video.ended) { place(video, mirror); return; }
+      if (now - mirror.lastDraw > 400) draw(video, mirror); else place(video, mirror);
+      arm(video, mirror);
+      if (!mirror.reported && !mirror.waitingSaid && now - mirror.attachedAt > 3000) {
+        mirror.waitingSaid = true;
+        say(logic.firstDrawLine({ ok: true, error: '', canvasWidth: mirror.canvas.width, canvasHeight: mirror.canvas.height,
+                                  kind: sourceKind(video), videoWidth: video.videoWidth, videoHeight: video.videoHeight,
+                                  ready: video.readyState, verdict: 'waiting', max: 0, mean: 0, path: mirror.path,
+                                  method: mirror.state.method, onTop: mirror.rect ? onTop(video, mirror.rect) : 'unknown' }));
+      }
+      if (now - mirror.healthAt >= 15000) {
+        var seconds = (now - mirror.healthAt) / 1000;
+        say('mirror ' + mirror.n + ': ' + (mirror.draws / seconds).toFixed(1) + ' copies/s, frame callbacks ' +
+            (mirror.callbacks / seconds).toFixed(1) + '/s, timer ' + (mirror.timed / seconds).toFixed(1) + '/s, path ' +
+            mirror.shownPath + ', ' + (mirror.shown ? 'shown' : 'hidden') + ', ' + mirror.canvas.width + 'x' + mirror.canvas.height);
+        mirror.healthAt = now;
+        mirror.draws = mirror.callbacks = mirror.timed = 0;
       }
     });
-  }, 500);
+  }, 1000);
 
   // ---- Full screen ----------------------------------------------------------------------------
 
@@ -348,8 +987,8 @@
   function videoIn(element) {
     if (element instanceof HTMLVideoElement) return element;
     var found = null;
-    eachVideo(element, function (v) { if (!found || (!v.paused && found.paused)) found = v; }, 0);
-    if (!found && element.shadowRoot) eachVideo(element.shadowRoot, function (v) { if (!found) found = v; }, 0);
+    eachVideo(element, function (v) { if (!found || (!v.paused && found.paused)) found = v; });
+    if (!found && element.shadowRoot) eachVideo(element.shadowRoot, function (v) { if (!found) found = v; });
     return found;
   }
 
@@ -394,6 +1033,33 @@
   getter(Document.prototype, 'webkitIsFullScreen', function () { return !!fullElement; });
   getter(HTMLVideoElement.prototype, 'webkitSupportsFullscreen', function () { return true; });
   getter(HTMLVideoElement.prototype, 'webkitDisplayingFullscreen', function () { return fullElement === this; });
+
+  // Picture in Picture lifts the video out of the page into a system window the scene never
+  // shows: the element goes black and the sound plays on. It is off in the web view
+  // (WebTab.configuration), and a page that asks for it is refused here.
+  var pipSaid = false;
+  function refusePip() {
+    if (!pipSaid) { pipSaid = true; say('the page asked for Picture in Picture: refused'); }
+  }
+  define(HTMLVideoElement.prototype, 'requestPictureInPicture', function () {
+    refusePip();
+    var error;
+    try { error = new DOMException('Picture in Picture is not available here', 'NotSupportedError'); }
+    catch (e) { error = new Error('Picture in Picture is not available here'); }
+    return Promise.reject(error);
+  });
+  define(Document.prototype, 'exitPictureInPicture', function () { return Promise.resolve(); });
+  getter(Document.prototype, 'pictureInPictureEnabled', function () { return false; });
+  getter(Document.prototype, 'pictureInPictureElement', function () { return null; });
+  define(HTMLVideoElement.prototype, 'webkitSupportsPresentationMode', function (mode) { return mode === 'inline' || mode === 'fullscreen'; });
+  define(HTMLVideoElement.prototype, 'webkitSetPresentationMode', function (mode) {
+    if (mode === 'picture-in-picture') refusePip();
+    else if (mode === 'fullscreen') requestFull(this);
+    else if (mode === 'inline' && fullElement) exitFull();
+  });
+  getter(HTMLVideoElement.prototype, 'webkitPresentationMode', function () {
+    return fullElement && (fullElement === this || within(fullElement, this)) ? 'fullscreen' : 'inline';
+  });
 
 
   // ---- Our own controls -----------------------------------------------------------------------
@@ -521,9 +1187,11 @@
   //
   // The snapshots leave out WebGL too (bugs.webkit.org 198107): a site whose player draws its
   // video through WebGL (VR players, 360 viewers) showed a black box. Its WebGL contexts keep
-  // their drawing buffer, so each visible one is copied into a 2D canvas laid over it, about 30
-  // times a second, and gets the video bar for the video the page played last. Not during an
-  // immersive session, which shows the page itself.
+  // their drawing buffer, so each visible one is copied into a software 2D canvas laid over it,
+  // about 15 times a second (the window is pictured 12 times a second), and gets the video bar
+  // for the video the page played last. Not during an immersive session, which shows the page
+  // itself. The copy has no background: a copy that drew nothing shows the page, not black.
+  // It is not checked for black, and has no image path; the first copy is logged.
 
   var glCanvases = new Set();
   var glMirrors = new Map();
@@ -544,6 +1212,7 @@
       if (mode !== 'inline' && result && result.then) result.then(function (session) {
         inSession = true;
         glMirrors.forEach(function (m) { m.canvas.style.display = 'none'; if (m.bar) m.bar.style.display = 'none'; });
+        mirrors.forEach(function (m) { m.holder.style.display = 'none'; if (m.bar) m.bar.style.display = 'none'; });
         try { session.addEventListener('end', function () { inSession = false; }); } catch (e) { inSession = false; }
       }, function () {});
       return result;
@@ -553,7 +1222,7 @@
   var lastCopy = 0;
   function copyCanvases(now) {
     requestAnimationFrame(copyCanvases);
-    if (inSession || now - lastCopy < 30) return;
+    if (inSession || now - lastCopy < 66) return;
     lastCopy = now;
     glCanvases.forEach(function (gl) {
       var mirror = glMirrors.get(gl);
@@ -567,8 +1236,8 @@
         var canvas = document.createElement('canvas');
         canvas.setAttribute('aria-hidden', 'true');
         canvas.dataset.afterglowVideoMirror = '';
-        canvas.style.cssText = 'position:absolute;pointer-events:none;margin:0;padding:0;border:0;background:#000;display:none;';
-        mirror = { canvas: canvas, context: canvas.getContext('2d'), bar: null, target: null };
+        canvas.style.cssText = 'position:absolute;pointer-events:none;margin:0;padding:0;border:0;background:transparent;display:none;';
+        mirror = { holder: canvas, canvas: canvas, context: softContext(canvas), bar: null, target: null, fix: logic.newFix() };
         glMirrors.set(gl, mirror);
         say('copying a WebGL canvas ' + gl.width + 'x' + gl.height + ' on ' + location.host);
       }
@@ -581,7 +1250,8 @@
       var height = Math.round(width * gl.height / gl.width);
       if (mirror.canvas.width !== width || mirror.canvas.height !== height) { mirror.canvas.width = width; mirror.canvas.height = height; }
       if (!place(gl, mirror)) return;
-      try { mirror.context.drawImage(gl, 0, 0, width, height); } catch (e) { /* lost context */ }
+      try { mirror.context.drawImage(gl, 0, 0, width, height); }
+      catch (e) { if (!mirror.failed) { mirror.failed = true; say('WebGL canvas copy failed: ' + e); } }
     });
   }
   requestAnimationFrame(copyCanvases);
@@ -639,5 +1309,5 @@
   });
 
   // Already playing when the script arrives.
-  eachVideo(document, function (video) { if (!video.paused && !video.ended) attach(video); }, 0);
+  eachVideo(document, function (video) { if (!video.paused && !video.ended) attach(video); });
 })();
