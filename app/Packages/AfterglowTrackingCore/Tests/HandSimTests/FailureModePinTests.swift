@@ -43,8 +43,9 @@ final class FailureModePinTests: XCTestCase {
         XCTAssertEqual(webxr - native, 50, accuracy: 20)
     }
 
-    /// A tripwire, not evidence the guard holds: the sim has no page-select hover noise and these rows give the same false pinches
-    /// in both profiles today, so this only fails if a later change makes WebXR start more of them than native in these scenarios.
+    /// A tripwire, not evidence the guard holds: the sim has no page-select hover noise and in these rows WebXR gives no more
+    /// false pinches than native today (the same in nine of the ten; slow_hesitant_pinch without depth is 4.4 a minute against
+    /// 5.0), so this only fails if a later change makes WebXR start more of them than native in these scenarios.
     func testWebXRFalsePinchesStayAtNativeInTheSimsScenarios() {
         for name in ["wave_no_pinch", "edge_on_false_pinch", "edge_on_pitch", "slow_hesitant_pinch", "c_shape_false_pinch"] {
             for depth in ["none", "lidar"] {
