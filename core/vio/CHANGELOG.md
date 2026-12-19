@@ -4,6 +4,15 @@
 
 - `Package.swift` also exports `VioSim` as a library product, only so the app seam's host tests (`app/Packages/AfterglowPoseSeam`) can read a phone trace back with the simulator's reader. The app links `AGVio` alone. No core source changed; the three gates are unchanged (57 tests and all gates pass, 82 s).
 
+## 2026-12-18, review fixes (stage 3)
+
+- 6DoF start-up: the fit corrects the accelerometer bias instead of overwriting it (it was wrong after every restart); until scale is known the state's position is the camera's and the fit takes the lever arm out in metres (it was applied as if metres were map units); the fit's scale and tilt sigmas are widened by the residuals' lag-one correlation (3 to 30 times, was a fixed 3); the world-frame covariance turns with the world at alignment.
+- 6DoF filter: the state walks back when the time offset moves the capture time before it; a restart sets the velocity prior in the new map's unit; dead restart-depth code removed; landmarks are dropped after 60 ms (trusted) or 30 ms (probation) of refusals and at least 3 or 2 frames, not a frame count; pixel-noise bounds scale with the image width (640 reference); frames wait for the IMU up to 0.5 s and 32 frames (was 4 frames), dropped ones counted.
+- Budget: a cost report for a frame the budget skipped is ignored; the time a frame may take comes from the shortest recent frame interval (relaxing over 30 s), not the delivered one, which doubles when the device falls behind. `ag_vio.h` documents both and the IMU latency the core tolerates. ABI unchanged (3).
+- Scorer: a run that never initialises has no ATE, RPE or heading numbers (they were 0, counted as perfect) and its init time is the whole run; new gated `neverInitialisedRuns` (summed), `unscoredPct` and `ateVsConstPct` (ATE against a constant-position tracker); `--fresh` seeds 201 to 210; the target lines print the share against a constant position, unscored frames and start-up times.
+- Tests: skipped frames do not make the budget flap, falling behind does not grow the budget, IMU delivered 120 ms late changes nothing, never-initialised runs are misses; each fails on the old code. The tight-budget test no longer asserts tracking (it held at one share only).
+- Baseline `vio-6dof-baseline.json` rewritten (new metrics, new core). Measured (README): seated median ATE 1.28 cm on fresh seeds (old core 1.68), under 2 cm in 27 of 40 (old 31); over the whole fresh sweep 49 of 120 under 2 cm (old 58). Mixed: medians better, tails not.
+
 ## 2026-12-18, stage 3 (mono-inertial 6DoF filter, simulation side)
 
 - `AG_TRACKER_VIO`: one EKF over attitude, position, velocity, both IMU biases, metric scale, time offset, camera-to-IMU rotation and lever arm, focal, centre and distortion (bounded around the report), and up to 48 anchored inverse-depth landmarks. Start-up from camera and gyro, then a linear fit for scale, tilt and accelerometer bias. Landmarks on probation, zero-velocity updates when still, pixel noise from residuals, loss and restart (including a 3 m/s divergence check). Fixed arrays, no allocation after `ag_create`.

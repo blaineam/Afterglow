@@ -22,6 +22,14 @@ struct ag_vio {
     ag::BudgetController budget;
     int64_t lastFrameT = 0;
     bool haveFrame = false;
+    // The last frame pushed ran the filter: the next cost report is that frame's. A frame the
+    // budget skipped costs nothing worth averaging in.
+    bool costPending = false;
+    // The frame interval the device delivers when it keeps up: the shortest recent median,
+    // relaxing towards the current one over kNominalTauS. When the device falls behind and
+    // drops every other frame the delivered interval doubles, but the time a frame may take
+    // must not.
+    double nominalPeriodS = 0;
     int32_t rejected = 0;
 };
 
@@ -63,8 +71,12 @@ void resetState(ag_vio *h) {
     h->budget.setThermal(thermal);
     h->lastFrameT = 0;
     h->haveFrame = false;
+    h->costPending = false;
+    h->nominalPeriodS = 0;
     h->rejected = 0;
 }
+
+const double kNominalTauS = 30.0;
 
 // The 6DoF filter carries one landmark for every few features of the budget: its cost grows with
 // the square of the landmark count, and the rest of the features are its reserve.
@@ -73,9 +85,15 @@ int landmarkBudget(const ag_vio *h) { return h->budget.features() / 4; }
 int pushFrameTime(ag_vio *h, int64_t t_ns, int64_t exposure_ns) {
     if (exposure_ns < 0) { ++h->rejected; return AG_ERR_VALUE; }
     if (h->haveFrame && t_ns <= h->lastFrameT) { ++h->rejected; return AG_ERR_TIME; }
+    double dt = h->haveFrame ? double(t_ns - h->lastFrameT) * 1e-9 : 0;
     h->haveFrame = true;
     h->lastFrameT = t_ns;
     h->frameRate.push(t_ns);
+    double p = h->frameRate.periodS();
+    if (p > 0) {
+        if (!(h->nominalPeriodS > 0) || p < h->nominalPeriodS) h->nominalPeriodS = p;
+        else h->nominalPeriodS += (p - h->nominalPeriodS) * std::min(1.0, dt / kNominalTauS);
+    }
     return AG_OK;
 }
 
@@ -134,9 +152,11 @@ int ag_push_features(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t count
     }
     // Both trackers learn the frame timing from the stamps; dead reckoning ignores the tracks.
     int rc = pushFrameTime(h, t_ns, exposure_ns);
-    if (rc != AG_OK || h->config.tracker == AG_TRACKER_DEAD_RECKONING) return rc;
+    if (rc != AG_OK) return rc;
+    if (h->config.tracker == AG_TRACKER_DEAD_RECKONING) { h->costPending = true; return rc; }
     // The budget controller decides how many features are used and on which frames.
-    if (h->frames++ % std::max(1, h->budget.divisor()) != 0) return AG_OK;
+    if (h->frames++ % std::max(1, h->budget.divisor()) != 0) { h->costPending = false; return AG_OK; }
+    h->costPending = true;
     if (h->config.tracker == AG_TRACKER_ROTATION) h->rotation.pushFrame(t_ns, count, features, h->budget.features());
     else h->vio.pushFrame(t_ns, count, features, landmarkBudget(h));
     return AG_OK;
@@ -156,7 +176,10 @@ int ag_set_thermal(ag_vio *h, int32_t level) {
 
 int ag_report_frame_cost(ag_vio *h, int64_t cost_ns) {
     if (!h || cost_ns < 0) return AG_ERR_ARGUMENT;
-    h->budget.report(double(cost_ns) * 1e-9, h->frameRate.periodS());
+    // Only the cost of a frame that ran the filter, once.
+    if (!h->costPending) return AG_OK;
+    h->costPending = false;
+    h->budget.report(double(cost_ns) * 1e-9, h->nominalPeriodS);
     return AG_OK;
 }
 

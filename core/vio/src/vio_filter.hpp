@@ -69,6 +69,7 @@ public:
     bool pushImu(int64_t t_ns, Vec3 gyro, Vec3 accel);
     // landmarkBudget: the most landmarks to carry (from the budget controller).
     void pushFrame(int64_t t_ns, int32_t count, const ag_feature *features, int landmarkBudget);
+    int64_t framesDropped() const { return framesDropped_; }   // frames that waited too long for the IMU
     void poseAt(int64_t t_ns, ag_pose *out) const;
     void calibration(ag_calibration *out) const;
 
@@ -77,7 +78,7 @@ private:
     static constexpr int kNav = 16;   // attitude, position, velocity, biases, scale: what the IMU moves
     static constexpr int kN = kBase + 3 * kMaxLandmarks;
     static constexpr int kRing = 2048;
-    static constexpr int kPending = 4;
+    static constexpr int kPending = 32;   // also bounded in time (kPendingNs)
     static constexpr int kFrameFeatures = 320;
     static constexpr int kSlots = 1024;
     static constexpr int kBlacklist = 1024;
@@ -107,6 +108,7 @@ private:
         Mat3 frame;       // world-from-camera then (a constant)
         double s[3] = {0, 0, 0};  // alpha, beta, inverse depth in that frame
         int hits = 0, strikes = 0;
+        int64_t strikeSince = 0;    // time of the first of the current run of refusals
         double u = 0, v = 0;        // where it was last observed
         double refU = 0, refV = 0;  // where it was when the stillness reference was taken
     };
@@ -165,6 +167,8 @@ private:
     void addLandmarks(const Frame &fr, int64_t t, const uint8_t *taken, const uint8_t *claimed);
     void recordAlignment(int64_t t);
     bool solveAlignment(int64_t t);
+    // Map units per metre of the lever arm: zero until metric scale is known.
+    double leverKappa() const { return aligned_ ? kappa_ : 0.0; }
     bool considered(int i) const { return !aligned_ && ((i >= iBa && i <= iK) || (i >= iExP && i < kBase)); }
     void indexFrame(const Frame &fr);
     int frameIndexOf(int64_t id) const;
@@ -214,7 +218,8 @@ private:
     static constexpr int kAlign = 192;
     struct Align {
         double t = 0;       // seconds since the stage began
-        Vec3 p;             // position in map units
+        Vec3 p;             // the camera's position in map units
+        Vec3 lever;         // camera from IMU in metres, map axes
         Vec3 s1, s2;        // single and double integral of the specific force, map frame
         Mat3 m1, m2;        // single and double integral of the attitude
     };
@@ -236,7 +241,8 @@ private:
     int memoryNext_ = 0;
     Candidate cand_[kCandidates];
     double pixelSd_ = 1.0;
-    double rhoTypical_ = 0;       // median inverse depth of trusted landmarks; 0 = unknown
+    double pixelScale_ = 1.0;     // image width over the 640 the pixel constants are written for
+    int64_t framesDropped_ = 0;
 
     // Stillness
     int64_t stillSince_ = 0;

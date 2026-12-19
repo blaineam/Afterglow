@@ -77,20 +77,27 @@ public enum Suite {
     static func indexBase(for tracker: TrackerKind) -> Int { tracker == .rotation ? rotationIndexBase : tracker == .vio ? vioIndexBase : 0 }
 
     public static let defaultSeeds: [UInt64] = [1, 2, 3, 4, 5]
-    /// Seeds no baseline or tuning run uses, for checking that a change generalises.
+    /// Seeds kept out of the baseline. Not a clean held-out set any more: stages 2 and 3 looked
+    /// at them when deciding on changes (README, "held-out" numbers).
     public static let heldOutSeeds: [UInt64] = [101, 102, 103, 104, 105]
+    /// Seeds no one has tuned on: run them only to report a result, never to choose a change.
+    /// First run on 2026-12-18 after the review fixes; from then on they are as used as the others.
+    public static let freshSeeds: [UInt64] = [201, 202, 203, 204, 205, 206, 207, 208, 209, 210]
 
     public struct Row: Sendable {
         public var scenario: String
         public var runs: [Metrics]
         public init(scenario: String, runs: [Metrics]) { self.scenario = scenario; self.runs = runs }
-        /// name -> (median, worst) over the seeds that have the metric.
+        /// Metrics that are counts over the runs: the summary is their sum (as median and worst).
+        public static let summed: Set<String> = ["neverInitialisedRuns"]
+        /// name -> (median, worst) over the seeds that have the metric; for a summed metric, the sum.
         public var summary: [(name: String, median: Double, worst: Double)] {
             var names: [String] = []
             var values: [String: [Double]] = [:]
             for r in runs { for (n, v) in r.gated { if values[n] == nil { names.append(n) }; values[n, default: []].append(v) } }
             return names.map { n in
                 let s = values[n]!.sorted()
+                if Row.summed.contains(n) { let t = s.reduce(0, +); return (n, t, t) }
                 return (n, s[s.count / 2], s[s.count - 1])
             }
         }
@@ -171,7 +178,8 @@ public enum Suite {
     static func floor(_ metric: String) -> Double {
         switch metric {
         case "ateM", "rpeTransM": return 1e-4
-        case "lossCount": return 0
+        case "lossCount", "neverInitialisedRuns": return 0
+        case "unscoredPct", "ateVsConstPct": return 0.1
         case "initS": return 1e-3
         default: return 1e-3
         }
@@ -213,10 +221,10 @@ public enum Suite {
     /// The table: per scenario, the median over seeds (worst in brackets).
     public static func table(_ rows: [Row]) -> String {
         let position = rows.contains { $0.runs.contains(where: \.positionEstimated) }
-        let cols = (position ? ["ateM", "rpeTransM"] : []) + ["rpeRotDeg", "yawEndDeg", "yawMaxDeg", "yawDriftDegPerMin", "tiltRmsDeg"] + (position ? ["scaleErrorPct"] : [])
-            + ["tdErrorMs", "imuRateErrorPct", "frameRateErrorPct", "lossCount", "initS"]
-        let heads = (position ? ["ATE m", "RPE1s m"] : []) + ["RPE1s deg", "yaw end deg", "yaw max deg", "yaw deg/min", "tilt deg"] + (position ? ["scale %"] : [])
-            + ["td ms", "imuHz err %", "frameHz err %", "losses", "init s"]
+        let cols = (position ? ["ateM", "ateVsConstPct", "rpeTransM"] : []) + ["rpeRotDeg", "yawEndDeg", "yawMaxDeg", "yawDriftDegPerMin", "tiltRmsDeg"] + (position ? ["scaleErrorPct"] : [])
+            + ["tdErrorMs", "imuRateErrorPct", "frameRateErrorPct", "lossCount", "initS", "unscoredPct", "neverInitialisedRuns"]
+        let heads = (position ? ["ATE m", "ATE/still %", "RPE1s m"] : []) + ["RPE1s deg", "yaw end deg", "yaw max deg", "yaw deg/min", "tilt deg"] + (position ? ["scale %"] : [])
+            + ["td ms", "imuHz err %", "frameHz err %", "losses", "init s", "unscored %", "no init"]
         var lines = [(["scenario"] + heads + ["us/frame"])]
         for r in rows {
             let s = r.summary

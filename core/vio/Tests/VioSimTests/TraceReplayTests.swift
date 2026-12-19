@@ -222,6 +222,7 @@ final class TraceReplayTests: XCTestCase {
                 var m = Metrics()
                 m.ateM = 0.01 * Double(i) * scale; m.rpeTransM = 0.002 * Double(i); m.rpeRotDeg = 0.1; m.yawDriftDegPerMin = 0.5 * Double(i)
                 m.scaleErrorPct = i == 2 ? nil : 1.5; m.frameRateErrorPct = 0.1
+                m.initialised = true; m.unscoredPct = 0
                 return m
             })
         }
@@ -243,6 +244,30 @@ final class TraceReplayTests: XCTestCase {
         XCTAssertEqual(Suite.regressions(rows(), against: base, tracker: .deadReckoning, seeds: [1, 2, 4]).count, 1)
         XCTAssertEqual(Suite.regressions(rows(), against: "{}", tracker: .deadReckoning, seeds: seeds).count, 1)
         XCTAssertTrue(Suite.table(rows()).contains("ATE m"))
+    }
+
+    /// A run that never initialises has nothing scored: it must not count as a perfect run (ATE
+    /// and init time 0), or giving up would pass the gate.
+    func testNeverInitialisedIsAMissNotAPerfectRun() {
+        let seeds: [UInt64] = [1, 2, 3]
+        let base = Suite.baseline(rows(), tracker: .deadReckoning, seeds: seeds)
+        var gaveUp = rows()
+        gaveUp[0].runs[2] = { var m = Metrics(); m.initS = 20; return m }()   // never left "initialising"
+        let s = gaveUp[0].summary
+        XCTAssertEqual(s.first { $0.name == "neverInitialisedRuns" }?.median, 1, "counted, as a sum")
+        XCTAssertNil(gaveUp[0].runs[2].gated.first { $0.0 == "ateM" }, "no ATE of 0")
+        XCTAssertEqual(s.first { $0.name == "ateM" }?.worst, 0.02, "the median and worst come from the runs that were scored")
+        let bad = Suite.regressions(gaveUp, against: base, tracker: .deadReckoning, seeds: seeds)
+        XCTAssertTrue(bad.contains { $0.contains("neverInitialisedRuns") }, "\(bad)")
+        XCTAssertTrue(bad.contains { $0.contains("initS") }, "\(bad)")
+        // The scorer itself: a still head is never initialised by the 6DoF filter.
+        let m = Scorer.score(ReplayResult(tracker: .vio, poses: [PoseSample(t: 1, p: .zero, q: .identity, v: .zero, health: .initialising),
+                                                                   PoseSample(t: 2_000_000_001, p: .zero, q: .identity, v: .zero, health: .initialising)],
+                                          calibration: CalibrationEstimate(), secondsPerFrame: nil),
+                             groundTruth: [GroundTruthPose(t: 1, p: .zero, q: .identity), GroundTruthPose(t: 2_000_000_001, p: .zero, q: .identity)], truth: nil)
+        XCTAssertFalse(m.initialised)
+        XCTAssertEqual(m.unscoredPct, 100)
+        XCTAssertEqual(m.initS, 2, accuracy: 1e-9, "the whole run")
     }
 
     /// The mutation check: break the tracker's input on purpose and the real gate must go red.
@@ -270,6 +295,7 @@ final class TraceReplayTests: XCTestCase {
         XCTAssertEqual(Set(Suite.scenarios.map(\.scene)), Set(SceneKind.allCases))
         XCTAssertEqual(Set(Suite.scenarios.map(\.motion)), Set(MotionKind.allCases))
         XCTAssertTrue(Set(Suite.defaultSeeds).isDisjoint(with: Suite.heldOutSeeds))
+        XCTAssertTrue(Set(Suite.freshSeeds).isDisjoint(with: Suite.defaultSeeds + Suite.heldOutSeeds + (6...15).map(UInt64.init)), "never tuned on")
         for (i, s) in Suite.scenarios.enumerated() {
             let trace = Simulator.run(s.config(seed: 1, index: i, duration: 2.5)).trace
             let m = Scorer.score(Replay.run(trace)!, groundTruth: trace.groundTruth, truth: trace.header.truth)

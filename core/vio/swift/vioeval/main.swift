@@ -5,7 +5,7 @@ import VioSim
 
 let help = """
 vioeval <command> [--tracker dead-reckoning|rotation|vio] [--jobs N]
-  run [--seeds 1,2,3] [--heldout] [--scenario name] [--duration S] [--runs]
+  run [--seeds 1,2,3] [--heldout | --fresh] [--scenario name] [--duration S] [--runs]
                                                      the scorer's table: median (worst) over seeds; --runs lists every run
   inspect <scenario> [--seed N] [--duration S]       one run: heading error and the online estimates over time
   list                                               the scenarios
@@ -49,6 +49,7 @@ if let s = option("--seeds") {
     seeds = parsed.map { $0! }
 }
 if flag("--heldout") { seeds = Suite.heldOutSeeds }
+if flag("--fresh") { seeds = Suite.freshSeeds }
 var tracker = TrackerKind.deadReckoning
 if let t = option("--tracker") {
     guard let k = TrackerKind(rawValue: t) else { fail("--tracker wants one of: \(TrackerKind.allCases.map(\.rawValue).joined(separator: ", "))", 2) }
@@ -76,7 +77,7 @@ case "run":
         func f(_ x: Double?, _ digits: Int = 2) -> String { x.map { String(format: "%.\(digits)f", $0) } ?? "-" }
         for r in rows {
             for (k, m) in r.runs.enumerated() {
-                print("\(r.scenario) seed \(seeds[min(k, seeds.count - 1)]): ATE \(f(m.ateM * 100)) cm, scale \(f(m.scaleErrorPct)) % (estimate on truth \(f(m.motionScaleErrorPct)) %), RPE1s \(f(m.rpeTransM * 100)) cm \(f(m.rpeRotDeg)) deg, yaw end \(f(m.yawEndDeg)) deg, tilt \(f(m.tiltRmsDeg)) deg, td err \(f(m.tdErrorMs)) ms, losses \(m.lossCount), init \(f(m.initS)) s, good \(f(m.healthyFraction * 100, 0)) %, frames \(m.frames); lens \(f(m.cameraRmsStartPx)) -> \(f(m.cameraRmsPx)) px, focal \(f(m.focalErrorStartPct)) -> \(f(m.focalErrorPct)) %, mount \(f(m.extrinsicRotStartDeg)) -> \(f(m.extrinsicRotDeg)) deg, \(f(m.extrinsicPosStartCm)) -> \(f(m.extrinsicPosCm)) cm")
+                print("\(r.scenario) seed \(seeds[min(k, seeds.count - 1)]): ATE \(f(m.ateM * 100)) cm, scale \(f(m.scaleErrorPct)) % (estimate on truth \(f(m.motionScaleErrorPct)) %), RPE1s \(f(m.rpeTransM * 100)) cm \(f(m.rpeRotDeg)) deg, yaw end \(f(m.yawEndDeg)) deg, tilt \(f(m.tiltRmsDeg)) deg, td err \(f(m.tdErrorMs)) ms, losses \(m.lossCount), init \(f(m.initS)) s, unscored \(f(m.unscoredPct, 0)) %, ATE/still \(f(m.ateVsConstPct, 0)) %, good \(f(m.healthyFraction * 100, 0)) %, frames \(m.frames); lens \(f(m.cameraRmsStartPx)) -> \(f(m.cameraRmsPx)) px, focal \(f(m.focalErrorStartPct)) -> \(f(m.focalErrorPct)) %, mount \(f(m.extrinsicRotStartDeg)) -> \(f(m.extrinsicRotDeg)) deg, \(f(m.extrinsicPosStartCm)) -> \(f(m.extrinsicPosCm)) cm")
             }
         }
     } else if listRuns {
@@ -101,7 +102,7 @@ case "run":
         // A run that never initialised scores no ATE: it counts as a miss, at infinity.
         let seated = rows.filter { Suite.vioSeated.contains($0.scenario) }.flatMap(\.runs)
         if !seated.isEmpty {
-            let ate = seated.map { $0.frames > 0 ? $0.ateM : .infinity }.sorted(), scale = seated.compactMap(\.scaleErrorPct).sorted(), td = seated.compactMap(\.tdErrorMs)
+            let ate = seated.map { $0.initialised ? $0.ateM : .infinity }.sorted(), scale = seated.compactMap(\.scaleErrorPct).sorted(), td = seated.compactMap(\.tdErrorMs)
             let mscale = seated.compactMap(\.motionScaleErrorPct).sorted()
             print(String(format: "exit targets over %d seated runs (never initialised counts as a miss): ATE median %.2f cm (target under 2), under 2 cm in %d, worst %.2f cm; scale error median %.2f %%, under 3 %% in %d of %d, worst %.2f %%; no loss in %d; time offset reported in %d, within 10 ms in %d (worst %.2f ms)",
                          seated.count, ate[ate.count / 2] * 100, ate.filter { $0 < 0.02 }.count, (ate.last ?? .nan) * 100,
@@ -109,9 +110,13 @@ case "run":
                          seated.filter { $0.lossCount == 0 }.count, td.count, td.filter { $0 < 10 }.count, td.max() ?? .nan))
             print(String(format: "scale error with the estimate fitted to the truth (not inflated by drift): median %.2f %%, under 3 %% in %d of %d, worst %.2f %%",
                          mscale.isEmpty ? .nan : mscale[mscale.count / 2], mscale.filter { $0 < 3 }.count, mscale.count, mscale.last ?? .nan))
+            // What the ATE is worth: against a tracker that reports no translation at all, and over how much of the run.
+            let rel = seated.map { $0.ateVsConstPct ?? .infinity }.sorted(), uns = seated.map(\.unscoredPct).sorted(), ini = seated.map(\.initS).sorted()
+            print(String(format: "seated ATE as a share of a constant position's ATE: median %.0f %%, worst %.0f %%, under 50 %% in %d of %d; unscored (initialising) frames median %.0f %%, worst %.0f %%; 6DoF start-up median %.1f s, worst %.1f s",
+                         rel[rel.count / 2], rel.last ?? .nan, rel.filter { $0 < 50 }.count, rel.count, uns[uns.count / 2], uns.last ?? .nan, ini[ini.count / 2], ini.last ?? .nan))
         }
         let all = rows.flatMap(\.runs)
-        print("all \(all.count) runs: ATE under 2 cm in \(all.filter { $0.frames > 0 && $0.ateM < 0.02 }.count), no loss in \(all.filter { $0.lossCount == 0 }.count), never initialised in \(all.filter { $0.frames == 0 }.count)")
+        print("all \(all.count) runs: ATE under 2 cm in \(all.filter { $0.initialised && $0.ateM < 0.02 }.count), no loss in \(all.filter { $0.lossCount == 0 }.count), never initialised in \(all.filter { !$0.initialised }.count)")
     }
 case "inspect" where tracker == .vio:
     // One run of the 6DoF tracker: what it reports and has learned, every few seconds.

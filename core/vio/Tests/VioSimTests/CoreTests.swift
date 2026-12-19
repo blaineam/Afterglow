@@ -269,6 +269,48 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(c.feature_budget, 300); XCTAssertEqual(c.update_divisor, 1)
     }
 
+    func makeRotationHandle() -> OpaquePointer {
+        var c = ag_default_config()
+        c.tracker = Int32(AG_TRACKER_ROTATION)
+        return ag_create(&c)!
+    }
+
+    /// Frames the budget skips cost almost nothing; they must not count as cheap frames. A real
+    /// update at 1.1 times the one-frame target settles at every other frame and stays there.
+    func testSkippedFramesDoNotMakeTheBudgetFlap() {
+        let h = makeRotationHandle(); defer { ag_destroy(h) }
+        let period = 1.0 / 60, real = 1.1 * 0.35 * period
+        var c = ag_calibration(), changes = 0, last: Int32 = 0
+        for k in 0..<900 {
+            ag_get_calibration(h, &c)
+            let runs = k % Int(c.update_divisor) == 0   // what the core will do with this frame
+            ag_push_features(h, Int64(Double(k) * period * 1e9) + 1, 0, 0, nil)
+            ag_report_frame_cost(h, Int64((runs ? real : 0.0001) * 1e9))
+            ag_get_calibration(h, &c)
+            if k >= 600 && c.update_divisor != last { changes += 1 }
+            last = c.update_divisor
+        }
+        XCTAssertEqual(c.feature_budget, 40)
+        XCTAssertEqual(c.update_divisor, 2)
+        XCTAssertEqual(changes, 0, "the divisor holds still")
+    }
+
+    /// A device that falls behind delivers every other frame: the interval it delivers doubles,
+    /// but the time one frame may take must not, or the budget grows into the overload.
+    func testFallingBehindDoesNotGrowTheBudget() {
+        let h = makeRotationHandle(); defer { ag_destroy(h) }
+        var c = ag_calibration(), t = 1.0
+        for _ in 0..<300 { t += 1.0 / 60; ag_push_features(h, Int64(t * 1e9), 0, 0, nil); ag_report_frame_cost(h, 2_000_000) }
+        ag_get_calibration(h, &c)
+        XCTAssertEqual(c.feature_budget, 300, "cheap frames: everything")
+        // Now 6.5 ms a frame (over 35% of 16.7 ms, under 60% of 35% of 33 ms) and only every
+        // other frame arrives: judged by the delivered interval, the budget would grow again.
+        for _ in 0..<300 { t += 2.0 / 60; ag_push_features(h, Int64(t * 1e9), 0, 0, nil); ag_report_frame_cost(h, 6_500_000) }
+        ag_get_calibration(h, &c)
+        XCTAssertEqual(c.frame_rate_hz, 30, accuracy: 0.5, "the delivered rate")
+        XCTAssertEqual(c.feature_budget, 40, "the budget shrank instead of taking the doubled interval")
+    }
+
     // MARK: Portability
 
     /// The core must build anywhere: only the C and C++ standard library, no platform headers.
