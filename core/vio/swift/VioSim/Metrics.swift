@@ -37,18 +37,34 @@ public struct Metrics: Equatable, Sendable {
     /// this one is not inflated by drift. Reported beside `scaleErrorPct`, not instead of it.
     /// Not gated.
     public var motionScaleErrorPct: Double? = nil
+    /// False when the tracker never left "initialising" (fewer than 3 scored poses). Such a run
+    /// has no ATE, RPE or heading numbers: it is counted in `neverInitialisedRuns` and its
+    /// `initS` is the whole run, so giving up can never lower a median.
+    public var initialised = false
+    /// Share of the frames (with ground truth) that were not scored because the tracker said
+    /// "initialising": the first start-up and every re-initialisation after a loss.
+    public var unscoredPct = 100.0
+    /// ATE of a tracker that never moves (one constant position) over the same scored frames:
+    /// the RMS spread of the true path. `ateM` is only meaningful well below it.
+    public var ateConstM: Double? = nil
+    /// ateM as a percentage of `ateConstM`: 100 means no better than reporting no translation.
+    public var ateVsConstPct: Double? { ateConstM.flatMap { $0 > 1e-9 ? ateM / $0 * 100 : nil } }
 
     /// Gated metrics by name (lower is better). Missing ones are not gated.
     public var gated: [(String, Double)] {
-        var g: [(String, Double)] = positionEstimated ? [("ateM", ateM), ("rpeTransM", rpeTransM)] : []
-        g += [("rpeRotDeg", rpeRotDeg), ("yawDriftDegPerMin", yawDriftDegPerMin), ("lossCount", Double(lossCount)), ("initS", initS)]
+        var g: [(String, Double)] = [("neverInitialisedRuns", initialised ? 0 : 1), ("unscoredPct", unscoredPct), ("lossCount", Double(lossCount)), ("initS", initS)]
+        if let v = tdErrorMs { g.append(("tdErrorMs", v)) }
+        if let v = imuRateErrorPct { g.append(("imuRateErrorPct", v)) }
+        if let v = frameRateErrorPct { g.append(("frameRateErrorPct", v)) }
+        // Nothing was scored: no trajectory metric, rather than a perfect one.
+        guard initialised else { return g }
+        if positionEstimated { g += [("ateM", ateM), ("rpeTransM", rpeTransM)] }
+        if let v = ateVsConstPct, positionEstimated { g.append(("ateVsConstPct", v)) }
+        g += [("rpeRotDeg", rpeRotDeg), ("yawDriftDegPerMin", yawDriftDegPerMin)]
         if let v = yawEndDeg { g.append(("yawEndDeg", v)) }
         if let v = yawMaxDeg { g.append(("yawMaxDeg", v)) }
         if let v = tiltRmsDeg { g.append(("tiltRmsDeg", v)) }
         if let v = scaleErrorPct, positionEstimated { g.append(("scaleErrorPct", v)) }
-        if let v = tdErrorMs { g.append(("tdErrorMs", v)) }
-        if let v = imuRateErrorPct { g.append(("imuRateErrorPct", v)) }
-        if let v = frameRateErrorPct { g.append(("frameRateErrorPct", v)) }
         if let v = cameraRmsPx { g.append(("cameraRmsPx", v)) }
         if let v = extrinsicRotDeg { g.append(("extrinsicRotDeg", v)) }
         if let v = extrinsicPosCm { g.append(("extrinsicPosCm", v)) }
@@ -129,14 +145,19 @@ public enum Scorer {
         // Pair poses with ground truth by stamp (both are in time order).
         var est: [PoseSample] = [], gt: [GroundTruthPose] = []
         var j = 0
-        var firstFrame: Int64?, lost = false
+        var firstFrame: Int64?, lastFrame: Int64 = 0, lost = false, paired = 0
         for p in result.poses {
             if firstFrame == nil { firstFrame = p.t }
+            lastFrame = p.t
             if p.health == .lost { if !lost { m.lossCount += 1 }; lost = true } else { lost = false }
             while j < groundTruth.count && groundTruth[j].t < p.t { j += 1 }
-            guard j < groundTruth.count, groundTruth[j].t == p.t, p.health != .initialising else { continue }
+            guard j < groundTruth.count, groundTruth[j].t == p.t else { continue }
+            paired += 1
+            guard p.health != .initialising else { continue }
             est.append(p); gt.append(groundTruth[j])
         }
+        if let first = firstFrame { m.initS = Double(lastFrame - first) * 1e-9 }   // the whole run, until a scored pose says otherwise
+        if paired > 0 { m.unscoredPct = Double(paired - est.count) / Double(paired) * 100 }
         if let c = truth {
             if result.calibration.imuRateHz > 0 { m.imuRateErrorPct = abs(result.calibration.imuRateHz / c.imuRateHz - 1) * 100 }
             if result.calibration.frameRateHz > 0 { m.frameRateErrorPct = abs(result.calibration.frameRateHz / c.frameRateHz - 1) * 100 }
@@ -146,6 +167,7 @@ public enum Scorer {
         m.frames = est.count
         m.healthyFraction = est.isEmpty ? 0 : Double(est.filter { $0.health == .good }.count) / Double(est.count)
         guard est.count >= 3, let first = firstFrame else { return m }
+        m.initialised = true
         m.durationS = Double(est.last!.t - est[0].t) * 1e-9
         m.initS = Double(est[0].t - first) * 1e-9
 
@@ -157,6 +179,7 @@ public enum Scorer {
         m.ateM = (sum / Double(ep.count)).squareRoot()
         let cg = gp.reduce(V3.zero, +) / Double(gp.count)
         let spread = (gp.reduce(0) { $0 + dot($1 - cg, $1 - cg) } / Double(gp.count)).squareRoot()
+        m.ateConstM = spread
         if spread > 0.02, a.scale > 1e-9 { m.scaleErrorPct = abs(1 / a.scale - 1) * 100 }
         if spread > 0.02 {
             let ce = ep.reduce(V3.zero, +) / Double(ep.count)
