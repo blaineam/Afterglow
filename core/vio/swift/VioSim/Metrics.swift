@@ -1,0 +1,139 @@
+// Trajectory metrics against exact ground truth.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import Foundation
+
+public struct Metrics: Equatable, Sendable {
+    public var frames = 0                       // poses scored (initialised, with ground truth)
+    public var durationS = 0.0
+    public var initS = 0.0                      // first frame to first initialised pose
+    public var ateM = 0.0                       // RMS position error after rigid (SE3) alignment
+    public var rpeTransM = 0.0                  // RMS relative translation error over 1 s
+    public var rpeRotDeg = 0.0                  // RMS relative rotation error over 1 s
+    public var yawDriftDegPerMin = 0.0          // |change of heading error| per minute
+    public var scaleErrorPct: Double? = nil     // |estimated path scale / true - 1|; nil when the head barely moved
+    public var tdErrorMs: Double? = nil         // |td estimate - true|; nil when the tracker has no estimate
+    public var imuRateErrorPct: Double? = nil
+    public var frameRateErrorPct: Double? = nil
+    public var lossCount = 0                    // times the tracker went to "lost"
+    public var runtimeUsPerFrame: Double? = nil // wall clock, informational, never gated
+
+    /// Gated metrics by name (lower is better). Missing ones are not gated.
+    public var gated: [(String, Double)] {
+        var g: [(String, Double)] = [("ateM", ateM), ("rpeTransM", rpeTransM), ("rpeRotDeg", rpeRotDeg),
+                                     ("yawDriftDegPerMin", yawDriftDegPerMin), ("lossCount", Double(lossCount)), ("initS", initS)]
+        if let v = scaleErrorPct { g.append(("scaleErrorPct", v)) }
+        if let v = tdErrorMs { g.append(("tdErrorMs", v)) }
+        if let v = imuRateErrorPct { g.append(("imuRateErrorPct", v)) }
+        if let v = frameRateErrorPct { g.append(("frameRateErrorPct", v)) }
+        return g
+    }
+}
+
+public struct Alignment: Sendable {
+    public var q: Quat       // truth-from-estimate
+    public var t: V3
+    public var scale: Double // the similarity scale that best maps estimate onto truth
+    public func apply(_ p: V3, scaled: Bool = false) -> V3 { q.rotate(p) * (scaled ? scale : 1) + t }
+}
+
+public enum Scorer {
+    /// Least-squares rigid alignment of estimate onto truth (closed form, unit quaternions). The
+    /// translation returned is for the rigid fit; `scale` is the extra factor a similarity would use.
+    public static func align(estimate e: [V3], truth g: [V3]) -> Alignment {
+        precondition(e.count == g.count && !e.isEmpty)
+        let n = Double(e.count)
+        let ce = e.reduce(V3.zero, +) / n, cg = g.reduce(V3.zero, +) / n
+        var m = [Double](repeating: 0, count: 9)   // sum of e g^T
+        var ee = 0.0
+        for i in e.indices {
+            let a = e[i] - ce, b = g[i] - cg
+            ee += dot(a, a)
+            m[0] += a.x * b.x; m[1] += a.x * b.y; m[2] += a.x * b.z
+            m[3] += a.y * b.x; m[4] += a.y * b.y; m[5] += a.y * b.z
+            m[6] += a.z * b.x; m[7] += a.z * b.y; m[8] += a.z * b.z
+        }
+        let (sxx, sxy, sxz, syx, syy, syz, szx, szy, szz) = (m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8])
+        // Symmetric 4x4 whose top eigenvector is the rotation, ordered w, x, y, z.
+        let N = [sxx + syy + szz, syz - szy, szx - sxz, sxy - syx,
+                 syz - szy, sxx - syy - szz, sxy + syx, szx + sxz,
+                 szx - sxz, sxy + syx, -sxx + syy - szz, syz + szy,
+                 sxy - syx, szx + sxz, syz + szy, -sxx - syy + szz]
+        let v = dominantEigenvector4(N)
+        var q = Quat(x: v[1], y: v[2], z: v[3], w: v[0]).normalized
+        if !(q.x.isFinite && q.y.isFinite && q.z.isFinite && q.w.isFinite) { q = .identity }
+        var num = 0.0
+        for i in e.indices { num += dot(g[i] - cg, q.rotate(e[i] - ce)) }
+        let scale = ee > 1e-18 ? num / ee : 1
+        return Alignment(q: q, t: cg - q.rotate(ce), scale: scale)
+    }
+
+    public static func score(_ result: ReplayResult, groundTruth: [GroundTruthPose], truth: VioTrace.Truth?) -> Metrics {
+        var m = Metrics()
+        // Pair poses with ground truth by stamp (both are in time order).
+        var est: [PoseSample] = [], gt: [GroundTruthPose] = []
+        var j = 0
+        var firstFrame: Int64?, lost = false
+        for p in result.poses {
+            if firstFrame == nil { firstFrame = p.t }
+            if p.health == .lost { if !lost { m.lossCount += 1 }; lost = true } else { lost = false }
+            while j < groundTruth.count && groundTruth[j].t < p.t { j += 1 }
+            guard j < groundTruth.count, groundTruth[j].t == p.t, p.health != .initialising else { continue }
+            est.append(p); gt.append(groundTruth[j])
+        }
+        if let c = truth {
+            if result.calibration.imuRateHz > 0 { m.imuRateErrorPct = abs(result.calibration.imuRateHz / c.imuRateHz - 1) * 100 }
+            if result.calibration.frameRateHz > 0 { m.frameRateErrorPct = abs(result.calibration.frameRateHz / c.frameRateHz - 1) * 100 }
+            if let td = result.calibration.tdS { m.tdErrorMs = abs(td - c.tdS) * 1000 }
+        }
+        if let s = result.secondsPerFrame { m.runtimeUsPerFrame = s * 1e6 }
+        m.frames = est.count
+        guard est.count >= 3, let first = firstFrame else { return m }
+        m.durationS = Double(est.last!.t - est[0].t) * 1e-9
+        m.initS = Double(est[0].t - first) * 1e-9
+
+        // ATE and scale.
+        let ep = est.map(\.p), gp = gt.map(\.p)
+        let a = align(estimate: ep, truth: gp)
+        var sum = 0.0
+        for i in ep.indices { let d = a.apply(ep[i]) - gp[i]; sum += dot(d, d) }
+        m.ateM = (sum / Double(ep.count)).squareRoot()
+        let cg = gp.reduce(V3.zero, +) / Double(gp.count)
+        let spread = (gp.reduce(0) { $0 + dot($1 - cg, $1 - cg) } / Double(gp.count)).squareRoot()
+        if spread > 0.02, a.scale > 1e-9 { m.scaleErrorPct = abs(1 / a.scale - 1) * 100 }
+
+        // RPE over 1 s: the pair partner is the pose nearest one second later (within 50 ms).
+        var st = 0.0, sr = 0.0, pairs = 0, k = 0
+        for i in est.indices {
+            let target = est[i].t + 1_000_000_000
+            while k < est.count - 1 && est[k].t < target { k += 1 }
+            var b = k
+            if b > 0 && abs(est[b - 1].t - target) < abs(est[b].t - target) { b -= 1 }
+            if b <= i || abs(est[b].t - target) > 50_000_000 { continue }
+            let de = est[i].q.conjugate.rotate(est[b].p - est[i].p), dg = gt[i].q.conjugate.rotate(gt[b].p - gt[i].p)
+            let re = (est[i].q.conjugate * est[b].q), rg = (gt[i].q.conjugate * gt[b].q)
+            let dt = de - dg
+            st += dot(dt, dt)
+            let ang = (rg.conjugate * re).normalized.angle * 180 / .pi
+            sr += ang * ang
+            pairs += 1
+        }
+        if pairs > 0 { m.rpeTransM = (st / Double(pairs)).squareRoot(); m.rpeRotDeg = (sr / Double(pairs)).squareRoot() }
+
+        // Yaw drift: heading of the truth-from-estimate rotation, unwrapped, first to last.
+        if m.durationS > 0 {
+            var prev = 0.0, total = 0.0
+            for i in est.indices {
+                let y = (gt[i].q * est[i].q.conjugate).normalized.yaw
+                if i > 0 {
+                    var d = y - prev
+                    while d > .pi { d -= 2 * .pi }
+                    while d < -.pi { d += 2 * .pi }
+                    total += d
+                }
+                prev = y
+            }
+            m.yawDriftDegPerMin = abs(total) * 180 / .pi / (m.durationS / 60)
+        }
+        return m
+    }
+}

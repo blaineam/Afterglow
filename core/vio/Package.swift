@@ -1,0 +1,29 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+// The 6DoF tracker of Afterglow XR. Plan: docs/plans/own-6dof-tracker.md.
+//
+// AGVio is the portable C++17 core behind a flat C ABI (include/ag_vio.h): no Apple or Android
+// headers, no I/O, no clock. CMakeLists.txt builds the same sources for Linux and the NDK.
+// VioSim and vioeval are host tools (the seeded visual-inertial simulator, the trace format,
+// replay, metrics and the scorer) and are never linked into the app.
+let package = Package(
+    name: "AfterglowVIO",
+    platforms: [.iOS(.v26), .macOS(.v14)],
+    products: [.library(name: "AGVio", targets: ["AGVio"])],
+    targets: [
+        .target(
+            name: "AGVio",
+            path: ".",
+            exclude: ["CMakeLists.txt", "README.md", "CHANGELOG.md", "Baselines", "swift", "Tests"],
+            sources: ["src"],
+            publicHeadersPath: "include",
+            cxxSettings: [.unsafeFlags(["-Wall", "-Wextra", "-Wconversion", "-Werror", "-fno-exceptions", "-fno-rtti", "-ffp-contract=off"])]
+        ),
+        .target(name: "VioSim", dependencies: ["AGVio"], path: "swift/VioSim"),
+        .executableTarget(name: "vioeval", dependencies: ["VioSim"], path: "swift/vioeval"),
+        // Resources/ holds the committed golden trace; tests read it by path.
+        .testTarget(name: "VioSimTests", dependencies: ["VioSim", "AGVio"], path: "Tests/VioSimTests", exclude: ["Resources"]),
+    ],
+    cxxLanguageStandard: .cxx17
+)
