@@ -70,25 +70,33 @@ final class PinchDetectorTests: XCTestCase {
         XCTAssertFalse(d.isPinched)
     }
 
+    func testStartResultsCanBeRaisedForWebXR() {
+        var d = Clocked(startResults: 4)
+        for _ in 0..<3 { XCTAssertFalse(d.update(tipDistance: 0.01)) }
+        XCTAssertTrue(d.update(tipDistance: 0.01))
+    }
+
     func testStartResultsCanBeRaisedForWebXRForTheMarginalClose() {
         var d = Clocked(startResults: 4)
         for _ in 0..<3 { XCTAssertFalse(d.update(tipDistance: 0.018)) }
         XCTAssertTrue(d.update(tipDistance: 0.018))
     }
 
-    /// M2b D: the tips in contact (under 1.5 cm) for the native tenth of a second start a pinch at any setting, so the longer
-    /// WebXR requirement costs the marginal close and not the clear one.
-    func testTipsInContactStartAtTheNativeHoldEvenWithFourResultsAsked() {
+    /// The owner's WebXR guard (2026-11-07): the extra start result is asked of every close, the tips in contact (under
+    /// 1.5 cm) included. A shortcut for contact at the native hold (M2b D) is held until a recorded WebXR session can judge it,
+    /// since the sim has none of the page's hover-and-select noise.
+    func testTipsInContactStillWaitTheWholeStartTimeWithFourResultsAsked() {
         var d = Clocked(startResults: 4)
-        XCTAssertFalse(d.update(tipDistance: 0.01))
-        XCTAssertFalse(d.update(tipDistance: 0.01))
-        XCTAssertTrue(d.update(tipDistance: 0.01))
+        XCTAssertFalse(d.update(tipDistance: 0.001))
+        XCTAssertFalse(d.update(tipDistance: 0.001))
+        XCTAssertFalse(d.update(tipDistance: 0.001), "contact for the native 0.1 s does not start a WebXR pinch")
+        XCTAssertTrue(d.update(tipDistance: 0.001))
     }
 
-    func testAMarginalCloseDoesNotCountAsContact() {
+    func testAMixOfMarginalAndContactResultsCountsTheSame() {
         var d = Clocked(startResults: 4)
         XCTAssertFalse(d.update(tipDistance: 0.018)); XCTAssertFalse(d.update(tipDistance: 0.018))
-        XCTAssertFalse(d.update(tipDistance: 0.01), "one contact result after marginal ones is not a contact hold")
+        XCTAssertFalse(d.update(tipDistance: 0.01))
         XCTAssertTrue(d.update(tipDistance: 0.01), "the close count reaches four")
     }
 

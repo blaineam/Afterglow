@@ -7,6 +7,19 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **M2b D is held: WebXR again asks the extra start result of every close, as before it (owner's guard, 2026-11-07).** D let
+  the tips in contact (under 1.5 cm) start a WebXR pinch at the native 0.1 s and kept the 0.15 s only for a close between 1.5
+  and 2 cm. Review found that the sim has none of the page's hover-and-select noise the guard exists for, so the loss of
+  protection could not be measured, and a deliberate owner decision is not relaxed on that. The detector is back to what it was
+  before D (the contact shortcut is removed, not switched off); the baseline's four WebXR pinch rows are back at their pre-D
+  figures exactly (`pinch_hold_drag` onset 266 / 292 ms no depth / LiDAR, `static_hold` 219 / 233 ms; D had them at 239 / 239
+  and 208 / 213 on seeds 11-44), nothing else in it moves, and the golden replay is unchanged. Kept from D: the five
+  false-prone scenarios scored in WebXR (10 baseline rows) and the tripwire test on them; the unit tests now pin that contact
+  also waits the four results and that the extra result costs about 50 ms of onset. **D's measured sim numbers, as a note for
+  when it is judged:** seeds 401-404, WebXR onset `pinch_hold_drag` 238-256 to 218-229 ms (native 188-202), `static_hold`
+  217-243 to 206-221 ms, F1 +0.004 to +0.014, false pinches unchanged in the five rows. **It returns only when a recorded WebXR
+  session (hover and select on a real page) shows the false selects do not come back.** Nothing here ran on a phone.
+
 - **M2b F (weakest rows against the targets): no solver change; the scorer gains `heldout --hz` (10, 20, 30, 60).** No clear solver
   bug was found: plain-pinch F1 0.80-0.93 is the 80 ms pipeline delay plus the 100 ms debounce, clasp recall 0.58 is a pinch
   hidden for over a second, the slow-pinch false pinches are tips at 1.5-2 cm against the 2 cm threshold, the no-depth error is the
@@ -21,7 +34,7 @@ evidence until recorded phone traces agree.
   (LiDAR / no depth) on seeds 11-44, 154 / 143 on 201-204, 152 / 144 on 401-404, so the figure is stable and now in the baseline
   and gated (25 % plus 20 ms). A unit test pins that the lag is present with no swaps.
 
-- **WebXR's extra result is asked of a marginal close only (M2b D, direction-only evidence).** The WebXR profile starts a pinch
+- **[Held, see the entry at the top: not in the solver.] WebXR's extra result is asked of a marginal close only (M2b D, direction-only evidence).** The WebXR profile starts a pinch
   after 0.15 s (four results) where native takes 0.1 s, the owner's guard against pages acting on every select. The tips in
   contact (under 1.5 cm, a person's meaning of a pinch, the scorer's own truth distance) for the native 0.1 s now start a pinch
   at any setting; a close between 1.5 and 2 cm still waits the longer time, and the guard's reason, the marginal hover, is what is

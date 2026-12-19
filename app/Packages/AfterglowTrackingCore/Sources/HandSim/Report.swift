@@ -10,7 +10,8 @@ public enum HandScorer {
     /// Burned for tuning: 11-44 (the baseline), 101-104 (accepted or rejected the M2 fixes and chose the side weight 0.03).
     /// 201-204: read as the M2 confirmation (M2b A), then used to choose among the M2b candidates (B, C, D, E), so burned.
     /// 301-304: confirmed the deadband of M2b C after it was chosen on 11-44 and 101-104; burned for judging new work.
-    /// 401-404: read to confirm M2b D (nothing was chosen on them: the 1.5 cm contact distance is the scorer's own truth distance), so used, not tuned on.
+    /// 401-404: read for M2b D (nothing was chosen on them: the 1.5 cm contact distance is the scorer's own truth distance), so used, not tuned on.
+    /// D itself is held (not in the solver) until a recorded WebXR session can judge it.
     /// 501-504: untouched; the next change's fresh seeds.
     public static let freshSeeds: [UInt64] = [201, 202, 203, 204]
     public static let confirmationSeeds: [UInt64] = [301, 302, 303, 304]

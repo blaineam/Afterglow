@@ -34,13 +34,13 @@ final class FailureModePinTests: XCTestCase {
         }
     }
 
-    /// M2b D: the extra WebXR result is asked of a marginal close only; the tips in contact start at the native hold. It cost 50 ms
-    /// of onset latency (the owner's guard against pages acting on every select), now about 15-30.
-    func testWebXRsExtraResultNowCostsAThirdOfWhatItDid() {
+    /// The owner's guard against pages acting on every select (2026-11-07): WebXR asks one more result of every close, and it
+    /// costs 50 ms of onset latency. M2b D (contact starts at the native hold, cost about 15-30 ms in this sim) is held until a
+    /// recorded WebXR session can judge it, so this pins the whole cost again.
+    func testWebXRsFourResultsCostFiftyMillisecondsOfOnsetLatency() {
         let native = row("pinch_hold_drag|none|native")["onsetLatencyMeanMs"] ?? 0
         let webxr = row("pinch_hold_drag|none|webxr")["onsetLatencyMeanMs"] ?? 0
-        XCTAssertGreaterThan(webxr - native, 5)
-        XCTAssertLessThan(webxr - native, 40)
+        XCTAssertEqual(webxr - native, 50, accuracy: 20)
     }
 
     /// A tripwire, not evidence the guard holds: the sim has no page-select hover noise and these rows give the same false pinches
