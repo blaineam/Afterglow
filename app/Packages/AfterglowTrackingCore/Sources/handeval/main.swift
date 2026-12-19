@@ -6,7 +6,7 @@ import AfterglowTrackingCore
 // handeval help                this list
 // handeval baseline <file>     write the baseline JSON
 // handeval check <file>        exit 1 if any gated metric is worse than the baseline by over 5%
-// handeval heldout [--seeds 201,202] [--json f | --against f]   the table on seeds the baseline never saw (101-104 unless --seeds; judge a tuned change here); save every metric, or diff against a saved run
+// handeval heldout [--seeds 201,202] [--hz 30] [--json f | --against f]   the table on seeds the baseline never saw (101-104 unless --seeds; judge a tuned change here); save every metric, or diff against a saved run
 // handeval list                the scenarios
 // handeval stats <trace...>    the fidelity statistics of recorded or exported traces (afterglow-trace/1, hands slice)
 // handeval replay <trace...> [--score]   replay through the solver; check any recorded fused output; with --score, pinch latency against owner labels.
@@ -147,7 +147,12 @@ case "heldout":
         guard !parsed.isEmpty, parsed.count == (option("--seeds", in: rest) ?? "").split(separator: ",").count else { fail("--seeds needs whole numbers separated by commas, e.g. --seeds 201,202,203,204") }
         seeds = parsed
     }
-    let rows = HandScorer.run(seeds: seeds)
+    var hz = 20
+    if rest.contains("--hz") {
+        guard let text = option("--hz", in: rest), let value = Int(text), [10, 20, 30, 60].contains(value) else { fail("--hz is the detector rate: 10, 20, 30 or 60") }
+        hz = value
+    }
+    let rows = HandScorer.run(seeds: seeds, detectorHz: hz)
     if let path = option("--json", in: rest) {
         try HandScorer.json(rows).write(toFile: path, atomically: true, encoding: .utf8)
         print("wrote \(path)")

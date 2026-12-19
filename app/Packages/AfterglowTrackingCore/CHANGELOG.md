@@ -7,6 +7,13 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **M2b F (weakest rows against the targets): no solver change; the scorer gains `heldout --hz` (10, 20, 30, 60).** No clear solver
+  bug was found: plain-pinch F1 0.80-0.93 is the 80 ms pipeline delay plus the 100 ms debounce, clasp recall 0.58 is a pinch
+  hidden for over a second, the slow-pinch false pinches are tips at 1.5-2 cm against the 2 cm threshold, the no-depth error is the
+  palm size. A higher prediction gain buys wave lag for jitter (1.0: +6 % jitter, nine regressions). The solver is rate-robust:
+  seeds 201-204 at 30 / 60 Hz against 20 Hz, jitter -7 / -12 %, lag -8 / -33 %, F1 +1 / +2 %. Final read on untouched seeds 501-504
+  (pre-M2 solver to now) is in docs/plans/hand-tracking.md, M2b status.
+
 - **A lag guard for two slots (M2b E, scorer only, no solver change).** The clasp rows have no lag figure (their hands swap slots,
   which the lag metric leaves out), so a change that slowed two-hand tracking could pass the gate. New scenario `two_hands_sweep`
   (two hands sweeping side by side at 0.9 Hz, 32 cm apart, one pinch, never touching): 0 slot swaps, lag 151 / 143 ms
