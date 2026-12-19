@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import AGVio
+import Foundation
 
 /// Lines of `afterglow-trace/1`, slice "vio" (core/vio/swift/VioSim/Trace.swift has the format
 /// and the reader), written from a phone: the same header and line types the simulator writes,
@@ -98,5 +99,25 @@ public enum LumaExport {
 
     public static func pgm(width: Int, height: Int, pixels: [UInt8]) -> [UInt8] {
         Array("P5\n\(width) \(height)\n255\n".utf8) + pixels
+    }
+
+    /// Reads back what `pgm` writes (binary P5, 8-bit, no comments): width, height, pixels; nil
+    /// for anything else, including a short file.
+    public static func readPGM(_ data: Data) -> (width: Int, height: Int, pixels: [UInt8])? {
+        let b = [UInt8](data.prefix(64))
+        var i = 0, numbers: [Int] = []
+        guard b.count > 2, b[0] == UInt8(ascii: "P"), b[1] == UInt8(ascii: "5") else { return nil }
+        i = 2
+        while numbers.count < 3 {
+            while i < b.count, b[i] == 0x20 || b[i] == 0x0A { i += 1 }
+            let start = i
+            while i < b.count, b[i] >= 0x30, b[i] <= 0x39 { i += 1 }
+            guard i > start, i - start < 8, let n = Int(String(decoding: b[start..<i], as: UTF8.self)) else { return nil }
+            numbers.append(n)
+        }
+        guard i < b.count, b[i] == 0x0A || b[i] == 0x20, numbers[2] == 255, numbers[0] > 0, numbers[1] > 0 else { return nil }
+        let offset = i + 1
+        guard data.count - offset == numbers[0] * numbers[1] else { return nil }
+        return (numbers[0], numbers[1], [UInt8](data.dropFirst(offset)))
     }
 }

@@ -82,3 +82,25 @@ public enum TrackerLogLine {
             + "\(f(Double(costNs) / n / 1e6, 2)) ms per image (worst \(f(Double(worstCostNs) / 1e6, 2)) ms, front-end and filter), health \(health)"
     }
 }
+
+/// The Settings window's "Show tracker status" switch: the tracker's health pill is a debugging
+/// aid, so it is hidden unless this is on, and the row exists only while the own tracker is on.
+/// Saved like the app's other switches; off by default.
+public enum TrackerStatusSetting {
+    public static let name = "showTrackerStatus"
+    public static var key: String { "setting." + name }
+
+    public static func read(defaults: UserDefaults) -> Bool {
+        (defaults.object(forKey: key) as? Int).map { $0 != 0 } ?? false
+    }
+
+    public static func write(_ on: Bool, defaults: UserDefaults) {
+        defaults.set(on ? 1 : 0, forKey: key)
+    }
+
+    /// The pill is drawn only while the own tracker is the pose source and the switch is on.
+    public static func visible(ownTrackerRunning: Bool, showStatus: Bool) -> Bool { ownTrackerRunning && showStatus }
+
+    /// The row is offered only while the own tracker is switched on.
+    public static func rowVisible(ownTrackerOn: Bool) -> Bool { ownTrackerOn }
+}
