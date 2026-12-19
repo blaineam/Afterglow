@@ -33,7 +33,11 @@
 //     track that lands on a remembered point's predicted pixel for several frames in a row
 //     brings it back as that point. That is what holds position after a look away. The
 //     association is by geometry alone, because a feature track carries no appearance; a pixel
-//     front-end should confirm it with the patch.
+//     front-end should confirm it with the patch. RECALL IS SWITCHED OFF (kRecall in the .cpp):
+//     on the sweep it made things worse (seated median ATE 1.9 -> 3.1 cm, RPE over 1 s doubled),
+//     most likely because a wrong geometric match pulls the pose. Points are still remembered.
+//   - A head moving faster than 3 m/s means the filter has diverged: it reports lost and starts
+//     over (that turned silent divergences in rolling-shutter and low-texture runs into losses).
 //   - A frame stamped t is processed at t minus the time offset; the pose asked for at any other
 //     time is integrated from there over the buffered IMU samples (backwards too).
 //   - Pixel noise is taken from the residuals of trusted landmarks. The landmark count follows
