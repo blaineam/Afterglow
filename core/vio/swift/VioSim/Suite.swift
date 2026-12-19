@@ -10,12 +10,13 @@ public struct Scenario: Sendable {
     public var duration: Double
     public var rollingShutter = false
     public var thermalRamp = false
+    public var hands = false
     public var what: String
 
     public func config(seed: UInt64, index: Int, duration: Double? = nil) -> SimConfig {
         // Each scenario gets its own devices for the same seed list.
         SimConfig(scene: scene, motion: motion, duration: duration ?? self.duration, seed: seed &* 1000 &+ UInt64(index),
-                  rollingShutter: rollingShutter, thermalRamp: thermalRamp, name: name)
+                  rollingShutter: rollingShutter, thermalRamp: thermalRamp, hands: hands, name: name)
     }
 }
 
@@ -36,6 +37,26 @@ public enum Suite {
         Scenario(name: "room_seated_rolling", scene: .room, motion: .seatedLook, duration: 20, rollingShutter: true, what: "rolling shutter, 5 to 30 ms readout"),
         Scenario(name: "room_seated_thermal", scene: .room, motion: .seatedLook, duration: 20, thermalRamp: true, what: "thermal level rises to serious"),
     ]
+    /// The rotation tracker's sweep (plan M2): five simulated minutes each, a random device per
+    /// seed. The exit target is on `yawEndDeg` (under 0.5) and `tdErrorMs` (under 5).
+    public static let rotationScenarios: [Scenario] = [
+        Scenario(name: "rot_room_seated", scene: .room, motion: .seatedLook, duration: 300, what: "5 min seated, looking around"),
+        Scenario(name: "rot_room_fast_turns", scene: .room, motion: .fastTurns, duration: 300, what: "5 min with head turns at 150 to 300 deg/s"),
+        Scenario(name: "rot_room_standing", scene: .room, motion: .standingSway, duration: 300, what: "5 min standing, swaying a few centimetres"),
+        Scenario(name: "rot_room_mixed", scene: .room, motion: .mixed, duration: 300, what: "still, look, lean, fast turns"),
+        Scenario(name: "rot_room_walk", scene: .room, motion: .walk, duration: 300, what: "5 min walking a small circle: metres of translation"),
+        Scenario(name: "rot_room_still", scene: .room, motion: .still, duration: 300, what: "5 min holding still: almost nothing to observe the time offset with"),
+        Scenario(name: "rot_room_seated_hands", scene: .room, motion: .seatedLook, duration: 300, hands: true, what: "two moving hands in view the whole time"),
+        Scenario(name: "rot_near_seated_hands", scene: .near, motion: .seatedLook, duration: 300, hands: true, what: "a desk at arm's length, with hands"),
+        Scenario(name: "rot_lowtexture_seated", scene: .lowTexture, motion: .seatedLook, duration: 300, what: "blank walls, one small textured patch"),
+        Scenario(name: "rot_far_standing", scene: .far, motion: .standingSway, duration: 300, what: "everything 8 to 30 m away"),
+        Scenario(name: "rot_room_seated_rolling", scene: .room, motion: .seatedLook, duration: 300, rollingShutter: true, what: "rolling shutter, 5 to 30 ms readout"),
+    ]
+    /// Scenario index offset of the rotation sweep, so its devices differ from the first suite's.
+    static let rotationIndexBase = 100
+    public static func scenarios(for tracker: TrackerKind) -> [Scenario] { tracker == .rotation ? rotationScenarios : scenarios }
+    static func indexBase(for tracker: TrackerKind) -> Int { tracker == .rotation ? rotationIndexBase : 0 }
+
     public static let defaultSeeds: [UInt64] = [1, 2, 3, 4, 5]
     /// Seeds no baseline or tuning run uses, for checking that a change generalises.
     public static let heldOutSeeds: [UInt64] = [101, 102, 103, 104, 105]
@@ -60,18 +81,53 @@ public enum Suite {
         }
     }
 
-    public static func run(tracker: TrackerKind = .deadReckoning, seeds: [UInt64] = defaultSeeds, only: String? = nil, measureRuntime: Bool = false) -> [Row] {
-        var rows: [Row] = []
-        for (i, s) in scenarios.enumerated() where only == nil || s.name == only {
-            var runs: [Metrics] = []
-            for seed in seeds {
-                let sim = Simulator.run(s.config(seed: seed, index: i))
-                guard let r = Replay.run(sim.trace, tracker: tracker, measureRuntime: measureRuntime) else { continue }
-                runs.append(Scorer.score(r, groundTruth: sim.trace.groundTruth, truth: sim.trace.header.truth))
+    /// The simulator configuration of one run of the tracker's suite.
+    public static func config(tracker: TrackerKind, scenario index: Int, seed: UInt64, duration: Double? = nil) -> SimConfig {
+        scenarios(for: tracker)[index].config(seed: seed, index: indexBase(for: tracker) + index, duration: duration)
+    }
+
+    /// One scored run of a scenario of the tracker's suite.
+    public static func runOne(tracker: TrackerKind, scenario index: Int, seed: UInt64, duration: Double? = nil, measureRuntime: Bool = false) -> Metrics? {
+        let sim = Simulator.run(config(tracker: tracker, scenario: index, seed: seed, duration: duration))
+        guard let r = Replay.run(sim.trace, tracker: tracker, measureRuntime: measureRuntime) else { return nil }
+        return Scorer.score(r, groundTruth: sim.trace.groundTruth, truth: sim.trace.header.truth)
+    }
+
+    /// Every scenario of the tracker's suite over the seeds. `jobs` runs that many simulations
+    /// side by side; each run is independent and seeded, so the numbers do not depend on it.
+    public static func run(tracker: TrackerKind = .deadReckoning, seeds: [UInt64] = defaultSeeds, only: String? = nil, duration: Double? = nil,
+                           measureRuntime: Bool = false, jobs: Int = 1) -> [Row] {
+        let list = scenarios(for: tracker)
+        let picked = list.indices.filter { only == nil || list[$0].name == only }
+        let work = picked.flatMap { i in seeds.map { (i, $0) } }
+        let results = Results(count: work.count)
+        if jobs <= 1 {
+            for (k, w) in work.enumerated() { results.set(k, runOne(tracker: tracker, scenario: w.0, seed: w.1, duration: duration, measureRuntime: measureRuntime)) }
+        } else {
+            let next = Counter()
+            DispatchQueue.concurrentPerform(iterations: min(jobs, work.count)) { _ in
+                while let k = next.take(below: work.count) {
+                    results.set(k, runOne(tracker: tracker, scenario: work[k].0, seed: work[k].1, duration: duration, measureRuntime: measureRuntime))
+                }
             }
-            rows.append(Row(scenario: s.name, runs: runs))
         }
-        return rows
+        let all = results.values
+        return picked.enumerated().map { (n, i) in
+            Row(scenario: list[i].name, runs: (0..<seeds.count).compactMap { all[n * seeds.count + $0] })
+        }
+    }
+
+    private final class Results: @unchecked Sendable {
+        private let lock = NSLock()
+        private var store: [Metrics?]
+        init(count: Int) { store = Array(repeating: nil, count: count) }
+        func set(_ i: Int, _ m: Metrics?) { lock.lock(); store[i] = m; lock.unlock() }
+        var values: [Metrics?] { lock.lock(); defer { lock.unlock() }; return store }
+    }
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var n = 0
+        func take(below limit: Int) -> Int? { lock.lock(); defer { lock.unlock() }; if n >= limit { return nil }; n += 1; return n - 1 }
     }
 
     // MARK: Baseline
@@ -136,8 +192,11 @@ public enum Suite {
 
     /// The table: per scenario, the median over seeds (worst in brackets).
     public static func table(_ rows: [Row]) -> String {
-        let cols = ["ateM", "rpeTransM", "rpeRotDeg", "yawDriftDegPerMin", "scaleErrorPct", "tdErrorMs", "imuRateErrorPct", "frameRateErrorPct", "lossCount", "initS"]
-        let heads = ["ATE m", "RPE1s m", "RPE1s deg", "yaw deg/min", "scale %", "td ms", "imuHz err %", "frameHz err %", "losses", "init s"]
+        let position = rows.contains { $0.runs.contains(where: \.positionEstimated) }
+        let cols = (position ? ["ateM", "rpeTransM"] : []) + ["rpeRotDeg", "yawEndDeg", "yawMaxDeg", "yawDriftDegPerMin", "tiltRmsDeg"] + (position ? ["scaleErrorPct"] : [])
+            + ["tdErrorMs", "imuRateErrorPct", "frameRateErrorPct", "lossCount", "initS"]
+        let heads = (position ? ["ATE m", "RPE1s m"] : []) + ["RPE1s deg", "yaw end deg", "yaw max deg", "yaw deg/min", "tilt deg"] + (position ? ["scale %"] : [])
+            + ["td ms", "imuHz err %", "frameHz err %", "losses", "init s"]
         var lines = [(["scenario"] + heads + ["us/frame"])]
         for r in rows {
             let s = r.summary

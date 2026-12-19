@@ -11,13 +11,14 @@ public struct SimConfig: Equatable, Sendable {
     public var seed: UInt64
     public var rollingShutter = false
     public var thermalRamp = false          // the phone heats up: fair at 1/3, serious at 2/3
+    public var hands = false                // two hands move in front of the camera: features that are not the world
     public var device: Device? = nil        // nil = drawn from the seed
     public var quietStart = 0.0             // seconds of perfect stillness first (tests of the physics only)
     public var name = ""
     public init(scene: SceneKind, motion: MotionKind, duration: Double, seed: UInt64, rollingShutter: Bool = false,
-                thermalRamp: Bool = false, device: Device? = nil, name: String = "") {
+                thermalRamp: Bool = false, hands: Bool = false, device: Device? = nil, name: String = "") {
         self.scene = scene; self.motion = motion; self.duration = duration; self.seed = seed
-        self.rollingShutter = rollingShutter; self.thermalRamp = thermalRamp; self.device = device; self.name = name
+        self.rollingShutter = rollingShutter; self.thermalRamp = thermalRamp; self.hands = hands; self.device = device; self.name = name
     }
 }
 
@@ -28,7 +29,28 @@ public struct SimRun: Sendable {
     public var scene: Scene
     public var trace: VioTrace
     /// The landmark behind each feature track: index = track id - 1. Ground truth for tests.
+    /// An index at or past `scene.landmarks.count` is a point on a hand, not the world.
     public var trackLandmarks: [Int]
+}
+
+/// A hand: a blob of trackable points carried with the head and moving on its own in front of it.
+struct Hand {
+    var base: V3                    // centre in the head frame (x forward, y left, z up)
+    var x = Channel(), y = Channel(), z = Channel()
+    var points: [V3]                // offsets from the centre
+    func centre(_ t: Double) -> V3 {
+        let j = Jet.time(t)
+        return base + V3(x.eval(j).v, y.eval(j).v, z.eval(j).v)
+    }
+    static func make(side: Double, rng: inout SeededRNG) -> Hand {
+        var h = Hand(base: V3(rng.uniform(0.30, 0.50), side * rng.uniform(0.06, 0.20), rng.uniform(-0.28, -0.05)), points: [])
+        func wave(_ rng: inout SeededRNG) -> [Wave] {
+            (0..<2).map { _ in Wave(amp: rng.uniform(0.015, 0.06), freqHz: rng.uniform(0.2, 1.2), phase: rng.uniform(0, 2 * .pi)) }
+        }
+        h.x.waves = wave(&rng); h.y.waves = wave(&rng); h.z.waves = wave(&rng)
+        for _ in 0..<(12 + rng.int(19)) { h.points.append(rng.uniform3(0.06)) }
+        return h
+    }
 }
 
 public enum Simulator {
@@ -76,7 +98,23 @@ public enum Simulator {
         let W = Double(device.camera.width), H = Double(device.camera.height)
         let period = 1 / device.frameRateHz
         let burstAt = device.dropBurst > 0 ? Int(frameRng.uniform(0.2, 0.8) * D / period) : -1
-        var trackOf = [Int64](repeating: -1, count: scene.landmarks.count)
+        // Hands (optional) are extra points that move with the head and on their own. They come
+        // after the scene's landmarks and draw from their own random stream, so a run without
+        // hands is unchanged by their existence.
+        var hands: [Hand] = []
+        if config.hands {
+            var handRng = SeededRNG(seed: config.seed, stream: 7)
+            hands = [Hand.make(side: 1, rng: &handRng), Hand.make(side: -1, rng: &handRng)]
+        }
+        let handOf: [(hand: Int, point: Int)] = hands.enumerated().flatMap { h in h.element.points.indices.map { (h.offset, $0) } }
+        let pointCount = scene.landmarks.count + handOf.count
+        func point(_ i: Int, _ t: Double) -> V3 {
+            if i < scene.landmarks.count { return scene.landmarks[i] }
+            let (h, p) = handOf[i - scene.landmarks.count]
+            let kin = traj.at(t)
+            return kin.p + kin.q.rotate(hands[h].centre(t) + hands[h].points[p])
+        }
+        var trackOf = [Int64](repeating: -1, count: pointCount)
         var nextTrack: Int64 = 1
         var trackLandmarks: [Int] = []
         var frames: [(FeatureFrame, GroundTruthPose)] = []
@@ -114,16 +152,17 @@ public enum Simulator {
             var feats: [Feature] = []
             var active = 0
             // Keep the tracks that survive; the rest are filled from landmarks in view.
-            var visible = [(Double, Double)?](repeating: nil, count: scene.landmarks.count)
+            var visible = [(Double, Double)?](repeating: nil, count: pointCount)
             let midPose = cameraFromWorld(tCapture)
-            for i in scene.landmarks.indices {
-                var obs = observe(scene.landmarks[i], midPose)
+            for i in 0..<pointCount {
+                var obs = observe(point(i, tCapture), midPose)
                 if let o = obs, device.rollingShutterS > 0 {
                     // The row a point lands on sets its own capture time: three fixed-point steps
                     // with the exact pose at each (no small-motion approximation).
                     var cur = o
                     for _ in 0..<3 {
-                        guard let again = observe(scene.landmarks[i], cameraFromWorld(tCapture + (cur.v / H - 0.5) * device.rollingShutterS)) else { obs = nil; break }
+                        let tRow = tCapture + (cur.v / H - 0.5) * device.rollingShutterS
+                        guard let again = observe(point(i, tRow), cameraFromWorld(tRow)) else { obs = nil; break }
                         cur = again; obs = again
                     }
                 }
@@ -134,17 +173,17 @@ public enum Simulator {
             }
             if active < device.featureCap {
                 // New tracks start from a random landmark so the picks do not favour low indices.
-                let start = featRng.int(max(1, scene.landmarks.count))
-                for j in scene.landmarks.indices {
+                let start = featRng.int(max(1, pointCount))
+                for j in 0..<pointCount {
                     if active >= device.featureCap { break }
-                    let i = (start + j) % scene.landmarks.count
+                    let i = (start + j) % pointCount
                     if trackOf[i] < 0, visible[i] != nil, featRng.chance(0.6) {
                         trackOf[i] = nextTrack; nextTrack += 1; active += 1
                         trackLandmarks.append(i)
                     }
                 }
             }
-            for i in scene.landmarks.indices where trackOf[i] >= 0 {
+            for i in 0..<pointCount where trackOf[i] >= 0 {
                 guard let o = visible[i] else { continue }
                 var u = o.0 + sigma * featRng.gauss(), v = o.1 + sigma * featRng.gauss()
                 if featRng.chance(device.outlierProbability) { u = featRng.uniform(0, W); v = featRng.uniform(0, H) }

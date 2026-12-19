@@ -10,6 +10,9 @@
       "yawDriftDegPerMin": {"median": 15.331450804915287, "worst": 19.87004139164643},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.20564423, "worst": 0.23889212},
+      "yawEndDeg": {"median": 4.813780826166045, "worst": 6.326624906961057},
+      "yawMaxDeg": {"median": 5.04082850073991, "worst": 6.536324617177623},
+      "tiltRmsDeg": {"median": 5.910835380079372, "worst": 7.909002045174807},
       "scaleErrorPct": {"median": 1163447.4206119792, "worst": 1715194.2239434412},
       "imuRateErrorPct": {"median": 0.010034592299112965, "worst": 0.06155910401786091},
       "frameRateErrorPct": {"median": 0.08633410846339284, "worst": 0.19295627845274943}
@@ -21,6 +24,9 @@
       "yawDriftDegPerMin": {"median": 15.602978150279284, "worst": 28.041174114719087},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.234877772, "worst": 0.2562821},
+      "yawEndDeg": {"median": 4.864617520527408, "worst": 8.681473132859315},
+      "yawMaxDeg": {"median": 5.129612223499999, "worst": 9.188916684057062},
+      "tiltRmsDeg": {"median": 4.08321983499119, "worst": 5.122207922231272},
       "scaleErrorPct": {"median": 118204.79342908847, "worst": 156431.06969328073},
       "imuRateErrorPct": {"median": 0.018303949062659086, "worst": 0.04818424555502743},
       "frameRateErrorPct": {"median": 0.06424434188369021, "worst": 0.14985295869449633}
@@ -32,6 +38,9 @@
       "yawDriftDegPerMin": {"median": 15.097932248063065, "worst": 21.660493918760668},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.20909486700000002, "worst": 0.23615073800000003},
+      "yawEndDeg": {"median": 4.7298513954868, "worst": 6.739376422376927},
+      "yawMaxDeg": {"median": 4.961339740131332, "worst": 7.125341965391449},
+      "tiltRmsDeg": {"median": 6.673122244787175, "worst": 8.311081999594078},
       "imuRateErrorPct": {"median": 0.015366179688525161, "worst": 0.029105631806014554},
       "frameRateErrorPct": {"median": 0.09179048744196727, "worst": 0.15887282615680842}
     },
@@ -42,6 +51,9 @@
       "yawDriftDegPerMin": {"median": 27.36342906151343, "worst": 29.804858583952043},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.232391226, "worst": 0.250947464},
+      "yawEndDeg": {"median": 8.446016753455993, "worst": 9.258054970677453},
+      "yawMaxDeg": {"median": 8.974513862599746, "worst": 9.788701872736004},
+      "tiltRmsDeg": {"median": 6.119542346548854, "worst": 7.4346473609718045},
       "scaleErrorPct": {"median": 899031.2175618574, "worst": 1031626.897840622},
       "imuRateErrorPct": {"median": 0.004239614766943234, "worst": 0.03459124669658031},
       "frameRateErrorPct": {"median": 0.027789000296873922, "worst": 0.22753071202723518}
@@ -53,6 +65,9 @@
       "yawDriftDegPerMin": {"median": 23.401608807941766, "worst": 34.014142220185654},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.19282151900000002, "worst": 0.265137848},
+      "yawEndDeg": {"median": 11.168451534049446, "worst": 16.2481409139208},
+      "yawMaxDeg": {"median": 11.591026535809496, "worst": 16.822184763825454},
+      "tiltRmsDeg": {"median": 1.2051971730494608, "worst": 1.5812241909092268},
       "scaleErrorPct": {"median": 16505.23768247653, "worst": 79718.054998961},
       "imuRateErrorPct": {"median": 0.006031434578834816, "worst": 0.037403460344997974},
       "frameRateErrorPct": {"median": 0.05989586856535167, "worst": 0.16386881912517914}
@@ -64,6 +79,9 @@
       "yawDriftDegPerMin": {"median": 14.51811084134272, "worst": 29.59343170135707},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.223289911, "worst": 0.25554245600000003},
+      "yawEndDeg": {"median": 6.918701689173987, "worst": 14.153094597515848},
+      "yawMaxDeg": {"median": 7.195882265302444, "worst": 14.638411661101872},
+      "tiltRmsDeg": {"median": 8.878191778325993, "worst": 10.21520113542626},
       "scaleErrorPct": {"median": 489596.4435829745, "worst": 2389008.056878938},
       "imuRateErrorPct": {"median": 0.007603020894642043, "worst": 0.024869173328734284},
       "frameRateErrorPct": {"median": 0.06839183943756488, "worst": 0.14493737014829033}
@@ -75,6 +93,9 @@
       "yawDriftDegPerMin": {"median": 27.130723272964243, "worst": 27.622648796136076},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.244097691, "worst": 0.25454676000000004},
+      "yawEndDeg": {"median": 8.477980368780589, "worst": 8.600050198235602},
+      "yawMaxDeg": {"median": 8.901482088187114, "worst": 9.061266206394974},
+      "tiltRmsDeg": {"median": 5.778609532336609, "worst": 6.609245231114345},
       "scaleErrorPct": {"median": 878663.6618846646, "worst": 2163988.532338167},
       "imuRateErrorPct": {"median": 0.0358672902587287, "worst": 0.08464481220590292},
       "frameRateErrorPct": {"median": 0.04910592984008755, "worst": 0.26969407802193146}
@@ -86,6 +107,9 @@
       "yawDriftDegPerMin": {"median": 22.2436226604218, "worst": 24.59767780241717},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.21508174800000002, "worst": 0.23162106300000002},
+      "yawEndDeg": {"median": 6.912036577847931, "worst": 7.620378311192612},
+      "yawMaxDeg": {"median": 7.304712420475064, "worst": 8.089406916753633},
+      "tiltRmsDeg": {"median": 4.299171963133887, "worst": 5.133278271481813},
       "scaleErrorPct": {"median": 104099.27875977766, "worst": 391822.6590707019},
       "imuRateErrorPct": {"median": 0.016774078482484356, "worst": 0.0648949740224225},
       "frameRateErrorPct": {"median": 0.05404026242350479, "worst": 0.24619748016978527}
@@ -97,6 +121,9 @@
       "yawDriftDegPerMin": {"median": 14.607580031556157, "worst": 23.530884153713288},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.20774798800000002, "worst": 0.239264635},
+      "yawEndDeg": {"median": 4.564408259973928, "worst": 7.307797368523132},
+      "yawMaxDeg": {"median": 4.801038043388157, "worst": 7.741105305925184},
+      "tiltRmsDeg": {"median": 4.036490795341166, "worst": 7.481631093160424},
       "scaleErrorPct": {"median": 704042.2109107662, "worst": 1611162.1931843173},
       "imuRateErrorPct": {"median": 0.027894874514655665, "worst": 0.0894933659849495},
       "frameRateErrorPct": {"median": 0.049210621431849955, "worst": 0.11105203158949806}
@@ -108,6 +135,9 @@
       "yawDriftDegPerMin": {"median": 17.15212455128882, "worst": 27.181585659519286},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.193858929, "worst": 0.23329548500000002},
+      "yawEndDeg": {"median": 8.07619378064292, "worst": 12.996689967070896},
+      "yawMaxDeg": {"median": 8.495770896242707, "worst": 13.459862072232282},
+      "tiltRmsDeg": {"median": 6.917123485280463, "worst": 10.727207950213927},
       "scaleErrorPct": {"median": 386695.33558317873, "worst": 570670.1272217194},
       "imuRateErrorPct": {"median": 0.04549190631111255, "worst": 0.1301554908756497},
       "frameRateErrorPct": {"median": 0.04790050461975781, "worst": 0.2396013262132235}
@@ -119,6 +149,9 @@
       "yawDriftDegPerMin": {"median": 14.754207207335053, "worst": 21.288459010811348},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.206097876, "worst": 0.220392249},
+      "yawEndDeg": {"median": 4.657344380146001, "worst": 6.604605199727127},
+      "yawMaxDeg": {"median": 4.849288100462162, "worst": 6.998434264543756},
+      "tiltRmsDeg": {"median": 5.327145453203768, "worst": 7.378893690947134},
       "scaleErrorPct": {"median": 843497.325538083, "worst": 1594864.1801583318},
       "imuRateErrorPct": {"median": 0.004836466290059072, "worst": 0.07180308556535842},
       "frameRateErrorPct": {"median": 0.03180797158159887, "worst": 0.13143302629361475}
@@ -130,6 +163,9 @@
       "yawDriftDegPerMin": {"median": 10.738837404455097, "worst": 31.314423006209427},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.214964873, "worst": 0.228231812},
+      "yawEndDeg": {"median": 5.1362100426863115, "worst": 14.99687511234165},
+      "yawMaxDeg": {"median": 5.3180592354645, "worst": 15.506801190761259},
+      "tiltRmsDeg": {"median": 0.6941542382299161, "worst": 1.239848273057324},
       "scaleErrorPct": {"median": 17434.825119684458, "worst": 50445.202538558835},
       "imuRateErrorPct": {"median": 0.02219204248510298, "worst": 0.11556433923347598},
       "frameRateErrorPct": {"median": 0.038829175015298034, "worst": 0.2131123752069808}
@@ -141,6 +177,9 @@
       "yawDriftDegPerMin": {"median": 10.81148004890968, "worst": 31.11625649375355},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.213445087, "worst": 0.26308573},
+      "yawEndDeg": {"median": 3.363867001519182, "worst": 9.682579478999708},
+      "yawMaxDeg": {"median": 3.5468272955692584, "worst": 10.230195642129392},
+      "tiltRmsDeg": {"median": 5.301659081786178, "worst": 6.980434316798015},
       "scaleErrorPct": {"median": 929732.9423152343, "worst": 1537713.2731791798},
       "imuRateErrorPct": {"median": 0.0054604861831286655, "worst": 0.042076854092587546},
       "frameRateErrorPct": {"median": 0.03386078579921126, "worst": 0.04299129012171887}
@@ -152,6 +191,9 @@
       "yawDriftDegPerMin": {"median": 23.63404021696161, "worst": 32.00051493752213},
       "lossCount": {"median": 0, "worst": 0},
       "initS": {"median": 0.22723261300000003, "worst": 0.24351528100000003},
+      "yawEndDeg": {"median": 7.374856724726165, "worst": 9.998811412452259},
+      "yawMaxDeg": {"median": 7.759672578221815, "worst": 10.513761280195732},
+      "tiltRmsDeg": {"median": 4.726783591215835, "worst": 6.98755342653443},
       "scaleErrorPct": {"median": 947943.6438539482, "worst": 2369098.82786211},
       "imuRateErrorPct": {"median": 0.0197435841468252, "worst": 0.037156670261140334},
       "frameRateErrorPct": {"median": 0.020847604931817365, "worst": 0.34299017641585827}

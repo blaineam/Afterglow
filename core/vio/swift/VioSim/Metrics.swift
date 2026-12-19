@@ -16,12 +16,22 @@ public struct Metrics: Equatable, Sendable {
     public var frameRateErrorPct: Double? = nil
     public var lossCount = 0                    // times the tracker went to "lost"
     public var runtimeUsPerFrame: Double? = nil // wall clock, informational, never gated
+    /// Heading error at the end of the run (mean over the last 2 s), relative to the heading
+    /// error of the first scored pose (heading is arbitrary at the start).
+    public var yawEndDeg: Double? = nil
+    public var yawMaxDeg: Double? = nil         // the largest heading error at any frame, same reference
+    public var tiltRmsDeg: Double? = nil        // RMS angle between the estimated and the true "up"
+    /// False for a tracker that reports no position: the position metrics are then not gated.
+    public var positionEstimated = true
 
     /// Gated metrics by name (lower is better). Missing ones are not gated.
     public var gated: [(String, Double)] {
-        var g: [(String, Double)] = [("ateM", ateM), ("rpeTransM", rpeTransM), ("rpeRotDeg", rpeRotDeg),
-                                     ("yawDriftDegPerMin", yawDriftDegPerMin), ("lossCount", Double(lossCount)), ("initS", initS)]
-        if let v = scaleErrorPct { g.append(("scaleErrorPct", v)) }
+        var g: [(String, Double)] = positionEstimated ? [("ateM", ateM), ("rpeTransM", rpeTransM)] : []
+        g += [("rpeRotDeg", rpeRotDeg), ("yawDriftDegPerMin", yawDriftDegPerMin), ("lossCount", Double(lossCount)), ("initS", initS)]
+        if let v = yawEndDeg { g.append(("yawEndDeg", v)) }
+        if let v = yawMaxDeg { g.append(("yawMaxDeg", v)) }
+        if let v = tiltRmsDeg { g.append(("tiltRmsDeg", v)) }
+        if let v = scaleErrorPct, positionEstimated { g.append(("scaleErrorPct", v)) }
         if let v = tdErrorMs { g.append(("tdErrorMs", v)) }
         if let v = imuRateErrorPct { g.append(("imuRateErrorPct", v)) }
         if let v = frameRateErrorPct { g.append(("frameRateErrorPct", v)) }
@@ -69,6 +79,7 @@ public enum Scorer {
 
     public static func score(_ result: ReplayResult, groundTruth: [GroundTruthPose], truth: VioTrace.Truth?) -> Metrics {
         var m = Metrics()
+        m.positionEstimated = result.tracker.estimatesPosition
         // Pair poses with ground truth by stamp (both are in time order).
         var est: [PoseSample] = [], gt: [GroundTruthPose] = []
         var j = 0
@@ -121,7 +132,9 @@ public enum Scorer {
 
         // Yaw drift: heading of the truth-from-estimate rotation, unwrapped, first to last.
         if m.durationS > 0 {
-            var prev = 0.0, total = 0.0
+            var prev = 0.0, total = 0.0, worst = 0.0, endSum = 0.0, endCount = 0, tilt = 0.0
+            let endFrom = est.last!.t - 2_000_000_000
+            let up = V3(0, 0, 1)
             for i in est.indices {
                 let y = (gt[i].q * est[i].q.conjugate).normalized.yaw
                 if i > 0 {
@@ -131,8 +144,16 @@ public enum Scorer {
                     total += d
                 }
                 prev = y
+                worst = max(worst, abs(total))
+                if est[i].t >= endFrom { endSum += total; endCount += 1 }
+                let c = dot(gt[i].q.conjugate.rotate(up), est[i].q.conjugate.rotate(up))
+                let a = acos(max(-1, min(1, c)))
+                tilt += a * a
             }
             m.yawDriftDegPerMin = abs(total) * 180 / .pi / (m.durationS / 60)
+            m.yawEndDeg = abs(endSum / Double(max(1, endCount))) * 180 / .pi
+            m.yawMaxDeg = worst * 180 / .pi
+            m.tiltRmsDeg = (tilt / Double(est.count)).squareRoot() * 180 / .pi
         }
         return m
     }
