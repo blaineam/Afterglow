@@ -43,8 +43,9 @@ final class FailureModePinTests: XCTestCase {
         XCTAssertLessThan(webxr - native, 40)
     }
 
-    /// The guard's reason: a hovering or C-shaped hand must not start more pinches in WebXR than natively.
-    func testWebXRStartsNoMoreFalsePinchesThanNative() {
+    /// A tripwire, not evidence the guard holds: the sim has no page-select hover noise and these rows give the same false pinches
+    /// in both profiles today, so this only fails if a later change makes WebXR start more of them than native in these scenarios.
+    func testWebXRFalsePinchesStayAtNativeInTheSimsScenarios() {
         for name in ["wave_no_pinch", "edge_on_false_pinch", "edge_on_pitch", "slow_hesitant_pinch", "c_shape_false_pinch"] {
             for depth in ["none", "lidar"] {
                 let native = row("\(name)|\(depth)|native")["falsePinchesPerMin"] ?? -1
@@ -88,8 +89,8 @@ final class FailureModePinTests: XCTestCase {
         for depth in ["none", "lidar"] {
             let m = row("two_hands_sweep|\(depth)|native")
             XCTAssertEqual(m["slotSwaps"] ?? -1, 0, depth)
-            XCTAssertGreaterThan(m["lagMs"] ?? 0, 50, "a lag figure exists, \(depth)")
-            XCTAssertLessThan(m["lagMs"] ?? .infinity, 250, depth)
+            XCTAssertGreaterThan(m["lagMs"] ?? 0, 100, "a lag figure exists, \(depth)")
+            XCTAssertLessThan(m["lagMs"] ?? .infinity, 200, depth)
         }
     }
 
