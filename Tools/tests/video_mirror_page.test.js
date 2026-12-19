@@ -364,15 +364,36 @@ test('a protected video is not copied and the app is told once', async () => {
   assert.ok(page.lines().some((l) => /video is protected \(the page was asked for its key\)/.test(l)));
 });
 
-test('keys attached and a black copy is protected; keys attached and a picture is copied', async () => {
+test('keys attached and a copy black for ten seconds is taken for protected, and still watched', async () => {
   const dark = makePage();
   let video = dark.addVideo();
   video.mediaKeys = {};
   video.frame = [0, 0, 0, 255];
   await playing(dark, video);
   await dark.advance(5000);
+  // A dark opening of a clear programme whose player attaches keys to everything: not yet.
+  assert.equal(dark.events('videoprotected').length, 0);
+  assert.equal(dark.holderOf(video).style.display, 'none');
+  await dark.advance(7000);
   assert.equal(dark.events('videoprotected').length, 1);
-  assert.equal(dark.holderOf(video), undefined);
+  assert.ok(dark.lines().some((l) => /video may be protected \(it has keys and its copy has been black for 1\d s\)/.test(l)));
+  await dark.advance(40000);
+  assert.equal(dark.events('videoprotected').length, 1, 'said once');
+  // It was a long dark opening after all: the copy is shown when the picture comes.
+  video.frame = [90, 90, 90, 255];
+  await dark.advance(1500);
+  assert.equal(dark.holderOf(video).style.display, 'block');
+
+  const fade = makePage();
+  video = fade.addVideo();
+  video.mediaKeys = {};
+  video.frame = [0, 0, 0, 255];
+  await playing(fade, video);
+  await fade.advance(4000);
+  video.frame = [90, 90, 90, 255];
+  await fade.advance(20000);
+  assert.equal(fade.holderOf(video).style.display, 'block');
+  assert.equal(fade.events('videoprotected').length, 0, 'a four-second fade from black is no protected video');
 
   const clear = makePage();
   video = clear.addVideo();
@@ -481,4 +502,142 @@ test('no more than four videos are copied at once', async () => {
   const videos = [];
   for (let i = 0; i < 6; i++) { const v = page.addVideo(); videos.push(v); await playing(page, v); }
   assert.equal(videos.filter((v) => page.holderOf(v)).length, 4);
+});
+
+test('a fifth video takes a paused preview\'s copy, not the paused main video\'s, and the canvas is freed', async () => {
+  const page = makePage();
+  const main = page.addVideo();
+  await playing(page, main);
+  main.paused = true;
+  page.fire('pause', main);
+  const previews = [];
+  for (let i = 0; i < 3; i++) {
+    const v = page.addVideo();
+    v.rect = { left: 900, top: 100 + 120 * i, width: 160, height: 90 };
+    previews.push(v);
+    await playing(page, v);
+    v.paused = true;
+    page.fire('pause', v);
+    await page.advance(100);
+  }
+  const dropped = page.holderOf(previews[0]).children[0];
+  assert.ok(dropped.width > 0);
+  const next = page.addVideo();
+  next.rect = { left: 900, top: 500, width: 160, height: 90 };
+  await playing(page, next);
+  assert.ok(page.holderOf(main), 'the main video keeps its last frame');
+  assert.equal(page.holderOf(main).style.display, 'block');
+  assert.ok(page.holderOf(next));
+  assert.equal(previews.filter((v) => page.holderOf(v)).length, 2);
+  assert.equal(page.holderOf(previews[0]), undefined, 'of equal previews, the one drawn longest ago');
+  assert.deepEqual([dropped.width, dropped.height], [0, 0], 'a dropped canvas gives its memory back');
+});
+
+test('a readable programme after an unreadable ad in the same video gets new canvases', async () => {
+  const page = makePage();
+  const video = page.addVideo();
+  video.currentSrc = 'https://ads.example.test/ad.mp4';
+  video.crossOriginTaint = true;
+  await playing(page, video);
+  const holder = page.holderOf(video);
+  const adCanvas = holder.children[0];
+  assert.equal(adCanvas.tainted, true);
+  assert.ok(page.lines().some((l) => /picture: unchecked \(cross-origin\)/.test(l)));
+  video.readyState = 0;
+  page.fire('emptied', video);
+  video.currentSrc = 'blob:https://example.test/programme';
+  video.crossOriginTaint = false;
+  video.readyState = 4;
+  page.fire('loadeddata', video);
+  await page.advance(100);
+  const canvas = holder.children[0];
+  assert.notEqual(canvas, adCanvas);
+  assert.deepEqual([adCanvas.width, adCanvas.height, adCanvas.parentNode], [0, 0, null]);
+  assert.equal(holder.children.filter((c) => c.tagName === 'CANVAS').length, 1);
+  assert.equal(holder.style.display, 'block');
+  assert.ok(page.lines().some((l) => /mirror 1 picture: yes after/.test(l)), 'the programme is checked, not taken unread');
+  assert.equal(page.events('videomirror').filter((m) => m.picture).length, 1);
+  // And it can take the image path, which the ad's canvas could not.
+  page.sandbox.__afterglowMirrorPath('image');
+  await page.advance(1000);
+  assert.ok(page.blobs > 0);
+});
+
+test('on the image path a source change leaves none of the old programme\'s picture', async () => {
+  const page = makePage({ path: 'image' });
+  const video = page.addVideo();
+  await playing(page, video);
+  await page.advance(500);
+  const holder = page.holderOf(video);
+  assert.ok(holder.children.slice(1).some((img) => img.style.display === 'block'));
+  video.readyState = 0;
+  page.fire('emptied', video);
+  await page.advance(50);
+  assert.deepEqual(holder.children.slice(1).map((img) => img.style.display), ['none', 'none']);
+  assert.equal(holder.children[0].tagName, 'CANVAS');
+  assert.equal(holder.children.length, 3);
+  video.readyState = 4;
+  page.fire('loadeddata', video);
+  await page.advance(500);
+  assert.equal(holder.style.display, 'block');
+  assert.ok(holder.children.slice(1).some((img) => img.style.display === 'block'));
+});
+
+test('on the image path the last frame of a paused, sought video is the one shown', async () => {
+  const page = makePage({ path: 'image' });
+  const video = page.addVideo();
+  await playing(page, video);
+  await page.advance(500);
+  video.paused = true;
+  page.fire('pause', video);
+  await page.advance(200);
+  const before = page.blobs;
+  // Two seeks faster than an image encodes and loads: the second frame must not be dropped.
+  page.fire('seeked', video);
+  page.fire('seeked', video);
+  assert.equal(page.blobs, before + 1, 'one encode in flight');
+  await page.advance(200);
+  assert.equal(page.blobs, before + 2, 'the frame that arrived meanwhile was encoded after it');
+  await page.advance(3000);
+  assert.equal(page.blobs, before + 2, 'and nothing more while paused');
+});
+
+test('two well-lit frames are reported, each with where the video is then, and a solid cover is said', async () => {
+  const page = makePage();
+  const video = page.addVideo();
+  await playing(page, video);
+  assert.equal(page.events('videomirror').length, 1);
+  video.rect = { left: 100, top: 280, width: 640, height: 360 };
+  await page.advance(6000);
+  const told = page.events('videomirror');
+  assert.equal(told.length, 2, 'two, and then no more');
+  assert.deepEqual(Array.from(told[1].rect), [0.0781, 0.35, 0.5, 0.45]);
+  assert.equal(told[1].covered, false);
+  assert.equal(told[1].share, 1);
+
+  const cover = new page.sandbox.Element('div');
+  cover.computed = { backgroundColor: 'rgb(0, 0, 0)' };
+  const covered = makePage({ cover });
+  await playing(covered, covered.addVideo());
+  assert.equal(covered.events('videomirror')[0].covered, true);
+  const veil = new page.sandbox.Element('div');
+  veil.computed = { backgroundColor: 'rgba(0, 0, 0, 0.6)' };
+  const veiled = makePage({ cover: veil });
+  await playing(veiled, veiled.addVideo());
+  assert.equal(veiled.events('videomirror')[0].covered, false);
+});
+
+test('a frame cannot point the app at a place outside its own box', async () => {
+  const page = makePage();
+  const frame = page.document.createElement('iframe');
+  frame.rect = { left: 200, top: 100, width: 320, height: 180 };
+  frame.clientWidth = 320; frame.clientHeight = 180;
+  frame.contentWindow = { postMessage() {} };
+  page.document.querySelectorAll = (selector) => selector.includes('iframe') ? [frame] : [];
+  page.message({ __afterglowMirror: { picture: true, path: 'image', mean: 255, share: 1, l: -5000, t: -5000, w: 20000, h: 20000 } }, frame.contentWindow);
+  page.message({ __afterglowMirror: { picture: true, path: 'image', mean: 255, share: 1, l: 4000, t: 0, w: 300, h: 300 } }, frame.contentWindow);
+  const told = page.events('videomirror');
+  assert.deepEqual(Array.from(told[0].rect), [0.1563, 0.125, 0.25, 0.225], 'no more than the frame itself');
+  assert.ok(told[0].share < 0.01, 'and nearly none of what it claimed is in view');
+  assert.deepEqual([Array.from(told[1].rect), told[1].share], [[], 0]);
 });

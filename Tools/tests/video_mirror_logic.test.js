@@ -128,10 +128,18 @@ test('a box that never settles is left as laid out', () => {
 
 test('a frame\'s rectangle as the page above sees it', () => {
   const outer = { left: 100, top: 50, width: 644, height: 364 };
-  assert.deepEqual(logic.frameRect({ l: 0, t: 0, w: 640, h: 360 }, outer, 2, 2, 640, 360), { l: 102, t: 52, w: 640, h: 360 });
+  assert.deepEqual(logic.frameRect({ l: 0, t: 0, w: 640, h: 360 }, outer, 2, 2, 640, 360), { l: 102, t: 52, w: 640, h: 360, share: 1 });
   // A frame shown at half size.
   assert.deepEqual(logic.frameRect({ l: 100, t: 100, w: 200, h: 100 }, { left: 0, top: 0, width: 320, height: 180 }, 0, 0, 640, 360),
-                   { l: 50, t: 50, w: 100, h: 50 });
+                   { l: 50, t: 50, w: 100, h: 50, share: 1 });
+  // A video half scrolled out of its frame: cut to the frame's box, and half of it counted in view.
+  assert.deepEqual(logic.frameRect({ l: 0, t: -180, w: 640, h: 360 }, outer, 2, 2, 640, 360), { l: 102, t: 52, w: 640, h: 180, share: 0.5 });
+  // A frame cannot point outside itself: a rectangle that misses its box has no size.
+  const outside = logic.frameRect({ l: 5000, t: 5000, w: 300, h: 300 }, outer, 2, 2, 640, 360);
+  assert.deepEqual([outside.w, outside.h, outside.share], [0, 0, 0]);
+  const wide = logic.frameRect({ l: -10000, t: -10000, w: 30000, h: 30000 }, outer, 2, 2, 640, 360);
+  assert.deepEqual([wide.l, wide.t, wide.w, wide.h], [102, 52, 640, 360]);
+  assert.ok(wide.share < 0.001);
 });
 
 test('a rectangle as fractions of the window, cut to it', () => {
@@ -141,14 +149,38 @@ test('a rectangle as fractions of the window, cut to it', () => {
   assert.equal(half.share, 0.5);
   assert.deepEqual(logic.unitRect({ l: 2000, t: 0, w: 640, h: 400 }, 1280, 800), { rect: null, share: 0 });
   assert.deepEqual(logic.unitRect({ l: 0, t: 0, w: 0, h: 0 }, 1280, 800), { rect: null, share: 0 });
+  // What the frames below already found out of view is carried up; nonsense is not.
+  assert.equal(logic.unitRect({ l: -320, t: 0, w: 640, h: 400, share: 0.5 }, 1280, 800).share, 0.25);
+  assert.equal(logic.unitRect({ l: 0, t: 0, w: 640, h: 400, share: 1e300 }, 1280, 800).share, 1);
+  assert.equal(logic.unitRect({ l: 0, t: 0, w: 640, h: 400, share: NaN }, 1280, 800).share, 1);
 });
 
 test('a report from a frame is reduced to numbers', () => {
   assert.deepEqual(logic.cleanReport({ picture: 'yes', path: 'elsewhere', mean: 'x', l: '12', t: NaN, w: -5, h: Infinity }),
-                   { picture: false, path: 'canvas', mean: 0, l: 12, t: 0, w: 0, h: 0 });
+                   { picture: false, path: 'canvas', mean: 0, covered: false, share: 1, l: 12, t: 0, w: 0, h: 0 });
   assert.deepEqual(logic.cleanReport({ picture: true, path: 'image', mean: 400, l: 1, t: 2, w: 3, h: 4 }),
-                   { picture: true, path: 'image', mean: 255, l: 1, t: 2, w: 3, h: 4 });
+                   { picture: true, path: 'image', mean: 255, covered: false, share: 1, l: 1, t: 2, w: 3, h: 4 });
   assert.equal(logic.cleanReport(null).picture, false);
+  assert.equal(logic.cleanReport({ share: 1e300 }).share, 1);
+  assert.equal(logic.cleanReport({ share: -4 }).share, 0);
+  assert.equal(logic.cleanReport({ share: 'NaN' }).share, 0);
+  assert.equal(logic.cleanReport({ covered: true }).covered, true);
+  assert.equal(logic.cleanReport({ covered: 1 }).covered, false);
+});
+
+test('which copy gives way to a new video', () => {
+  const idle = (area, lastDraw) => ({ gone: false, idle: true, area, lastDraw });
+  // The main video paused first (drawn longest ago, large) and three small previews paused after it:
+  // a preview goes, not the main video.
+  assert.equal(logic.pickVictim([idle(230400, 100), idle(20000, 200), idle(18000, 300), idle(20000, 400)]), 2);
+  // One out of view before one in view; the longest undrawn of equals.
+  assert.equal(logic.pickVictim([idle(230400, 100), idle(0, 300), idle(0, 200)]), 2);
+  // One that left the page before any still in it.
+  assert.equal(logic.pickVictim([idle(0, 100), { gone: true, idle: false, area: 0, lastDraw: 900 }]), 1);
+  // Never one that is playing.
+  assert.equal(logic.pickVictim([{ gone: false, idle: false, area: 0, lastDraw: 1 }]), -1);
+  assert.equal(logic.pickVictim([{ gone: false, idle: false, area: 0, lastDraw: 1 }, idle(500000, 9)]), 1);
+  assert.equal(logic.pickVictim([]), -1);
 });
 
 test('which backgrounds hide what is under them', () => {
