@@ -393,6 +393,9 @@ final class ChromePanel {
             buttons.append(.init(id: "prompt", rect: CGRect(x: 0.01, y: row2, width: 0.66, height: h), label: text, wide: true, icon: "key.fill", style: .pill))
             buttons.append(.init(id: "yes", rect: CGRect(x: 0.68, y: row2, width: 0.15, height: h), label: String(localized: "Yes"), wide: true, style: .pill, accent: true))
             buttons.append(.init(id: "no", rect: CGRect(x: 0.84, y: row2, width: 0.15, height: h), label: String(localized: "No"), wide: true, style: .pill))
+        } else if let notice = browser.notice {
+            // A notice floats on the tabs' row for a few seconds; a pinch dismisses it.
+            buttons.append(.init(id: "notice", rect: CGRect(x: 0.01, y: row2, width: 0.98, height: h), label: notice, wide: true, icon: "lock.fill", style: .pill))
         } else {
             var tx: CGFloat = 0.01
             for (i, tab) in browser.tabs.prefix(4).enumerated() {
@@ -407,7 +410,7 @@ final class ChromePanel {
                 buttons.append(.init(id: "close", rect: CGRect(x: 0.80 - 0.1, y: row2, width: 0.095, height: h), label: String(localized: "Close tab"), icon: "xmark", style: .round))
             }
         }
-        panel.set(buttons: buttons, version: "chrome|\(address)|\(browser.tabs.count)|\(browser.currentIndex)|\(browser.prompt.map { "\($0)" } ?? "")|\(browser.handAccessHere.rawValue)|\(browser.placing)|\(browser.isBookmarked())|\(Int(progress * 20))")
+        panel.set(buttons: buttons, version: "chrome|\(address)|\(browser.tabs.count)|\(browser.currentIndex)|\(browser.prompt.map { "\($0)" } ?? "")|\(browser.handAccessHere.rawValue)|\(browser.placing)|\(browser.isBookmarked())|\(Int(progress * 20))|\(browser.notice ?? "")")
         lastAddress = address
     }
 

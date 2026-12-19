@@ -28,6 +28,10 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate {
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.preferences.isElementFullscreenEnabled = false
+        // Picture in Picture lifts a video out of the page into a system window the scene never
+        // shows: the element goes black and its sound plays on (a suspect for the black video
+        // reported on 2026-12-17). The mirror script refuses a page's own request for it.
+        configuration.allowsPictureInPictureMediaPlayback = false
         let controller = WKUserContentController()
         for script in userScripts { controller.addUserScript(script) }
         if let handler { for name in handlerNames { controller.add(handler, name: name) } }
@@ -115,6 +119,33 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate {
                 self.snapshotMs = 0
             }
         }
+    }
+
+    /// The brightest of a grid of pixels in part of the last picture of the page, 0-255, or nil
+    /// when there is no picture or the part is out of it. `unit` is in fractions of the page.
+    func snapshotLuma(in unit: CGRect) -> Int? {
+        guard let texture, buffer.count == texture.width * texture.height * 4 else { return nil }
+        return Self.maxLuma(bgra: buffer, width: texture.width, height: texture.height, unit: unit)
+    }
+
+    /// The brightest of a 12 by 12 grid of pixels in `unit` (fractions of the picture) of a BGRA
+    /// picture, top row first. Nil when the rectangle misses the picture.
+    nonisolated static func maxLuma(bgra: [UInt8], width: Int, height: Int, unit: CGRect) -> Int? {
+        let part = unit.standardized.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard width > 0, height > 0, bgra.count >= width * height * 4, !part.isNull, part.width > 0, part.height > 0 else { return nil }
+        var brightest = 0
+        let steps = 12
+        for row in 0..<steps {
+            for column in 0..<steps {
+                let u = part.minX + part.width * (CGFloat(column) + 0.5) / CGFloat(steps)
+                let v = part.minY + part.height * (CGFloat(row) + 0.5) / CGFloat(steps)
+                let x = min(width - 1, max(0, Int(u * CGFloat(width)))), y = min(height - 1, max(0, Int(v * CGFloat(height))))
+                let o = (y * width + x) * 4
+                let luma = (Int(bgra[o + 2]) * 2 + Int(bgra[o + 1]) * 5 + Int(bgra[o])) / 8
+                brightest = max(brightest, luma)
+            }
+        }
+        return brightest
     }
 
     private func upload(_ image: CGImage) {

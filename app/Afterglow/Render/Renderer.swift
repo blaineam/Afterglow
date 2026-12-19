@@ -1760,6 +1760,7 @@ extension Renderer {
         case "handsAlways": browser.allowHandsAlways()
         case "handsite": browser.cycleHandAccess()
         case "no": browser.answerPrompt(yes: false)
+        case "notice": browser.dismissNotice()
         default:
             if id.hasPrefix("tab:"), let i = Int(id.dropFirst(4)) { browser.switchTab(i) }
         }

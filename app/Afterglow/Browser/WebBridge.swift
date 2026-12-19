@@ -9,6 +9,8 @@ import Foundation
 /// of the plugin's.
 enum WebBridge {
     static let handlerName = "afterglow"
+    /// True once a snapshot was seen to leave out the video mirror's canvas and show its images.
+    static let videoMirrorImageKey = "browser.videoMirrorImage"
 
     /// The viewer, lens and screen the shim builds its stereo rendering from.
     struct Config {
@@ -48,6 +50,11 @@ enum WebBridge {
         }
         // Page snapshots leave out hardware-decoded video: this copies playing videos into canvases and
         // answers full-screen requests. At document start, so players see full screen as available.
+        // Once the app has found the canvases missing from its snapshots too, new pages start on
+        // the mirror's image path (Browser.checkMirror).
+        if UserDefaults.standard.bool(forKey: videoMirrorImageKey) {
+            scripts.append(WKUserScript(source: "window.__afterglowVideoMirrorPath = 'image';", injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
         if let mirror = Bundle.main.url(forResource: "afterglow-video-mirror", withExtension: "js"), let text = try? String(contentsOf: mirror, encoding: .utf8) {
             scripts.append(WKUserScript(source: text, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         } else {
@@ -122,6 +129,8 @@ enum WebBridge {
     static func key(_ name: String) -> String { "window.__afterglowKey&&window.__afterglowKey(\(jsString(name)))" }
     static func fill(_ user: String, _ pass: String) -> String { "window.__afterglowFill&&window.__afterglowFill(\(jsString(user)),\(jsString(pass)))" }
     static func lists(_ json: String) -> String { "window.__afterglowLists&&window.__afterglowLists(\(json))" }
+    /// Sends the video mirror down its image path (afterglow-video-mirror.js), in this frame and those below.
+    static let mirrorAsImages = "window.__afterglowMirrorPath&&window.__afterglowMirrorPath('image')"
 
     /// What a typed address means: a URL as given, a host with https added, or a search.
     /// The Unity app's `WebBrowser.NormalizeAddress`.

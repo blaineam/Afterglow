@@ -60,6 +60,33 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     private var lastHistoryCheck: Double = 0
     private var handsWereSent = false
     private var saveSoon: Task<Void, Never>?
+    private var mirrorCheck: Task<Void, Never>?
+    private var noticeText: String?
+    private var noticeUntil: Double = 0
+    /// A short notice floating on the tab strip's row (a protected video): gone after a few
+    /// seconds or a pinch on it. It takes no room of its own.
+    var notice: String? { CACurrentMediaTime() < noticeUntil ? noticeText : nil }
+    func dismissNotice() { noticeUntil = 0 }
+
+    /// What the app's own picture of the page says about a video the page reports a picture for.
+    enum MirrorVerdict: Equatable {
+        /// The snapshot has light where the video is: the mirror is in the picture.
+        case inSnapshot
+        /// Black there though the page drew a lit frame into its canvas: the snapshot leaves the canvas out.
+        case canvasMissing
+        /// Black there on the image path too: the snapshot is not showing the page's content there.
+        case imageMissing
+        /// A dark frame, a video mostly out of view, or no snapshot: nothing to conclude.
+        case inconclusive
+    }
+
+    /// `pageMean` is the mean brightness of the frame the page copied (0-255), `snapshotMax` the
+    /// brightest pixel the app's snapshot has in the middle of the video's rectangle.
+    nonisolated static func mirrorVerdict(pageMean: Int, share: Double, snapshotMax: Int?, path: String) -> MirrorVerdict {
+        guard pageMean >= 30, share >= 0.5, let snapshotMax else { return .inconclusive }
+        if snapshotMax > 12 { return .inSnapshot }
+        return path == "image" ? .imageMissing : .canvasMissing
+    }
 
     var current: WebTab? { tabs.indices.contains(currentIndex) ? tabs[currentIndex] : nil }
     /// A page asked for full screen on a video with an http(s) source: the app's own player shows it
@@ -604,6 +631,10 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
                 guard message.frameInfo.isMainFrame, let host = Self.loginHost(of: message.frameInfo.request.url) else { return }
                 body["host"] = host
             }
+            // Only the tab in the window is snapshotted and can show a notice.
+            if event == "videomirror" || event == "videoprotected" {
+                guard message.webView === self.current?.webView else { return }
+            }
             self.handle(event, body)
         }
     }
@@ -635,6 +666,12 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
                   let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
             let title = (body["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? url.lastPathComponent
             playNatively(url, title: title, hint: body["hint"] as? String ?? "")
+        case "videomirror":
+            checkMirror(body)
+        case "videoprotected":
+            noticeText = String(localized: "This video is protected and can't be shown here")
+            noticeUntil = CACurrentMediaTime() + 6
+            log("[WebXR] Video mirror: a protected video, notice shown")
         case "console":
             let level = body["level"] as? String ?? "log"
             let text = body["text"] as? String ?? ""
@@ -690,6 +727,50 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             let cookies = await store.allCookies()
             for cookie in cookies { HTTPCookieStorage.shared.setCookie(cookie) }
             self?.onPlayVideo?(url, title, hint)
+        }
+    }
+
+    /// The page says a video has a picture in its mirror (or none) and where it is. A second
+    /// later the app looks at its own snapshot there: black means the snapshot left the mirror's
+    /// canvas out, and the page is sent down its image path. Every outcome is one log line.
+    private func checkMirror(_ body: [String: Any]) {
+        let path = body["path"] as? String == "image" ? "image" : "canvas"
+        guard body["picture"] as? Bool ?? false else {
+            log("[WebXR] Video mirror: the page could copy no picture from the video (black or empty), nothing laid over it")
+            return
+        }
+        let numbers = (body["rect"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
+        let mean = (body["mean"] as? NSNumber)?.intValue ?? 0
+        let share = (body["share"] as? NSNumber)?.doubleValue ?? 0
+        guard !isImmersive, let tab = current else { return }
+        mirrorCheck?.cancel()
+        mirrorCheck = Task { @MainActor [weak self, weak tab] in
+            // A few snapshots later (twelve a second), so the picture has the mirror in it.
+            try? await Task.sleep(for: .milliseconds(1000))
+            guard let self, let tab, !Task.isCancelled, self.current === tab, !self.isImmersive else { return }
+            // The middle of the video: clear of the control bar and of rounded corners.
+            var seen: Int?
+            if numbers.count == 4 {
+                let r = CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+                seen = tab.snapshotLuma(in: r.insetBy(dx: r.width * 0.2, dy: r.height * 0.2))
+            }
+            let verdict = Self.mirrorVerdict(pageMean: mean, share: share, snapshotMax: seen, path: path)
+            let detail = "page mean \(mean), snapshot brightest \(seen.map { "\($0)" } ?? "none"), \(Int(share * 100))% in view, path \(path)"
+            switch verdict {
+            case .inSnapshot:
+                log("[WebXR] Video mirror check: the picture is in the snapshot (\(detail))")
+                if path == "image", !UserDefaults.standard.bool(forKey: WebBridge.videoMirrorImageKey) {
+                    UserDefaults.standard.set(true, forKey: WebBridge.videoMirrorImageKey)
+                    log("[WebXR] Video mirror: snapshots here leave the canvas out and show images; new pages start on the image path")
+                }
+            case .canvasMissing:
+                log("[WebXR] Video mirror check: BLACK in the snapshot though the page has a picture (\(detail)): switching to the image path")
+                self.run(WebBridge.mirrorAsImages)
+            case .imageMissing:
+                log("[WebXR] Video mirror check: BLACK in the snapshot on the image path too (\(detail)): the snapshot is not showing the page there")
+            case .inconclusive:
+                log("[WebXR] Video mirror check: nothing to conclude (\(detail))")
+            }
         }
     }
 
