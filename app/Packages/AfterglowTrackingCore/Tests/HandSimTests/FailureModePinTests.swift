@@ -34,10 +34,26 @@ final class FailureModePinTests: XCTestCase {
         }
     }
 
+    /// The owner's guard against pages acting on every select (2026-11-07): WebXR asks one more result of every close, and it
+    /// costs 50 ms of onset latency. M2b D (contact starts at the native hold, cost about 15-30 ms in this sim) is held until a
+    /// recorded WebXR session can judge it, so this pins the whole cost again.
     func testWebXRsFourResultsCostFiftyMillisecondsOfOnsetLatency() {
         let native = row("pinch_hold_drag|none|native")["onsetLatencyMeanMs"] ?? 0
         let webxr = row("pinch_hold_drag|none|webxr")["onsetLatencyMeanMs"] ?? 0
         XCTAssertEqual(webxr - native, 50, accuracy: 20)
+    }
+
+    /// A tripwire, not evidence the guard holds: the sim has no page-select hover noise and in these rows WebXR gives no more
+    /// false pinches than native today (the same in nine of the ten; slow_hesitant_pinch without depth is 4.4 a minute against
+    /// 5.0), so this only fails if a later change makes WebXR start more of them than native in these scenarios.
+    func testWebXRFalsePinchesStayAtNativeInTheSimsScenarios() {
+        for name in ["wave_no_pinch", "edge_on_false_pinch", "edge_on_pitch", "slow_hesitant_pinch", "c_shape_false_pinch"] {
+            for depth in ["none", "lidar"] {
+                let native = row("\(name)|\(depth)|native")["falsePinchesPerMin"] ?? -1
+                let webxr = row("\(name)|\(depth)|webxr")["falsePinchesPerMin"] ?? .infinity
+                XCTAssertLessThanOrEqual(webxr, native + 0.01, "\(name) \(depth)")
+            }
+        }
     }
 
     /// Regression guard (was a pin on the failure: 4-7 swaps a clasp). M2 fix 2: the slots are paired by least total
@@ -66,6 +82,17 @@ final class FailureModePinTests: XCTestCase {
 
     func testTheOpennessGuardHoldsWhenTheFingersPointAtTheCamera() {
         XCTAssertEqual(row("edge_on_pitch|lidar|native")["falsePinchesPerMin"] ?? -1, 0, "the guard works for pitch: a fix for yaw must keep it")
+    }
+
+    /// M2b E: the clasp rows carry no lag (their hands swap slots, which the scorer leaves out), so the two-slot lag is guarded here,
+    /// by two hands that sweep side by side and never swap. The figure being present is what lets the baseline check see it.
+    func testTwoHandsSweepingSideBySideMeasureLagForTwoSlotsWithoutSwaps() {
+        for depth in ["none", "lidar"] {
+            let m = row("two_hands_sweep|\(depth)|native")
+            XCTAssertEqual(m["slotSwaps"] ?? -1, 0, depth)
+            XCTAssertGreaterThan(m["lagMs"] ?? 0, 100, "a lag figure exists, \(depth)")
+            XCTAssertLessThan(m["lagMs"] ?? .infinity, 200, depth)
+        }
     }
 
     func testTheKnownBlindSpotsStayDocumented() {

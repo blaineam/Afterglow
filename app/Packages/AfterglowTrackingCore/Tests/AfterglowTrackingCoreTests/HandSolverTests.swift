@@ -90,6 +90,18 @@ final class HandSolverTests: XCTestCase {
         let solver = HandSolver()
         solver.pinchStartResults = 4
         var t = R.feed(solver, [R.hand(tipGapPx: 200)], count: 2)
+        t = R.feed(solver, [R.hand(tipGapPx: 55)], count: 3, from: t)   // about 1.8 cm: close, not in contact
+        XCTAssertFalse(try XCTUnwrap(solver.hands(at: t).first).pinched)
+        t = R.feed(solver, [R.hand(tipGapPx: 55)], count: 1, from: t)
+        XCTAssertTrue(try XCTUnwrap(solver.hands(at: t).first).pinched)
+    }
+
+    /// The owner's WebXR guard (2026-11-07) asks the extra result of every close, the tips touching included. A shortcut for
+    /// contact (M2b D) is held until a recorded WebXR session can judge it.
+    func testWebXRAsksForFourResultsEvenWhenTheTipsTouch() throws {
+        let solver = HandSolver()
+        solver.pinchStartResults = 4
+        var t = R.feed(solver, [R.hand(tipGapPx: 200)], count: 2)
         t = R.feed(solver, [R.hand(tipGapPx: 10)], count: 3, from: t)
         XCTAssertFalse(try XCTUnwrap(solver.hands(at: t).first).pinched)
         t = R.feed(solver, [R.hand(tipGapPx: 10)], count: 1, from: t)

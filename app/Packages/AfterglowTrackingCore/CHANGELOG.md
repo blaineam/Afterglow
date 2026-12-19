@@ -7,13 +7,53 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **M2b D is held: WebXR again asks the extra start result of every close, as before it (owner's guard, 2026-11-07).** D let
+  the tips in contact (under 1.5 cm) start a WebXR pinch at the native 0.1 s and kept the 0.15 s only for a close between 1.5
+  and 2 cm. Review found that the sim has none of the page's hover-and-select noise the guard exists for, so the loss of
+  protection could not be measured, and a deliberate owner decision is not relaxed on that. The detector is back to what it was
+  before D (the contact shortcut is removed, not switched off); the baseline's four WebXR pinch rows are back at their pre-D
+  figures exactly (`pinch_hold_drag` onset 266 / 292 ms no depth / LiDAR, `static_hold` 219 / 233 ms; D had them at 239 / 239
+  and 208 / 213 on seeds 11-44), nothing else in it moves, and the golden replay is unchanged. Kept from D: the five
+  false-prone scenarios scored in WebXR (10 baseline rows) and the tripwire test on them; the unit tests now pin that contact
+  also waits the four results and that the extra result costs about 50 ms of onset. **D's measured sim numbers, as a note for
+  when it is judged:** seeds 401-404, WebXR onset `pinch_hold_drag` 238-256 to 218-229 ms (native 188-202), `static_hold`
+  217-243 to 206-221 ms, F1 +0.004 to +0.014, false pinches unchanged in the five rows. **It returns only when a recorded WebXR
+  session (hover and select on a real page) shows the false selects do not come back.** Nothing here ran on a phone.
+
+- **M2b F (weakest rows against the targets): no solver change; the scorer gains `heldout --hz` (10, 20, 30, 60).** No clear solver
+  bug was found: plain-pinch F1 0.80-0.93 is the 80 ms pipeline delay plus the 100 ms debounce, clasp recall 0.58 is a pinch
+  hidden for over a second, the slow-pinch false pinches are tips at 1.5-2 cm against the 2 cm threshold, the no-depth error is the
+  palm size. A higher prediction gain buys wave lag for jitter (1.0: +6 % jitter, nine regressions). The solver is rate-tolerant,
+  not rate-neutral: seeds 201-204 at 30 / 60 Hz against 20 Hz, jitter -7 / -12 %, lag -8 / -33 %, F1 +1 / +2 %, but false pinches
+  -10 % at 30 Hz and +20 % at 60 Hz. Final read on untouched seeds 501-504
+  (pre-M2 solver to now) is in docs/plans/hand-tracking.md, M2b status.
+
+- **A lag guard for two slots (M2b E, scorer only, no solver change).** The clasp rows have no lag figure (their hands swap slots,
+  which the lag metric leaves out), so a change that slowed two-hand tracking could pass the gate. New scenario `two_hands_sweep`
+  (two hands sweeping side by side at 0.9 Hz, 32 cm apart, one pinch, never touching): 0 slot swaps, lag 151 / 143 ms
+  (LiDAR / no depth) on seeds 11-44, 154 / 143 on 201-204, 152 / 144 on 401-404, so the figure is stable and now in the baseline
+  and gated (25 % plus 20 ms). A unit test pins that the lag is present with no swaps.
+
+- **[Held, see the entry at the top: not in the solver.] WebXR's extra result is asked of a marginal close only (M2b D, direction-only evidence).** The WebXR profile starts a pinch
+  after 0.15 s (four results) where native takes 0.1 s, the owner's guard against pages acting on every select. The tips in
+  contact (under 1.5 cm, a person's meaning of a pinch, the scorer's own truth distance) for the native 0.1 s now start a pinch
+  at any setting; a close between 1.5 and 2 cm still waits the longer time, and the guard's reason, the marginal hover, is what is
+  left of it. The evidence is the solver's own tip distance, nothing new. Seeds 401-404 (the only clean set: nothing was chosen on it; 201-204 were used to choose among B-E, so they are a read, not evidence),
+  WebXR onset latency `pinch_hold_drag` 238-256 to 218-229 ms (native 188-202), `static_hold` 217-243 to 206-221 ms, F1 +0.004
+  to +0.014, recall up; every other row unchanged, and the false pinches per minute in WebXR of the five rows prone to them
+  (`wave_no_pinch`, both edge-on, `slow_hesitant_pinch`, `c_shape_false_pinch`, now also scored in WebXR, so the baseline gains
+  10 rows) are identical before and after (the unit test pins WebXR at or under native, but those rows were identical before, so the test is a tripwire for a future change, not evidence that the guard holds). **What the sim cannot say:** it has no
+  hover-and-select noise like the page's, so it cannot show whether the guard still protects; the marginal-close part of the guard
+  is unchanged, the contact part is relaxed on the argument that a real contact is not a marginal hover. A recorded WebXR session
+  decides it. The 120 ms target needs the 80 ms pipeline delay down.
+
 - **M2b B (C-shape false pinches without a depth cue) was tried and not landed; M2b C: a 0.4 mm output deadband lands a small jitter
   win (direction-only evidence).** *C:* each axis of a joint now moves only once the smoothed value is more than 0.4 mm past the
   shown one, then follows it 0.4 mm behind (a deadband on the output, after the One Euro stage, so the velocity read from it sees
   a still hand as still). The shown pose is within 0.4 mm per axis of the smoothed one, against a 7-12 mm median error. Static
   jitter falls 5-6 % on average over the 34 rows (the LiDAR rows with a still hand fall 11-22 %: `edge_on_pitch` 0.79 to 0.65 mm,
   `two_hand_cross` 0.94 to 0.84, `slow_hesitant_pinch` 0.76 to 0.63) with no gated regression on any of four seed sets (11-44,
-  101-104, 201-204, 301-304); clasp P95 error and swaps move the right way. The plan's target (jitter -40 %) is far from
+  101-104, 201-204, 301-304); no gated regression, but two rows moved the wrong way inside tolerance and were baked into the rewritten baseline: `clasp_overlap|lidar|native` slotSwaps 1.83 to 2.17 (+0.33 against an absolute slack of 0.34) and `edge_on_pitch|none|native` lostRunMeanMs 100.6 to 119.1 ms (inside 25 % and 20 ms). The 5-6 % mean jitter fall is under the scorer's own 25 % jitter band, no per-row paired count was made, and a deadband lowers the jitter figure partly by construction (quantised output); 0.4 mm was picked against the 11-44 gate, not against fresh seeds. Read it as direction only. The plan's target (jitter -40 %) is far from
   met: it was swept first on the knobs and every one trades jitter against error and lag: the joint One Euro cutoff (1.5 to 1.0
   Hz: -5 % jitter, a regression in a moving row), the derivative cutoff, beta, the depth filter (0.6 Hz: -5 %, P95 +9 % in
   `head_motion`), prediction gain and blend (0.6 gain: -4 %, 14 regressions), and an adaptive blend of the speed estimate

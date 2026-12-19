@@ -142,7 +142,7 @@ final class TraceReplayTests: XCTestCase {
 
     func testTheHeadersSolverSettingIsApplied() {
         func firstPinch(_ results: Int) -> Int? {
-            var trace = TraceFixture.trace(frames: 20) { i in [Rig.hand(tipGapPx: i < 5 ? 200 : 10)] }
+            var trace = TraceFixture.trace(frames: 20) { i in [Rig.hand(tipGapPx: i < 5 ? 200 : 55)] }
             trace.header.pinchStartResults = results
             return ReplayDriver.replay(trace).first { $0.hands.first?.state.pinched == true }?.index
         }

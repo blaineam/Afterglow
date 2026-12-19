@@ -75,6 +75,9 @@ struct PinchDetector {
             closeTime += closeRun == 0 ? 0 : step
             closeRun += 1
             pausedTime = 0
+            // The whole start time is asked whatever the distance. A shortcut for tips in contact (under 1.5 cm) at the native
+            // hold was tried (M2b D) and is held: the sim has no page-select hover noise, so it cannot show the WebXR guard
+            // (owner, 2026-11-07) still protects. A recorded WebXR session has to judge it first.
             if closeTime >= startSeconds - Self.slack {
                 isPinched = true
                 clearOpen()

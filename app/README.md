@@ -669,7 +669,9 @@ A game's title starts with its emoji and a space, because the games menu splits 
 `soren.config.mjs`, and all four are required for a release: `unit`, `l10n` (`Tools/check_l10n.py`:
 catalogs complete, specifiers, tags and emoji kept, no bare label in the source), `languages`
 (`Tools/test_languages.sh`: launches in each language from a bundle holding its strings) and
-`watch-link` (`Tools/test_watch_link.sh`). The dashboard shows the app and its QA results by itself.
+`watch-link` (`Tools/test_watch_link.sh`). `video-mirror` (`Tools/test_video_mirror.sh`) runs the browser's
+video mirror script under node, with no Simulator: its logic and the whole script against a stand-in
+page; what WebKit does on a phone is checked by hand with `docs/VIDEO-CHECK.md`. The dashboard shows the app and its QA results by itself.
 
 ## Build and run
 

@@ -76,6 +76,30 @@ final class PinchDetectorTests: XCTestCase {
         XCTAssertTrue(d.update(tipDistance: 0.01))
     }
 
+    func testStartResultsCanBeRaisedForWebXRForTheMarginalClose() {
+        var d = Clocked(startResults: 4)
+        for _ in 0..<3 { XCTAssertFalse(d.update(tipDistance: 0.018)) }
+        XCTAssertTrue(d.update(tipDistance: 0.018))
+    }
+
+    /// The owner's WebXR guard (2026-11-07): the extra start result is asked of every close, the tips in contact (under
+    /// 1.5 cm) included. A shortcut for contact at the native hold (M2b D) is held until a recorded WebXR session can judge it,
+    /// since the sim has none of the page's hover-and-select noise.
+    func testTipsInContactStillWaitTheWholeStartTimeWithFourResultsAsked() {
+        var d = Clocked(startResults: 4)
+        XCTAssertFalse(d.update(tipDistance: 0.001))
+        XCTAssertFalse(d.update(tipDistance: 0.001))
+        XCTAssertFalse(d.update(tipDistance: 0.001), "contact for the native 0.1 s does not start a WebXR pinch")
+        XCTAssertTrue(d.update(tipDistance: 0.001))
+    }
+
+    func testAMixOfMarginalAndContactResultsCountsTheSame() {
+        var d = Clocked(startResults: 4)
+        XCTAssertFalse(d.update(tipDistance: 0.018)); XCTAssertFalse(d.update(tipDistance: 0.018))
+        XCTAssertFalse(d.update(tipDistance: 0.01))
+        XCTAssertTrue(d.update(tipDistance: 0.01), "the close count reaches four")
+    }
+
     // MARK: time, not results (M2 fix 4)
 
     func testAStartTakesATenthOfASecondAtAnyRate() {

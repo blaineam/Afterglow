@@ -8,10 +8,14 @@ public enum HandScorer {
     public static let heldOutSeeds: [UInt64] = [101, 102, 103, 104]
     /// Seed ledger (2026-12-18; `handeval heldout --seeds a,b,c,d` runs any set).
     /// Burned for tuning: 11-44 (the baseline), 101-104 (accepted or rejected the M2 fixes and chose the side weight 0.03).
-    /// 201-204: first read as the M2 confirmation (M2b A) and used to choose among M2b candidates, so burned for judging new work.
-    /// 301-304: untouched; the confirmation set for the M2b changes as a whole.
+    /// 201-204: read as the M2 confirmation (M2b A), then used to choose among the M2b candidates (B, C, D, E), so burned.
+    /// 301-304: confirmed the deadband of M2b C after it was chosen on 11-44 and 101-104; burned for judging new work.
+    /// 401-404: read for M2b D (nothing was chosen on them: the 1.5 cm contact distance is the scorer's own truth distance), so used, not tuned on.
+    /// D itself is held (not in the solver) until a recorded WebXR session can judge it.
+    /// 501-504: untouched; the next change's fresh seeds.
     public static let freshSeeds: [UInt64] = [201, 202, 203, 204]
     public static let confirmationSeeds: [UInt64] = [301, 302, 303, 304]
+    public static let cleanSeeds: [UInt64] = [501, 502, 503, 504]
     /// Hand sizes against the template (palm about 6 cm at 1.0; the solver assumes 5.5 cm).
     public static let subjectScales: [Float] = [0.88, 1.0, 1.12]
     static let version = 2
@@ -26,7 +30,7 @@ public enum HandScorer {
     public static let defaultRows: [Row] = run()
 
     /// "scenario|depth|profile": depth is `none` or `lidar`, profile `native` or `webxr`.
-    public static func run(scenarios: [Scenario] = Scenarios.all, noise: DetectorNoise = DetectorNoise(), seeds: [UInt64] = HandScorer.seeds) -> [Row] {
+    public static func run(scenarios: [Scenario] = Scenarios.all, noise: DetectorNoise = DetectorNoise(), seeds: [UInt64] = HandScorer.seeds, detectorHz: Int = 20) -> [Row] {
         var rows: [Row] = []
         for scenario in scenarios {
             for webxr in (scenario.webxr ? [false, true] : [false]) {
@@ -35,7 +39,7 @@ public enum HandScorer {
                     for seed in seeds {
                         for scale in subjectScales {
                             var config = RunConfig(seed: seed)
-                            config.lidar = lidar; config.webxr = webxr; config.noise = noise; config.subjectScale = scale
+                            config.lidar = lidar; config.webxr = webxr; config.noise = noise; config.subjectScale = scale; config.detectorHz = detectorHz
                             for (k, v) in HandEval.evaluate(Runner.run(scenario, config: config)) {
                                 sums[k, default: 0] += v; counts[k, default: 0] += 1
                             }
