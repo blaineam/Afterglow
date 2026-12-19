@@ -347,6 +347,22 @@ A page that sized itself to its viewport (100 vw, 100 vh) spilled past the windo
 now laid out at the page's size over the text scale and snapshotted at the page's size, so the
 viewport is the window; not yet confirmed on the phone with that page.
 
+**Browser video black with its sound playing (reported 2026-12-17, iPhone 17 Pro Max, iOS 27.2.1;
+answered 2026-12-18, not yet seen on a phone).** The snapshot leaves hardware video out, so a
+script copies each playing video into a canvas over it (`afterglow-video-mirror.js`, first written
+in doctoravi8r's fork). That copy had never been seen to work on a phone and could itself show
+black. It now uses a software canvas, stays hidden until its pixels show a picture (never a black
+box over the video), tries a second way of copying, and the app checks its own snapshot where the
+video is and sends the page down an image path (JPEG frames in an `<img>`) if the canvas is
+missing from it. A protected (DRM) video is not copied and the tabs' row says so for six seconds.
+Picture in Picture is off. Every step is logged from every frame, iframes included. None of this
+has run on a phone or in a browser: `docs/VIDEO-CHECK.md` lists what to try and what each log line
+means, and the suspects it does not settle (the web view's veil at alpha 0.01, cross-origin file
+videos, the WebGL copy, the fixed user agent, the cost of reading frames back). The app's own
+player has the matching watchdog: no picture two seconds after the item is ready (by the wall
+clock, so a paused player counts) attaches the output again, then asks for half-float RGBA, with
+the track's format in each `[Video]` line; the retries have not been seen to fire.
+
 The page is a snapshot, twelve a second (WebKit's `takeSnapshot`, rendered off the main thread),
 so video in the window plays at that rate and a fast scroll smears; the window is for reading and
 pages that need the screen take it through WebXR. An immersive session in the Simulator shows
