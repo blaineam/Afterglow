@@ -1,0 +1,138 @@
+{
+  "format": "afterglow-vio-baseline/1",
+  "tracker": "rotation",
+  "seeds": [1, 2, 3, 4, 5],
+  "scenarios": {
+    "rot_room_seated": {
+      "rpeRotDeg": {"median": 0.4649963424868715, "worst": 0.8918266369658849},
+      "yawDriftDegPerMin": {"median": 0.021472273806921547, "worst": 0.06394957797336073},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.231182978, "worst": 0.254152186},
+      "yawEndDeg": {"median": 0.07021799191290906, "worst": 0.08728121646178205},
+      "yawMaxDeg": {"median": 0.891519888582155, "worst": 2.1451861463780997},
+      "tiltRmsDeg": {"median": 0.514330524169741, "worst": 0.7076914793314134},
+      "tdErrorMs": {"median": 1.0107351123141497, "worst": 1.571289954649835},
+      "imuRateErrorPct": {"median": 0.005769729583360306, "worst": 0.08156961622223236},
+      "frameRateErrorPct": {"median": 0.042767507109575664, "worst": 0.21239750426369497}
+    },
+    "rot_room_fast_turns": {
+      "rpeRotDeg": {"median": 0.2591413585991048, "worst": 0.39343879487893985},
+      "yawDriftDegPerMin": {"median": 0.02083069875795711, "worst": 0.03749468927112668},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.238399943, "worst": 0.252996995},
+      "yawEndDeg": {"median": 0.09045080421705327, "worst": 0.20924559035610912},
+      "yawMaxDeg": {"median": 0.5905506990448778, "worst": 0.9695819924096524},
+      "tiltRmsDeg": {"median": 0.3515968074755439, "worst": 0.4991227855816932},
+      "tdErrorMs": {"median": 0.08040408098105092, "worst": 0.4334048794265785},
+      "imuRateErrorPct": {"median": 0.03452229103642068, "worst": 0.11180522604873344},
+      "frameRateErrorPct": {"median": 0.051001405820894075, "worst": 0.13857815221933745}
+    },
+    "rot_room_standing": {
+      "rpeRotDeg": {"median": 0.2991854670072949, "worst": 0.5850615540252181},
+      "yawDriftDegPerMin": {"median": 0.004549544799264177, "worst": 0.03311308004823035},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.233718634, "worst": 0.24121491900000003},
+      "yawEndDeg": {"median": 0.09039154696583264, "worst": 0.1768940786229078},
+      "yawMaxDeg": {"median": 0.663540330133459, "worst": 0.9714008040426914},
+      "tiltRmsDeg": {"median": 0.47912552683771514, "worst": 0.6199007177661056},
+      "tdErrorMs": {"median": 0.8405597227058997, "worst": 2.2120537282500146},
+      "imuRateErrorPct": {"median": 0.019367871336717357, "worst": 0.044319535267600685},
+      "frameRateErrorPct": {"median": 0.028325717241162174, "worst": 0.07858543680162589}
+    },
+    "rot_room_mixed": {
+      "rpeRotDeg": {"median": 0.42187631233638284, "worst": 0.5802793037790269},
+      "yawDriftDegPerMin": {"median": 0.11629756659591146, "worst": 0.9635698992872592},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.21420013400000001, "worst": 0.251746325},
+      "yawEndDeg": {"median": 0.6708430639678143, "worst": 4.947226172425666},
+      "yawMaxDeg": {"median": 1.1520122470527108, "worst": 5.667154736590706},
+      "tiltRmsDeg": {"median": 0.5050281537943684, "worst": 0.6396767692856822},
+      "tdErrorMs": {"median": 0.19695190675902974, "worst": 0.5235408829755376},
+      "imuRateErrorPct": {"median": 0.026454738685255386, "worst": 0.03669588015292602},
+      "frameRateErrorPct": {"median": 0.02362444970718247, "worst": 0.199126347763956}
+    },
+    "rot_room_walk": {
+      "rpeRotDeg": {"median": 1.6163673729603665, "worst": 2.2332708983085396},
+      "yawDriftDegPerMin": {"median": 5.597354158452966, "worst": 14.9997945347274},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.23468300900000003, "worst": 0.265619121},
+      "yawEndDeg": {"median": 26.362433343708766, "worst": 74.05997262073197},
+      "yawMaxDeg": {"median": 31.991614016612, "worst": 74.9238416115227},
+      "tiltRmsDeg": {"median": 2.769914225706137, "worst": 5.172261415514854},
+      "tdErrorMs": {"median": 2.8177678055311683, "worst": 4.360393515683521},
+      "imuRateErrorPct": {"median": 0.010601582232505624, "worst": 0.0397754947869311},
+      "frameRateErrorPct": {"median": 0.07253859509479543, "worst": 0.31385141734467936}
+    },
+    "rot_room_still": {
+      "rpeRotDeg": {"median": 0.10291441943582766, "worst": 0.22685662679885826},
+      "yawDriftDegPerMin": {"median": 0.004570763104173362, "worst": 0.05438547211794141},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.22027938400000002, "worst": 0.268905018},
+      "yawEndDeg": {"median": 0.11941767820808352, "worst": 0.30606194111430596},
+      "yawMaxDeg": {"median": 0.3915365823304597, "worst": 0.6071272493118257},
+      "tiltRmsDeg": {"median": 0.361698548266006, "worst": 0.4616641297837059},
+      "imuRateErrorPct": {"median": 0.009945210352935163, "worst": 0.06356006959744587},
+      "frameRateErrorPct": {"median": 0.0065866939457315254, "worst": 0.22286866815077744}
+    },
+    "rot_room_seated_hands": {
+      "rpeRotDeg": {"median": 0.45146580982590157, "worst": 0.8804380623147926},
+      "yawDriftDegPerMin": {"median": 0.06682390621564062, "worst": 0.10490224535228908},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.23686215100000002, "worst": 0.261394788},
+      "yawEndDeg": {"median": 0.1937250387120446, "worst": 0.42612331983587},
+      "yawMaxDeg": {"median": 0.8973292451321128, "worst": 1.3947680138097334},
+      "tiltRmsDeg": {"median": 0.467808811890549, "worst": 0.7451704866777471},
+      "tdErrorMs": {"median": 0.6002925393144669, "worst": 3.826019899590135},
+      "imuRateErrorPct": {"median": 0.008427091813922871, "worst": 0.0375273962149647},
+      "frameRateErrorPct": {"median": 0.09752351791338931, "worst": 0.20128920157055363}
+    },
+    "rot_near_seated_hands": {
+      "rpeRotDeg": {"median": 1.3467300673535199, "worst": 1.7246446241368176},
+      "yawDriftDegPerMin": {"median": 1.5211316878066925, "worst": 3.134833459032431},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.202049278, "worst": 0.237377995},
+      "yawEndDeg": {"median": 7.372622151041033, "worst": 15.680009077707636},
+      "yawMaxDeg": {"median": 8.734394226142056, "worst": 17.185051934010517},
+      "tiltRmsDeg": {"median": 2.6829318894811283, "worst": 5.790443616533445},
+      "tdErrorMs": {"median": 0.7557721928642143, "worst": 2.698339400413318},
+      "imuRateErrorPct": {"median": 0.000672219086506054, "worst": 0.04645383379349166},
+      "frameRateErrorPct": {"median": 0.053965807757783146, "worst": 0.12949348263945337}
+    },
+    "rot_lowtexture_seated": {
+      "rpeRotDeg": {"median": 0.8147568626158708, "worst": 1.7464386411146553},
+      "yawDriftDegPerMin": {"median": 1.4203746863875186, "worst": 40.66937720524785},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.201373605, "worst": 0.24769895700000003},
+      "yawEndDeg": {"median": 6.798707618744991, "worst": 202.4642594628779},
+      "yawMaxDeg": {"median": 8.330926172171724, "worst": 203.13330062789072},
+      "tiltRmsDeg": {"median": 2.8516059712328983, "worst": 16.46313934808019},
+      "tdErrorMs": {"median": 2.524845527590261, "worst": 3.9857106114103824},
+      "imuRateErrorPct": {"median": 0.036968246172031094, "worst": 0.06009913083049323},
+      "frameRateErrorPct": {"median": 0.08807162380017886, "worst": 0.24567256351419875}
+    },
+    "rot_far_standing": {
+      "rpeRotDeg": {"median": 0.3290247093858637, "worst": 1.5703977171078218},
+      "yawDriftDegPerMin": {"median": 0.014981721963591378, "worst": 0.08309387010450832},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.222008999, "worst": 0.249034256},
+      "yawEndDeg": {"median": 0.0668826083903978, "worst": 0.17678601721366036},
+      "yawMaxDeg": {"median": 0.8838377010089583, "worst": 1.707040612445328},
+      "tiltRmsDeg": {"median": 0.5003628609065403, "worst": 1.112675630618374},
+      "tdErrorMs": {"median": 0.29671584951000696, "worst": 1.0840143789777896},
+      "imuRateErrorPct": {"median": 0.009650911057601519, "worst": 0.05453127037822192},
+      "frameRateErrorPct": {"median": 0.021273323727699633, "worst": 0.18286601261693347}
+    },
+    "rot_room_seated_rolling": {
+      "rpeRotDeg": {"median": 0.4009400996002894, "worst": 1.3415808562375324},
+      "yawDriftDegPerMin": {"median": 0.036970227936357514, "worst": 0.09855942183656236},
+      "lossCount": {"median": 0, "worst": 0},
+      "initS": {"median": 0.19983160700000002, "worst": 0.24746041500000002},
+      "yawEndDeg": {"median": 0.1639077787292205, "worst": 0.23489411887690093},
+      "yawMaxDeg": {"median": 0.9629148096567824, "worst": 2.0867790566017326},
+      "tiltRmsDeg": {"median": 0.4831746116469114, "worst": 0.8231884645307765},
+      "tdErrorMs": {"median": 1.219817975029897, "worst": 3.458484223075639},
+      "imuRateErrorPct": {"median": 0.02325889001255632, "worst": 0.0569167813566418},
+      "frameRateErrorPct": {"median": 0.03974753236953843, "worst": 0.11852806752847833}
+    }
+  }
+}
