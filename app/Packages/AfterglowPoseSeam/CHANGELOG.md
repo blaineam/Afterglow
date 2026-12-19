@@ -1,5 +1,14 @@
 # Changelog: AfterglowPoseSeam
 
+## 2026-12-19, stage B: the switch's rule, the health pill's states, the log line (branch camtrack)
+
+- `OwnTrackerSetting`: the Settings switch's rule, moved out of the app so it is tested: a numeric launch option `ownTracker` wins, else the saved value under `setting.ownTracker`, else off; saved as 1 or 0. The app's `Settings` reads and writes through it.
+- `TrackerBadgeState`: what the app's small floating tracker pill shows (tracking, starting, limited, lost, no camera) from the core's health, with the light and the degrees of freedom shown; it agrees with `VioDisplay` (6DoF only while health is good).
+- `TrackerLogLine`: the app's `[VIO] tracker:` line every 5 s (images, working size and reduction, features per image, track survival, cost per image and worst, health), the same digits in every locale.
+- `VioBridge.ok`; the status line reports the front-end's reduction (core ABI 5). The app now hands the camera's luma plane to `pushImage` as it is (row stride passed, no copy); the core reduces it when its budget asks.
+- Tests: `OwnTrackerSettingTests` (off by default and the source stays ARKit or the ultra-wide; saved and read back, giving the own tracker for both DoF values; a launch option wins and junk is ignored; with saving off the saved value is ignored; `poseSource 2` still forces the own tracker; the pill follows `VioDisplay`; the log line), each with its own UserDefaults suite. `RecordedImageReplayTests`: a recording written the phone's way (trace lines and LumaExport-reduced PGM luma in `name-cam0/`) replays through the simulator's image replay, every frame finds its image, the front-end works at the recorded size, twice identically.
+- 39 tests, `zsh Tools/test_pose_seam.sh`, exit 0 (about 25 s; the replay test renders its images in a debug build). The app builds for the generic iOS Simulator (`xcodebuild build` and `build-for-testing`, signing off), exit 0, no new warning; its tests were not run (no Simulator).
+
 ## 2026-12-18, own-tracker switch and image front-end (branch camtrack)
 
 - `PoseSourceKind.resolve` takes `ownTracker` (default false): the app's new Settings switch (saved, off by default, captioned experimental) selects the own tracker like `poseSource 2` does; off, every existing choice is unchanged (tested over both DoF values and launch options).

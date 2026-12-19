@@ -3,7 +3,7 @@
 The app side of the pose-source seam of the own 6DoF tracker (plan `docs/plans/own-6dof-tracker.md`, milestone M1). Foundation and simd only, with time passed in, so it all runs under `swift test` on the host with no Simulator. The capture code that feeds it is in `app/Afterglow/Tracking` (`VIOController`, `ImuCapture`, `VioTraceRecorder`). The portable core is `core/vio` (C++ behind a C ABI, no Apple APIs); this package is the Apple-side adapter and is not part of the core.
 
 ```
-zsh Tools/test_pose_seam.sh     # 28 tests, about 2.5 s (about 13 s with a clean build)
+zsh Tools/test_pose_seam.sh     # 39 tests, about 25 s (the recorded-image replay renders its images)
 ```
 
 ## What is here
@@ -19,6 +19,8 @@ zsh Tools/test_pose_seam.sh     # 28 tests, about 2.5 s (about 13 s with a clean
 | `VioBridge`, `Frames`, `ReportedCamera` | The core's C ABI for the app (`pushImage` hands luma to the core's image front-end; `frontEndStats` and the status line report it); the platform's report as the starting guess; poses in the app's conventions (y-up world, ARKit camera axes). |
 | `VioDisplay`, `PoseHandover` | The core's pose is shown only while its health is good, else the motion sensors' attitude (3DoF); a change is handed over without a jump. |
 | `VioTraceLines`, `LumaExport` | afterglow-trace/1 vio lines from a phone (the simulator's reader reads them back bit for bit); optional luma images. |
+| `OwnTrackerSetting` | The Settings switch's rule: launch option, else saved value, else off; the saved key. |
+| `TrackerBadgeState`, `TrackerLogLine` | What the app's small tracker-health pill shows, and the app's `[VIO] tracker:` log line. |
 
 ## Conventions (axis definitions, not measurements)
 
@@ -29,13 +31,13 @@ zsh Tools/test_pose_seam.sh     # 28 tests, about 2.5 s (about 13 s with a clean
 
 ## Tests
 
-`PosePredictorCharacterizationTests` pins today's prediction (rotation cap 0.15 s, position cap 0.1 s, velocity above 3 m/s ignored, mean of the last three rates, axis mapping, scoring, history bound, 3DoF start heading). `FloorChoiceTests` pins the floor preference order. `SourceChoiceTests` pins the default, the launch option and the switch (off changes nothing). `ImuPairerTests`, `PixelLayoutTests`, `PoseHandoverTests` and `FramesTests` cover the rest. `VioBridgeTests` drives the bridge from a 30 s simulated seated trace through the C ABI with no camera: its poses equal the simulator's own replay bit for bit, twice, and it is in good health for most of the run; with no feature tracks the core still finds the IMU and frame rates within 1% and never claims a good pose; an image too small to track is refused. `VioTraceLinesTests` reads a phone-format trace back through the simulator's strict reader.
+`PosePredictorCharacterizationTests` pins today's prediction (rotation cap 0.15 s, position cap 0.1 s, velocity above 3 m/s ignored, mean of the last three rates, axis mapping, scoring, history bound, 3DoF start heading). `FloorChoiceTests` pins the floor preference order. `SourceChoiceTests` pins the default, the launch option and the switch (off changes nothing). `ImuPairerTests`, `PixelLayoutTests`, `PoseHandoverTests` and `FramesTests` cover the rest. `VioBridgeTests` drives the bridge from a 30 s simulated seated trace through the C ABI with no camera: its poses equal the simulator's own replay bit for bit, twice, and it is in good health for most of the run; with no feature tracks the core still finds the IMU and frame rates within 1% and never claims a good pose; an image too small to track is refused. `VioTraceLinesTests` reads a phone-format trace back through the simulator's strict reader. `OwnTrackerSettingTests` covers the switch (default off, saved and read back, launch option, `poseSource 2`), the pill's states and the log line, each in its own UserDefaults suite. `RecordedImageReplayTests` writes a recording the phone's way (`vioTracePixels 1`: trace lines and reduced PGM luma) and replays it through the simulator's image replay.
 
 App-side tests in `app/AfterglowTests/PoseSourceSettingsTests.swift` (launch options, the switch and its Settings row, injected motion source) compile with the app's build-for-testing but need a Simulator to run, so they have not been run.
 
 ## Not done
 
-- The image front-end (core/vio, ABI 4) now gets each frame's luma, reduced by a whole factor to at most 640 wide, but it is measured on rendered images only: nothing has run on a phone, so whether the core reaches good health there (and shows its 6DoF pose instead of the 3DoF attitude) is unknown. Switching the source while running stops one source and starts the other (the renderer's swap, as for the DoF switch); the switch itself is tested, the swap on a phone is not.
+- The image front-end (core/vio, ABI 5) now gets each frame's luma plane as the camera gives it (the core reduces it when its budget asks), but it is measured on rendered images only: nothing has run on a phone, so whether the core reaches good health there (and shows its 6DoF pose instead of the 3DoF attitude) is unknown. Switching the source while running stops one source and starts the other (the renderer's swap, as for the DoF switch); the switch itself is tested, the swap on a phone is not.
 - The neutral depth type (`HandImage.sceneDepth` as a `DepthFrame`) is not done: it changes the hand tracker, which another team owns right now.
 - `room` on `CameraSource` is the concrete `RoomModel` (optional), not a `RoomProviding` protocol; a protocol waits for a second room implementation (plan M6).
 - `CMBatchedSensorManager` is not used; the raw `CMMotionManager` streams are.

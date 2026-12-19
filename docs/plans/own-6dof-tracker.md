@@ -210,6 +210,37 @@ Not done in stage 4: the app tests (`PoseSourceSettingsTests` and the existing s
 
 Not done in stage 5: any phone image or public dataset (the renderer and its noise models are my guesses, and the front-end was tuned against them); retuning the filter for the front-end's errors; descriptor-based re-finding of lost tracks; per-row rolling-shutter times in the front-end; cost on a phone; the swap between ARKit and the own tracker on a phone; app tests run in a Simulator.
 
+**Stage B (end to end from pixels; app wiring), 2026-12-19: built on branch `camtrack`.** All numbers are synthetic, from rendered images and the simulator on the macOS host; nothing has run on a phone. Details: `core/vio/README.md` ("End to end from pixels").
+
+- App: the Settings switch "Own tracker" stays off by default and saved (its read/write rule moved to `OwnTrackerSetting` in the seam package and is tested there); off, ARKit and the DoF setting are unchanged; `poseSource 2` stays a developer override. While the own tracker is the source, a small floating pill (dark glass, a green, blue or red light and one word: 6DoF, Starting, Limited, Lost, No camera; 2.55 degrees of type; never reserves layout space) shows its health; strings in all 8 languages. `VIOController` hands each frame's 8-bit luma plane to the core as it is (row padding passed as the stride, any resolution, no copy); the recorder still writes reduced PGM luma with `vioTracePixels 1`, and a test replays such a recording through the simulator's image replay. A `[VIO] tracker:` log line every 5 s: images, working size and reduction, features per image, track survival, cost per image and its worst, health.
+- Core (ABI 5): the budget reduces the image by powers of two only from the measured frame cost (1280 wide or more first, never under 320), tracks survive the change; honest health (scale moving beyond the filter's own claim, a map gone to infinity, an implausible start-up fit); the start-up fit may free the lever arm; the map is centred on the head at alignment and continues from the last good position after a restart; vectorisable Lucas-Kanade sums.
+- Image suite, stage A end against now (median ATE, median scale error with the estimate fitted to the truth, losses, start-up failures, and the largest ATE of a run that said "good" at least half the time):
+
+| family | seeds | ATE cm before / after | scale % (est. on truth) before / after | losses before / after | no init before / after | worst ATE cm of a run reported good half the time, before / after |
+|---|---|---|---|---|---|---|
+| seated | tuning 1-5 | 2.80 / 2.80 | 18.05 / 19.71 | 3 / 4 | 3 of 10 / 2 of 10 | 2.8 / 37.8 |
+|  | held-out 101-105 | 1.64 / 1.48 | 7.14 / 10.96 | 4 / 4 | 2 of 10 / 2 of 10 | 2.0 / 1.7 |
+|  | fresh 201-210 | 4.14 / 4.15 | 23.81 / 23.14 | 11 / 12 | 6 of 20 / 6 of 20 | 836.6 / 66.6 |
+| standing | tuning 1-5 | 1.18 / 1.17 | 6.60 / 5.98 | 0 / 0 | 0 of 5 / 0 of 5 | 2.2 / 2.1 |
+|  | held-out 101-105 | 1.21 / 1.05 | 4.45 / 4.19 | 0 / 0 | 0 of 5 / 0 of 5 | 1.8 / 1.8 |
+|  | fresh 201-210 | 1.82 / 1.90 | 16.15 / 10.72 | 13 / 13 | 0 of 10 / 0 of 10 | 11.9 / 12.4 |
+| fast turns | tuning 1-5 | 2.27 / 2.14 | 5.84 / 3.85 | 1 / 2 | 0 of 5 / 1 of 5 | 315.0 / 2.1 |
+|  | held-out 101-105 | 2.39 / 2.28 | 6.18 / 5.34 | 0 / 0 | 1 of 5 / 1 of 5 | 126.6 / 126.4 |
+|  | fresh 201-210 | 428.14 / 5.39 | 12.93 / 3.87 | 2 / 1 | 3 of 10 / 3 of 10 | 460.9 / 5.4 |
+| walk | tuning 1-5 | 16.24 / 13.40 | 6.33 / 6.41 | 1 / 1 | 0 of 5 / 0 of 5 | 18.1 / 18.7 |
+|  | held-out 101-105 | 14.15 / 16.66 | 3.08 / 3.08 | 13 / 13 | 0 of 5 / 0 of 5 | 415.7 / 43.1 |
+|  | fresh 201-210 | 8.86 / 8.86 | 4.00 / 4.00 | 11 / 10 | 0 of 10 / 0 of 10 | 254.2 / 22.3 |
+| low texture | tuning 1-5 | 1.60 / 0.84 | 23.49 / 9.26 | 6 / 6 | 1 of 5 / 0 of 5 | 1.6 / 1.5 |
+|  | held-out 101-105 | 2.53 / 2.78 | 16.81 / 20.05 | 0 / 0 | 1 of 5 / 1 of 5 | 5.6 / 5.8 |
+|  | fresh 201-210 | 1.65 / 1.77 | 8.35 / 4.72 | 0 / 0 | 1 of 10 / 1 of 10 | 3.0 / 2.5 |
+| far | tuning 1-5 | 7.05 / 1.78 | 35.60 / 3.26 | 0 / 1 | 1 of 5 / 1 of 5 | 667.6 / 65.3 |
+|  | held-out 101-105 | no init / no init | 24.94 / 26.04 | 0 / 0 | 3 of 5 / 3 of 5 | 2.8 / 2.8 |
+|  | fresh 201-210 | 3.96 / 3.58 | 10.52 / 9.26 | 0 / 1 | 3 of 10 / 3 of 10 | 4.4 / 4.7 |
+
+- Read: the runs that were metres off while saying "good" (worst 8.4 m) are gone on tuning and fresh seeds (worst now 0.67 m) and reduced on held-out (4.2 m to 1.26 m; one fast-turn run still says good 55% of the time). Scale error improved at the median on all three sets (fresh 9.6% to 6.8%) but **misses the 3% target**; losses and start-up failures did not go down. On the simulator's feature tracks the 6DoF gate's worst runs went from metres to centimetres in thermal, fast turns and low texture. Host cost: front-end 1.9 ms per image at the median, filter about 0.3 ms (one thread).
+
+Not done in stage B: the 3% scale target (longer tracks, re-triangulation and motion-aware start-up not tried); honest health when a scale that is wrong from the start stays wrong on a head that hardly moves; any phone run (the reduction ladder, the pill, the swap and the log line are compiled, not run); the app's tests run in a Simulator; the health checks' constants checked against real data.
+
 ## 6. Automated test strategy
 
 Principles: deterministic (fixed seeds, fixed-seed RANSAC, single-threaded replay), fast, hermetic (no network at test time, no attached hardware), nothing boots a simulator, emulator or UI on the owner's host Mac. Plain compiles and `swift test` on the host are fine; heavier runs go to the Hank/Soren/Tart guest through a new simulator-free `tracking` cmd suite in `soren.config.mjs` (the hands/sim plan's M0 determines where suites run; this plan adds one suite entry, not a second runner). One heavy lane at a time.
