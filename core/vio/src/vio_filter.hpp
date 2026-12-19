@@ -200,6 +200,21 @@ private:
     // camera measurement can pretend to know it.
     Nav nav_;
     double kappa_ = 1.0;
+    // The scale a few seconds ago (log) and the relative sigma the filter claimed for it then: a
+    // scale that has since moved further than that claim allows is not known (see assess()).
+    double scaleRefLn_ = 0, scaleRefSd_ = 1;
+    int64_t scaleRefT_ = -1, scaleUnsureUntil_ = 0;
+    // The map's median inverse depth when scale was found, and since when most of the map has
+    // been much further than that (the filter explaining away a wrong velocity by pushing the
+    // points to infinity, where translation is not seen; see assess()).
+    double rhoAligned_ = 1.0;
+    int64_t blindSince_ = -1;
+    // Where the IMU last was with good health (metres, output frame) when a restart threw the
+    // scale away (a position the filter did not stand behind is no anchor): the next
+    // scale fit puts the new map there, so that the output does not jump by the new map's
+    // arbitrary origin and unit (the head's motion while scale was being found is the error).
+    Vec3 restartAnchor_, lastGood_;
+    bool haveAnchor_ = false, haveLastGood_ = false;
     Vec3 bg_, ba_;
     double td_ = 0;
     Quat qic_;
@@ -219,7 +234,8 @@ private:
     struct Align {
         double t = 0;       // seconds since the stage began
         Vec3 p;             // the camera's position in map units
-        Vec3 lever;         // camera from IMU in metres, map axes
+        Vec3 lever;         // camera from IMU in metres, map axes (the current guess)
+        Mat3 R;             // world-from-IMU then (map axes): the lever arm's correction turns with it
         Vec3 s1, s2;        // single and double integral of the specific force, map frame
         Mat3 m1, m2;        // single and double integral of the attitude
     };

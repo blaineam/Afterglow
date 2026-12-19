@@ -11,7 +11,7 @@ final class CoreTests: XCTestCase {
     @discardableResult func imu(_ h: OpaquePointer, _ t: Int64, _ g: [Double], _ a: [Double]) -> Int32 { ag_push_imu(h, t, g, a) }
 
     func testAbiVersionAndConfigValidation() {
-        XCTAssertEqual(ag_abi_version(), 4)
+        XCTAssertEqual(ag_abi_version(), 5)
         var c = ag_default_config()
         let h = ag_create(&c)
         XCTAssertNotNil(h)

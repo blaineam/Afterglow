@@ -2,6 +2,10 @@
 // already consume from ag_push_features).
 //
 // Per image:
+//   0. The image is box-reduced first by the power of two the budget controller asks for (1
+//      unless the measured frame cost says the full image does not fit). A change of that
+//      reduction carries the tracks over: the previous pyramid is shifted a level (and its
+//      finest level resampled when the image grows), so no track is lost to it.
 //   1. A pyramid of 2x2 box reductions (float). Pixel convention as in ag_vio.h (origin at the
 //      corner of the top-left pixel), so a position halves exactly from one level to the next.
 //   2. Image noise, measured on this image (the lower quartile of the absolute response of a
@@ -74,6 +78,7 @@ struct FrontEndInput {
     bool haveRotation = false;
     int targetFeatures = 0;      // from the budget controller
     int pressure = 0;            // 0 none, 1 features at the floor, 2 updates being skipped
+    int reduction = 1;           // power of two: the image is box-reduced by it first (the budget's choice)
 };
 
 class FrontEnd {
@@ -102,6 +107,10 @@ public:
 
 private:
     bool buildPyramid(const FrontEndInput &in);
+    // The working image changed size by exactly a factor of two (the budget's reduction): the
+    // previous pyramid and the tracks are carried over to the new size. False otherwise.
+    bool rescaleTo(int newW, int newH);
+    bool rescalePrevious(int newW, int newH);
     double measureNoise() const;
     void track(const FrontEndInput &in);
     void geometry(const FrontEndInput &in, const double *x0, const double *y0);
@@ -124,7 +133,7 @@ private:
     ag_frontend_stats stats_ = ag_frontend_stats();
     uint64_t rng_ = 0x9E3779B97F4A7C15ull;
     double noise_ = 0;
-    int levels_ = 1, radius_ = 4;
+    int levels_ = 1, radius_ = 4, reduction_ = 1;
     RefTemplates *refs_ = nullptr;   // allocated with the first image
 };
 
@@ -146,7 +155,9 @@ double trackPoint(const Pyramid &prev, const Pyramid &cur, int levels, int radiu
 int translationRansac(const Vec3 *b, const Vec3 *g, const bool *ok, int n, double thr0, double thrMin, double thrMax, uint64_t *rng,
                       uint8_t *inlier, double *threshold);
 
-// Builds a pyramid (levels >= 1) of an 8-bit image; false when memory could not be had.
-bool buildPyramid(const uint8_t *luma, int width, int height, int stride, int levels, Pyramid *out);
+// Builds a pyramid (levels >= 1) of an 8-bit image, its level 0 the image box-reduced by
+// `reduction` (1: the image itself; the size is width / reduction, rounded down); false when
+// memory could not be had.
+bool buildPyramid(const uint8_t *luma, int width, int height, int stride, int levels, Pyramid *out, int reduction = 1);
 
 }  // namespace ag

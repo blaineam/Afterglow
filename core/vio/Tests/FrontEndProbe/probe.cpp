@@ -19,6 +19,18 @@ int fp_pyramid(const uint8_t *luma, int width, int height, int stride, int max_l
     return p.levels;
 }
 
+int fp_pyramid_reduced(const uint8_t *luma, int width, int height, int stride, int max_levels, int reduction, int level, float *out,
+                       int capacity, int *w, int *h) {
+    Pyramid p;
+    if (!buildPyramid(luma, width, height, stride, max_levels, &p, reduction)) return -1;
+    if (level < 0 || level >= p.levels) return -1;
+    const Plane &l = p.level[level];
+    *w = l.w;
+    *h = l.h;
+    for (int i = 0; i < l.w * l.h && i < capacity; ++i) out[i] = l.px[i];
+    return p.levels;
+}
+
 double fp_track(const uint8_t *prev, const uint8_t *cur, int width, int height, int levels, int radius, double x0, double y0, double *x,
                 double *y) {
     Pyramid a, b;
@@ -51,6 +63,11 @@ void fp_frontend_destroy(fp_frontend *f) { delete f; }
 
 int fp_frontend_process(fp_frontend *f, const uint8_t *luma, int width, int height, int stride, const ag_camera *camera, const double *q,
                         int target_features, int pressure) {
+    return fp_frontend_process_reduced(f, luma, width, height, stride, camera, q, target_features, pressure, 1);
+}
+
+int fp_frontend_process_reduced(fp_frontend *f, const uint8_t *luma, int width, int height, int stride, const ag_camera *camera,
+                                const double *q, int target_features, int pressure, int reduction) {
     FrontEndInput in;
     in.luma = luma;
     in.width = width;
@@ -63,6 +80,7 @@ int fp_frontend_process(fp_frontend *f, const uint8_t *luma, int width, int heig
     }
     in.targetFeatures = target_features;
     in.pressure = pressure;
+    in.reduction = reduction;
     return f->fe.process(in) ? 1 : 0;
 }
 

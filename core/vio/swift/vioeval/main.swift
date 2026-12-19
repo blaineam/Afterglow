@@ -8,6 +8,9 @@ vioeval <command> [--tracker dead-reckoning|rotation|vio] [--jobs N]
   run [--seeds 1,2,3] [--heldout | --fresh] [--scenario name] [--duration S] [--runs]
                                                      the scorer's table: median (worst) over seeds; --runs lists every run
   inspect <scenario> [--seed N] [--duration S]       one run: heading error and the online estimates over time
+                                                     (--tracker vio --images: a run of the image suite, from rendered pixels)
+  cost [--seeds 1]                                   the core's cost per image on this computer, one thread:
+                                                     front-end alone and front-end with the 6DoF filter, over the image suite
   list                                               the scenarios
   devices [--seeds 1,2,3]                            the random device each seed draws (first scenario)
   baseline <file> [--seeds ..]                       write the baseline
@@ -148,7 +151,7 @@ case "inspect" where tracker == .vio:
     let seed = UInt64(option("--seed") ?? "1")
     let duration = option("--duration").map { Double($0) ?? -1 }
     guard args.count == 1, let seed, let i = scenarios.firstIndex(where: { $0.name == args[0] }) else { fail("inspect <scenario> [--seed N] [--duration S]", 2) }
-    var vcfg = Suite.config(tracker: tracker, scenario: i, seed: seed, duration: duration)
+    var vcfg = Suite.config(tracker: tracker, scenario: i, seed: seed, duration: duration, images: images)
     // --ideal: a device with no error at all; --device-only: ideal calibration reports, real noise.
     if ideal { vcfg.device = Device.ideal() }
     if let keep = keepList {
@@ -177,12 +180,19 @@ case "inspect" where tracker == .vio:
     print(String(format: "device: frames %.1f Hz, imu %.1f Hz, td %.1f ms, hfov %.0f, %@, cap %d, px %.2f, rs %.1f ms, gyro bias %.4f, accel bias %.3f", d.frameRateHz, d.imuRateHz, d.tdS * 1000, d.hfovDeg,
                  d.camera.model.rawValue as NSString, d.featureCap, d.pixelNoise, d.rollingShutterS * 1000, length(d.gyroBias), length(d.accelBias)))
     guard let t = Tracker(kind: tracker, camera: sim.trace.header.camera, imuFromCamera: sim.trace.header.imuFromCamera) else { fail("tracker refused the configuration", 3) }
+    // --images: the run's rendered images through the front-end (unless --features).
+    let renderer = images && input == .pixels ? ImageRenderer(sim) : nil
+    if images && input == .pixels && renderer == nil { fail("the renderer refused this run", 3) }
+    var frameIndex = 0
     var pending: PoseSample?, last: (PoseSample, GroundTruthPose)?, estPath = 0.0, truePath = 0.0, nextPrint = 0.0, t0: Int64?
     var est: [V3] = [], gts: [V3] = [], recentEst: [V3] = [], recentGt: [V3] = []
     for e in sim.trace.events {
         switch e {
         case .imu(let s): t.push(s)
-        case .frame(let f): t.push(f); pending = t.pose(at: f.t)
+        case .frame(let f):
+            if let renderer { t.push(renderer.render(frame: frameIndex, stamp: f.t, exposureNs: f.exposure)) } else { t.push(f) }
+            frameIndex += 1
+            pending = t.pose(at: f.t)
         case .thermal(_, let level): t.setThermal(level)
         case .cost(_, let ns): t.reportFrameCost(ns: ns)
         case .groundTruth(let g):
@@ -208,11 +218,14 @@ case "inspect" where tracker == .vio:
                 // Scale and tilt over the last stretch: the similarity fit of the recent positions.
                 let recent = min(recentEst.count, recentGt.count)
                 let scaleNow = recent >= 10 ? 1 / Scorer.align(estimate: recentEst, truth: recentGt).scale : .nan
+                // Path length over the stretch, estimate and truth: a runaway shows here first.
+                var stepEst = 0.0, stepGt = 0.0
+                for k in stride(from: 1, to: recent, by: 1) { stepEst += length(recentEst[k] - recentEst[k - 1]); stepGt += length(recentGt[k] - recentGt[k - 1]) }
                 recentEst.removeAll(keepingCapacity: true); recentGt.removeAll(keepingCapacity: true)
                 let up = V3(0, 0, 1)
                 let tilt = acos(max(-1, min(1, dot(g.q.conjugate.rotate(up), p.q.conjugate.rotate(up))))) * 180 / .pi
-                print(String(format: "t %5.1f h %d lm %2d mem %3d  scale %.3f tilt %.2f  ATE %.1f cm (fit scale %.3f, spread %.1f cm)  scale sd %.3f  px sd %.2f  td %+.1f (true %+.1f) ms  focal %+.2f %%  lens %.2f px  mount %.2f deg %.1f cm  bg err %.4f  ba err %.3f  recalls %d  still %d  restarts %d",
-                             now, p.health.rawValue, c.landmarks, c.rememberedLandmarks, scaleNow, tilt, ate * 100, fitScale, spread * 100, c.scaleSigma ?? 1, c.pixelSigma ?? 0,
+                print(String(format: "t %5.1f h %d lm %2d mem %3d  path %.1f/%.1f cm  scale %.3f tilt %.2f  ATE %.1f cm (fit scale %.3f, spread %.1f cm)  scale sd %.3f  px sd %.2f  td %+.1f (true %+.1f) ms  focal %+.2f %%  lens %.2f px  mount %.2f deg %.1f cm  bg err %.4f  ba err %.3f  recalls %d  still %d  restarts %d",
+                             now, p.health.rawValue, c.landmarks, c.rememberedLandmarks, stepEst * 100, stepGt * 100, scaleNow, tilt, ate * 100, fitScale, spread * 100, c.scaleSigma ?? 1, c.pixelSigma ?? 0,
                              (c.tdRawS ?? 0) * 1000, d.tdS * 1000, (cam.fx / d.camera.fx - 1) * 100, Scorer.cameraRms(cam, truth: d.camera) ?? .nan,
                              (d.imuFromCamera.q.conjugate * x.q).normalized.angle * 180 / .pi, length(x.p - d.imuFromCamera.p) * 100,
                              length((c.gyroBias ?? .zero) - d.gyroBias), length((c.accelBias ?? .zero) - d.accelBias), c.loopClosures, c.zeroVelocityUpdates, c.relocalisations))
@@ -260,6 +273,57 @@ case "inspect":
         }
     }
     print(String(format: "true gyro bias at the start: [%+.4f %+.4f %+.4f]", d.gyroBias.x, d.gyroBias.y, d.gyroBias.z))
+case "cost":
+    // The core's cost per image on this computer, one thread, nothing else running in the
+    // process: the front-end alone (a second core whose tracker is dead reckoning, a few
+    // microseconds) and the front-end with the 6DoF filter, over the image suite's runs. Wall
+    // clock of this host: a measure of the work and of changes to it, never a phone's number.
+    let costSeeds = option("--seeds").map { $0.split(separator: ",").compactMap { UInt64($0) } } ?? [1]
+    let list = Suite.scenarios(for: .vio, images: true)
+    func ms(_ d: Duration) -> Double { let c = d.components; return (Double(c.seconds) + Double(c.attoseconds) * 1e-18) * 1e3 }
+    func pct(_ v: [Double], _ q: Double) -> Double { let s = v.sorted(); return s.isEmpty ? .nan : s[min(s.count - 1, Int(q * Double(s.count)))] }
+    var allFront: [Double] = [], allFull: [Double] = []
+    print("scenario                 image      reduced   front-end ms median/p90/max   front-end+filter ms median/p90/max")
+    for (i, sc) in list.enumerated() {
+        for seed in costSeeds {
+            let sim = Simulator.run(Suite.config(tracker: .vio, scenario: i, seed: seed, images: true))
+            guard let renderer = ImageRenderer(sim) else { fail("the renderer refused \(sc.name)", 3) }
+            let cam = sim.trace.header.camera, x = sim.trace.header.imuFromCamera
+            guard let front = Tracker(kind: .deadReckoning, camera: cam, imuFromCamera: x),
+                  let full = Tracker(kind: .vio, camera: cam, imuFromCamera: x) else { fail("tracker refused the configuration", 3) }
+            let clock = ContinuousClock()
+            // A frame's cost: its image and the IMU samples since the one before (the filter
+            // runs when the IMU has caught up with a queued image).
+            var tf: [Double] = [], tv: [Double] = [], k = 0, reduced = "", size = ""
+            var imuFront = Duration.zero, imuFull = Duration.zero
+            for e in sim.trace.events {
+                switch e {
+                case .imu(let s):
+                    imuFront += clock.measure { front.push(s) }
+                    imuFull += clock.measure { full.push(s) }
+                case .frame(let f):
+                    let img = renderer.render(frame: k, stamp: f.t, exposureNs: f.exposure)
+                    k += 1
+                    size = "\(img.width)x\(img.height)"
+                    tf.append(ms(clock.measure { front.push(img) } + imuFront))
+                    tv.append(ms(clock.measure { full.push(img) } + imuFull))
+                    imuFront = .zero; imuFull = .zero
+                    let st = full.frontEndStats
+                    reduced = "\(st.image_width)x\(st.image_height)"
+                case .thermal(_, let level): front.setThermal(level); full.setThermal(level)
+                case .cost(_, let ns): front.reportFrameCost(ns: ns); full.reportFrameCost(ns: ns)
+                default: break
+                }
+            }
+            allFront += tf; allFull += tv
+            print(String(format: "%@ %@ %@ %6.2f / %6.2f / %6.2f              %6.2f / %6.2f / %6.2f",
+                         (sc.name + " s\(seed)").padding(toLength: 24, withPad: " ", startingAt: 0), size.padding(toLength: 10, withPad: " ", startingAt: 0),
+                         reduced.padding(toLength: 9, withPad: " ", startingAt: 0),
+                         pct(tf, 0.5), pct(tf, 0.9), tf.max() ?? .nan, pct(tv, 0.5), pct(tv, 0.9), tv.max() ?? .nan))
+        }
+    }
+    print(String(format: "all images: front-end %.2f ms median, %.2f p90; front-end+filter %.2f ms median, %.2f p90 (filter about %.2f ms median)",
+                 pct(allFront, 0.5), pct(allFront, 0.9), pct(allFull, 0.5), pct(allFull, 0.9), pct(allFull, 0.5) - pct(allFront, 0.5)))
 case "list":
     for s in scenarios { print("\(s.name.padding(toLength: 24, withPad: " ", startingAt: 0)) \(Int(s.duration)) s  \(s.what)") }
 case "devices":

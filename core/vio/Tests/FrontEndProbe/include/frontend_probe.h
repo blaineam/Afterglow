@@ -33,6 +33,12 @@ void fp_frontend_destroy(fp_frontend *f);
 // Returns 1 when the image was taken.
 int fp_frontend_process(fp_frontend *f, const uint8_t *luma, int width, int height, int stride, const ag_camera *camera, const double *q,
                         int target_features, int pressure);
+// The same with the image box-reduced by `reduction` (a power of two, as the budget asks).
+int fp_frontend_process_reduced(fp_frontend *f, const uint8_t *luma, int width, int height, int stride, const ag_camera *camera,
+                                const double *q, int target_features, int pressure, int reduction);
+// Builds a pyramid with level 0 box-reduced by `reduction` and copies level `level` as fp_pyramid.
+int fp_pyramid_reduced(const uint8_t *luma, int width, int height, int stride, int max_levels, int reduction, int level, float *out,
+                       int capacity, int *w, int *h);
 // The current tracks (camera pixels). Returns the count copied.
 int fp_frontend_tracks(const fp_frontend *f, ag_feature *out, int capacity);
 void fp_frontend_stats(const fp_frontend *f, ag_frontend_stats *out);

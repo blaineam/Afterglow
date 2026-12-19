@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define AG_ABI_VERSION 4u
+#define AG_ABI_VERSION 5u
 
 typedef struct ag_vio ag_vio;
 
@@ -159,7 +159,10 @@ int ag_push_imu(ag_vio *h, int64_t t_ns, const double gyro_rad_s[3], const doubl
 int ag_push_features(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t count, const ag_feature *features);
 // Since ABI 4: the core's own front-end. 8-bit luma (any size; it need not be the configured
 // camera's size: positions are scaled to the configured camera's pixels, an integer box
-// reduction exactly), stride in bytes. The image pyramid, corner detection on a grid, pyramidal
+// reduction exactly), stride in bytes (row padding is skipped, never read as pixels). Pass the
+// camera's luma plane as it is: the core reduces it itself, by a power of two, only when the
+// budget finds from the reported frame cost that the full image does not fit (since ABI 5; see
+// ag_frontend_stats.reduction), never below 320 pixels wide. The image pyramid, corner detection on a grid, pyramidal
 // Lucas-Kanade tracking started from the gyro's rotation, the forward-backward, patch and
 // geometric checks all run here, and the tracks go to the tracker as ag_push_features would.
 // Feature count, pyramid levels and patch size follow the budget (ag_calibration.feature_budget)
@@ -193,7 +196,10 @@ typedef struct ag_frontend_stats {
     int32_t patch_radius;        // Lucas-Kanade window half-size, pixels of the image
     int32_t grid_cols, grid_rows;// detection grid
     int32_t target;              // tracks the front-end aims for (from the budget)
-    int32_t reserved;
+    // Since ABI 5 (was reserved): the power-of-two reduction the front-end applied to the image it
+    // was given (1: none). It is the budget's choice, from the measured frame cost; image_width
+    // and image_height are the reduced size the front-end worked on.
+    int32_t reduction;
     double noise_sigma;          // image noise, grey levels, measured on this image
     double geometry_threshold_px;// the RANSAC inlier threshold this image used
     double gyro_rotation_rad;    // rotation between the two images predicted from the gyro

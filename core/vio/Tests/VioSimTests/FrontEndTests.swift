@@ -295,6 +295,112 @@ final class FrontEndTests: XCTestCase {
         XCTAssertEqual(with.tracks.map { $0.map { [Double($0.id), $0.u, $0.v] } }, again.tracks.map { $0.map { [Double($0.id), $0.u, $0.v] } })
     }
 
+    // MARK: Reduction (the budget's power of two)
+
+    /// A reduced level 0 is the exact box mean of the 8-bit pixels (any stride), and its next
+    /// level equals level 1 of the unreduced pyramid's next one: halving twice is reducing by 4.
+    func testReducedPyramidIsTheExactBoxMean() {
+        let w = 403, h = 211, pad = 9
+        var r = SeededRNG(seed: 5, stream: 43)
+        var img = [UInt8](repeating: 200, count: (w + pad) * h)
+        for y in 0..<h { for x in 0..<w { img[y * (w + pad) + x] = UInt8(r.int(256)) } }
+        var a = [Float](repeating: 0, count: w * h), b = a
+        var aw: Int32 = 0, ah: Int32 = 0, bw: Int32 = 0, bh: Int32 = 0
+        XCTAssertGreaterThan(fp_pyramid_reduced(img, Int32(w), Int32(h), Int32(w + pad), 7, 4, 0, &a, Int32(a.count), &aw, &ah), 0)
+        XCTAssertEqual(aw, 100); XCTAssertEqual(ah, 52, "403/4 and 211/4, rounded down")
+        for y in stride(from: 0, to: 52, by: 5) {
+            for x in stride(from: 0, to: 100, by: 7) {
+                var sum = 0
+                for dy in 0..<4 { for dx in 0..<4 { sum += Int(img[(4 * y + dy) * (w + pad) + 4 * x + dx]) } }
+                XCTAssertEqual(a[y * 100 + x], Float(sum) / 16)
+            }
+        }
+        // Reduced by 2, then its level 1: the same numbers as reduced by 4 at level 0.
+        XCTAssertGreaterThan(fp_pyramid_reduced(img, Int32(w), Int32(h), Int32(w + pad), 7, 2, 1, &b, Int32(b.count), &bw, &bh), 0)
+        XCTAssertEqual(bw, aw); XCTAssertEqual(bh, ah)
+        XCTAssertEqual(Array(a[0..<(100 * 52)]), Array(b[0..<(100 * 52)]))
+    }
+
+    /// The budget may change the reduction between two images: the tracks carry over (same ids,
+    /// positions still right in the camera's pixels) whether the image shrinks or grows.
+    func testAReductionChangeKeepsTheTracks() {
+        let tex = BlobTexture(seed: 12, width: 1000, height: 700, count: 9000)
+        let W = 960, H = 640
+        var cam = pinhole(width: Int32(W), height: Int32(H), f: 700)
+        // The scene slides 3 px (camera pixels) right and 2 down per image.
+        func image(_ k: Int) -> [UInt8] {
+            tex.image(width: W, height: H, noise: 1.5, seed: UInt64(300 + k)) { x, y in (x - 3 * Double(k), y - 2 * Double(k)) }
+        }
+        let reductions = [1, 1, 2, 2, 4, 4, 2, 1, 1, 4, 1]
+        let fe = fp_frontend_create()!
+        defer { fp_frontend_destroy(fe) }
+        var prev: [Int64: ag_feature] = [:]
+        var carried = 0, offered = 0
+        var errors: [Double] = []
+        for (k, red) in reductions.enumerated() {
+            let img = image(k)
+            XCTAssertEqual(fp_frontend_process_reduced(fe, img, Int32(W), Int32(H), Int32(W), &cam, nil, 120, 0, Int32(red)), 1)
+            var st = ag_frontend_stats(); fp_frontend_stats(fe, &st)
+            XCTAssertEqual(st.reduction, Int32(red)); XCTAssertEqual(st.image_width, Int32(W / red))
+            var out = [ag_feature](repeating: ag_feature(), count: 320)
+            let n = Int(fp_frontend_tracks(fe, &out, 320))
+            let cur = Dictionary(uniqueKeysWithValues: out[0..<n].map { ($0.id, $0) })
+            if k > 0 {
+                for (id, p) in prev {
+                    let eu = p.u + 3, ev = p.v + 2
+                    guard eu > 40, eu < Double(W - 40), ev > 40, ev < Double(H - 40) else { continue }
+                    offered += 1
+                    if let c = cur[id] { carried += 1; errors.append(hypot(c.u - eu, c.v - ev) / Double(red)) }
+                }
+            }
+            prev = cur
+        }
+        XCTAssertGreaterThan(offered, 300)
+        XCTAssertGreaterThan(Double(carried) / Double(offered), 0.85, "tracks survive the size changes")
+        errors.sort()
+        XCTAssertLessThan(errors[errors.count / 2], 0.25, "median error, pixels of the working image")
+        XCTAssertLessThan(errors[errors.count * 95 / 100], 1.0)
+    }
+
+    /// The budget reduces a large image before it gives up features, never below 320 wide, and
+    /// gives the full image back when the cost falls. Driven with modelled costs through the ABI.
+    func testBudgetReducesTheImageFromTheMeasuredCostAndGivesItBack() {
+        var c = ag_default_config()
+        c.tracker = Int32(AG_TRACKER_ROTATION)
+        c.camera.width = 1280; c.camera.height = 960; c.camera.fx = 900; c.camera.fy = 900; c.camera.cx = 640; c.camera.cy = 480
+        let h = ag_create(&c)!
+        defer { ag_destroy(h) }
+        let W = 1280, H = 960, stride = 1296
+        var img = [UInt8](repeating: 0, count: stride * H)
+        for y in 0..<H { for x in 0..<W { img[y * stride + x] = UInt8((x * 7 + y * 13) % 251) } }
+        var t: Int64 = 1_000_000_000
+        func frames(_ n: Int, costMs: (Int32) -> Double) -> (reduction: Int32, width: Int32, features: Int32, divisor: Int32) {
+            var st = ag_frontend_stats(), cal = ag_calibration()
+            for _ in 0..<n {
+                t += 16_666_667
+                XCTAssertEqual(ag_push_image(h, t, 0, Int32(W), Int32(H), Int32(stride), img), Int32(AG_OK))
+                ag_get_frontend_stats(h, &st)
+                ag_report_frame_cost(h, Int64(costMs(st.reduction) * 1e6))
+            }
+            ag_get_calibration(h, &cal)
+            return (st.reduction, st.image_width, cal.feature_budget, cal.update_divisor)
+        }
+        // 60 Hz: 35% of 16.7 ms is 5.8 ms. The full image costs 12.2 ms, a quarter of it 3.2 ms.
+        let full = frames(30, costMs: { _ in 0.5 })
+        XCTAssertEqual(full.reduction, 1, "cheap: the image as given")
+        let busy = frames(240, costMs: { r in 12.0 / Double(r * r) + 0.2 })
+        XCTAssertEqual(busy.reduction, 2, "halved before features are given up")
+        XCTAssertEqual(busy.width, 640)
+        XCTAssertEqual(busy.divisor, 1)
+        // Nothing fits: features to the floor, then 320 wide (never less), then the update rate.
+        let hopeless = frames(600, costMs: { _ in 40 })
+        XCTAssertEqual(hopeless.reduction, 4); XCTAssertEqual(hopeless.width, 320)
+        XCTAssertEqual(hopeless.features, 40); XCTAssertGreaterThan(hopeless.divisor, 1)
+        // The load goes: update rate, features, then the full image come back.
+        let idle = frames(2400, costMs: { _ in 0.3 })
+        XCTAssertEqual(idle.reduction, 1); XCTAssertEqual(idle.divisor, 1); XCTAssertEqual(idle.features, 300)
+    }
+
     /// Detection: within the budget, at most the per-cell cap in any grid cell, nothing on a
     /// flat area, and the noise measured from the image.
     func testDetectorRespectsBudgetCellCapsAndFlatAreasAndMeasuresNoise() {

@@ -264,6 +264,8 @@ int ag_push_image(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t width, i
         in.rotation = ag::normalized(ag::conj(qic) * imuRot * qic);
         in.haveRotation = true;
     }
+    h->budget.setImageWidth(width);
+    in.reduction = h->budget.reduction();
     in.targetFeatures = h->budget.features();
     in.pressure = h->budget.divisor() > 1 ? 2 : h->budget.features() <= h->config.min_features ? 1 : 0;
     if (!h->frontEnd.process(in)) { ++h->rejected; return AG_ERR_VALUE; }

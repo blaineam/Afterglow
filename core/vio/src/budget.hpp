@@ -1,6 +1,6 @@
-// The compute budget: how many features and how often the filter updates, from what this device
-// actually does (its frame interval, the measured cost of a frame, its thermal level). No device
-// table and no absolute millisecond target.
+// The compute budget: how many features, how often the filter updates and (for images) how much
+// the image is reduced, from what this device actually does (its frame interval, the measured
+// cost of a frame, its thermal level). No device table and no absolute millisecond target.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <algorithm>
@@ -11,6 +11,15 @@ namespace ag {
 
 class BudgetController {
 public:
+    // The widest working image the front-end is given while the budget is short: past this the
+    // image is halved before features are given up (its precision is then still more than the
+    // tracker uses). A cost and quality choice in image pixels, not a property of any device.
+    static constexpr int kComfortWidth = 640;
+    // The narrowest working image a reduction may produce (the front-end's sizes are written
+    // for images from about this width up).
+    static constexpr int kMinWidth = 320;
+    static constexpr int kMaxReduction = 8;
+
     // share: the part of one frame interval the tracker may use at the nominal thermal level;
     // 0 keeps the default.
     void configure(int minFeatures, int maxFeatures, double share = 0) {
@@ -22,13 +31,24 @@ public:
     void reset() {
         features_ = std::min(max_, std::max(min_, (min_ + max_) / 2));
         divisor_ = 1;
+        reduction_ = 1;
         costEma_ = 0;
         haveCost_ = false;
+        settleS_ = 0;
+        imageWidth_ = 0;
     }
     void setThermal(int level) { thermal_ = std::min(3, std::max(0, level)); }
     int thermal() const { return thermal_; }
     int features() const { return features_; }
     int divisor() const { return divisor_; }
+    // The power-of-two reduction the front-end applies to the image it is given (1: none).
+    int reduction() const { return reduction_; }
+    // The width of the images the front-end is given (before reduction); 0 when there are none.
+    void setImageWidth(int width) {
+        imageWidth_ = std::max(0, width);
+        // A smaller image than before (or a new stream): never reduce below the floor.
+        while (reduction_ > 1 && imageWidth_ / reduction_ < kMinWidth) reduction_ /= 2;
+    }
 
     // The share of one frame interval the tracker may use, by thermal level.
     static double share(int thermal) { return kShare[std::min(3, std::max(0, thermal))]; }
@@ -37,32 +57,55 @@ public:
     // (0 if unknown yet, in which case nothing changes).
     void report(double costS, double periodS) {
         if (!(costS >= 0) || !std::isfinite(costS) || !(periodS > 0)) return;
+        // After the image size changed, the cost is measured afresh for a while: the average of
+        // the old size says nothing about the new one.
+        if (settleS_ > 0) {
+            settleS_ -= periodS * double(divisor_);
+            costEma_ = haveCost_ ? costEma_ + 0.5 * (costS - costEma_) : costS;
+            haveCost_ = true;
+            return;
+        }
         costEma_ = haveCost_ ? costEma_ + 0.2 * (costS - costEma_) : costS;
         haveCost_ = true;
         // Updates run on every divisor-th frame, so the time available to one is divisor frames.
-        double target = scale_ * share(thermal_) * periodS * double(divisor_);
+        double avail = scale_ * share(thermal_) * periodS;
+        double target = avail * double(divisor_);
+        const int working = imageWidth_ > 0 ? imageWidth_ / reduction_ : 0;
         if (costEma_ > target) {
-            if (features_ > min_) {
+            if (working >= 2 * kComfortWidth && reduction_ < kMaxReduction) {
+                changeReduction(2);               // a large image: halve it before anything else
+            } else if (features_ > min_) {
                 features_ = std::max(min_, int(std::floor(double(features_) * 0.85)));
+            } else if (working >= 2 * kMinWidth && reduction_ < kMaxReduction) {
+                changeReduction(2);
             } else if (divisor_ < kMaxDivisor) {
                 ++divisor_;
             }
         } else if (costEma_ < 0.6 * target) {
-            // Give back update rate first, but only if one frame fewer would still fit.
-            if (divisor_ > 1 && costEma_ < 0.6 * scale_ * share(thermal_) * periodS * double(divisor_ - 1)) {
+            // Give back in the reverse order: update rate, features, then image size, each only
+            // if it would still fit. A doubled image costs up to four times as much.
+            if (divisor_ > 1 && costEma_ < 0.6 * avail * double(divisor_ - 1)) {
                 --divisor_;
             } else if (divisor_ == 1 && features_ < max_) {
                 features_ = std::min(max_, features_ + std::max(1, features_ / 16));
+            } else if (divisor_ == 1 && reduction_ > 1 && costEma_ < 0.2 * target) {
+                changeReduction(-2);
             }
         }
     }
 
 private:
+    void changeReduction(int how) {
+        reduction_ = how > 0 ? reduction_ * 2 : std::max(1, reduction_ / 2);
+        // Measure the new size for about a second (in frame intervals actually delivered).
+        settleS_ = 1.0;
+        haveCost_ = false;
+    }
     static constexpr int kMaxDivisor = 4;
     static constexpr double kShare[4] = {0.35, 0.28, 0.17, 0.10};
     double scale_ = 1.0;
-    int min_ = 40, max_ = 300, features_ = 170, divisor_ = 1, thermal_ = 0;
-    double costEma_ = 0;
+    int min_ = 40, max_ = 300, features_ = 170, divisor_ = 1, thermal_ = 0, reduction_ = 1, imageWidth_ = 0;
+    double costEma_ = 0, settleS_ = 0;
     bool haveCost_ = false;
 };
 

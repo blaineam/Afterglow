@@ -38,6 +38,11 @@ const double kAlignRelSd = 0.05;               // the scale found must be this s
 // than kAlignInflate and at most by kAlignMaxInflate (both factors on the sigma).
 const double kAlignInflate = 3.0, kAlignMaxInflate = 30.0;
 const double kAlignedTiltSd = 0.01;            // rad, floor of the tilt uncertainty after the fit
+const double kBlindDepthRatio = 0.05;         // a point 20 times further than the map was when scale was found
+const int64_t kBlindLostNs = 2000000000;        // that long with most of the map there: lost
+const double kLeverF = 4.0;                    // F statistic the free lever arm must reach in the start-up fit
+const double kScaleDriftFloor = 0.03;
+const int64_t kScaleLookbackNs = 3000000000;          // relative: scale moves this much without saying anything
 const double kKappaWalk = 2e-3;                // relative/sqrt(s): the map's own unit creeps as landmarks come and go
 const double kGyroBiasSd = 0.02, kAccelBiasSd = 0.1, kTdSd = 0.03;
 const double kExtrinsicRotSd = 0.05, kExtrinsicPosSd = 0.04;
@@ -84,6 +89,7 @@ const int kMinTracked = 5;
 const double kScaleSdGood = 0.05, kScaleErrorGoodM = 0.01;
 const int64_t kDegradedNs = 300000000, kLostNs = 1500000000, kRejectNs = 700000000;
 const double kMaxExtrapolationS = 0.1;
+const double kMaxMedianDepthM = 200.0;         // m: the middle of a map further than this is not a place a head is in
 const double kMaxHeadSpeed = 3.0;             // m/s: faster than a person walking briskly while wearing it
 const int kGridX = 8, kGridY = 6;
 
@@ -195,6 +201,10 @@ void VioFilter::reset() {
     scaleSd_ = 1.0;
     travel_ = 0;
     origin_ = Vec3();
+    scaleRefT_ = -1;
+    scaleUnsureUntil_ = 0;
+    haveAnchor_ = haveLastGood_ = false;
+    blindSince_ = -1;
     trusted_ = 0;
     restarts_ = 0;
     visualUpdates_ = recalls_ = zeroVelocityUpdates_ = 0;
@@ -264,6 +274,8 @@ void VioFilter::restart(int64_t t) {
         priors(false);
     } else {
         priors(true);
+        if (aligned_ && haveLastGood_) { restartAnchor_ = lastGood_; haveAnchor_ = true; }
+        haveLastGood_ = false;
         // Until scale is found again the state's position is the camera's (no lever arm).
         if (aligned_) nav_.p = nav_.p + (toMat(nav_.q) * pic_) * kappa_;
     }
@@ -1019,6 +1031,7 @@ void VioFilter::processFrame(const Frame &fr) {
         }
     }
     if (accepted > 0) ++visualUpdates_;
+
     // Pixel noise from what the trusted landmarks leave unexplained (median of a Rayleigh
     // distributed length is 1.18 sigma).
     if (nResid >= kMinTracked && frameDt > 0) {
@@ -1096,10 +1109,39 @@ void VioFilter::assess(int64_t t, int accepted, int offered) {
     bool scaleKnown = aligned_ && n >= kMinTracked && (scaleSd_ < kScaleSdGood || scaleSd_ * travel_ < kScaleErrorGoodM);
     // A head does not move faster than this: a filter that says so has diverged.
     bool implausible = aligned_ && norm(nav_.v) > kMaxHeadSpeed * kappa_;
+    // Scale that moves further than the filter itself said it might: over the last few seconds,
+    // more than four of the sigmas it claimed at the start of them (and the map's slow creep)
+    // means the scale is not known, whatever its variance says now (measured on rendered
+    // images: runs whose path grew to 100 times the truth while the variance said 4%). Twice
+    // that, and a factor 1.5 on top, is a filter that has diverged. A scale that was uncertain
+    // may move by as much as it was uncertain: the filter correcting a rough start-up fit is
+    // what it is for.
+    if (aligned_) {
+        if (scaleRefT_ < 0 || t - scaleRefT_ > kScaleLookbackNs) { scaleRefT_ = t; scaleRefLn_ = std::log(kappa_); scaleRefSd_ = scaleSd_; }
+        double dtS = double(t - scaleRefT_) * 1e-9;
+        double allowed = kScaleDriftFloor + 4 * std::sqrt(scaleRefSd_ * scaleRefSd_ + kKappaWalk * kKappaWalk * dtS);
+        double drift = std::fabs(std::log(kappa_) - scaleRefLn_);
+        if (drift > allowed) scaleUnsureUntil_ = t + kScaleLookbackNs;
+        if (t < scaleUnsureUntil_) scaleKnown = false;
+        if (drift > 2 * allowed + std::log(1.5)) implausible = true;
+    }
+    if (aligned_) {
+        // Most of the map gone to many times the depth it had when scale was found: translation
+        // is no longer seen, so the position is the accelerometer's alone (measured on rendered
+        // images: a room's points at 500 m while the path ran away at 1.4 m/s, reported good).
+        int far = 0;
+        for (int k = 0; k < n; ++k) far += inv[k] < kBlindDepthRatio * rhoAligned_ ? 1 : 0;
+        bool blind = n >= kMinTracked && 2 * far > n;
+        if (!blind) blindSince_ = -1;
+        else if (blindSince_ < 0) blindSince_ = t;
+        if (blind) scaleKnown = false;
+        if (blind && t - blindSince_ > kBlindLostNs) implausible = true;
+    }
     if (gap > kLostNs || (rejecting_ && t - rejectSince_ > kRejectNs) || implausible) health_ = AG_HEALTH_LOST;
     else if (!scaleKnown && (health_ == AG_HEALTH_INITIALISING || health_ == AG_HEALTH_LOST)) health_ = AG_HEALTH_INITIALISING;
     else if (gap > kDegradedNs || !scaleKnown) health_ = AG_HEALTH_DEGRADED;
     else health_ = AG_HEALTH_GOOD;
+    if (health_ == AG_HEALTH_GOOD) { lastGood_ = nav_.p * (1.0 / kappa_); haveLastGood_ = true; }
 }
 
 // MARK: Start-up alignment
@@ -1114,44 +1156,71 @@ void VioFilter::recordAlignment(int64_t) {
     ++alignCount_;
     e = acc_;
     e.p = nav_.p;                       // the camera's position (no lever arm before alignment)
-    e.lever = toMat(nav_.q) * pic_;     // metres, map axes
+    e.R = toMat(nav_.q);
+    e.lever = e.R * pic_;               // metres, map axes
     // Only the last few seconds count: older positions were made with a rougher map.
     while (alignCount_ > 0 && acc_.t - align_[size_t(alignHead_)].t > kAlignWindowS) { alignHead_ = (alignHead_ + 1) % kAlign; --alignCount_; }
 }
 
-// Which scale, tilt of gravity and accelerometer bias make the accelerometer's path the
-// camera's path? With x = [velocity at the window's start (3, metric), s = metres per map
-// unit, tilt (2), bias (3)] the model is linear:
+// Which scale, tilt of gravity, accelerometer bias and lever arm make the accelerometer's path
+// the camera's path? With x = [velocity at the window's start (3, metric), s = metres per map
+// unit, tilt (2), bias (3), lever-arm correction (3, metres, IMU axes)] the model is linear:
 //   D_j - g dt^2/2 z = s (p_j - p_0) - v dt + g dt^2/2 e + B_j b
 // The accelerometer's integral is on the left because that is where the error is (gravity
 // leaking through a tilt that is slightly off): with it among the regressors the scale found
 // is pulled towards "the head moved more than it did" (measured: 2 to 10 times).
-// p is the camera's path; the IMU's is that minus the lever arm, which is known in metres:
-//   D_j + (l_j - l_0) - g dt^2/2 z = s (c_j - c_0) - v dt + g dt^2/2 e + B_j b
+// p is the camera's path; the IMU's is that minus the lever arm l (IMU axes, metres), turned by
+// the attitude R_j. The platform reports no lever arm, and a wrong one is the largest single
+// source of a wrong scale (measured on rendered images, `inspect --keep mount`: an ideal device
+// but for a 5 cm lever arm gave a scale 11% off): a head that turns moves the camera on it,
+// and that motion is not the IMU's. So the lever arm is an unknown here, with l = l0 + d:
+//   D_j + (R_j - R_0) l0 - g dt^2/2 z = s (c_j - c_0) - v dt + g dt^2/2 e + B_j b - (R_j - R_0) d
+// held near the current guess as firmly as its prior says (it is only observable while the head
+// turns; a still or slowly turning head leaves it at the guess).
+namespace {
+constexpr int kFitUnknowns = 12;
+}
+
 bool VioFilter::solveAlignment(int64_t) {
     if (alignCount_ < kAlignMinFrames) return false;
     const Align &s0 = align_[size_t(alignHead_)];
     if (acc_.t - s0.t < kAlignMinSpanS) return false;
-    double x[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0}, varKappa = 0, varTilt = 0, ridge = 0, inflate = kAlignInflate;
-    for (int pass = 0; pass < 2; ++pass) {
-        const int nu = pass == 0 ? 6 : 9;
-        double N[81], inv[81], b[9], yy = 0;
-        for (int i = 0; i < 81; ++i) N[i] = 0;
-        for (int i = 0; i < 9; ++i) b[i] = 0;
-        for (int j = 1; j < alignCount_; ++j) {
-            const Align &e = align_[size_t((alignHead_ + j) % kAlign)];
-            double dt = e.t - s0.t, gh = 0.5 * kGravity * dt * dt;
-            Vec3 D = e.s2 - s0.s2 - s0.s1 * dt + (e.lever - s0.lever), dp = e.p - s0.p;
-            Vec3 y{D.x, D.y, D.z - gh};
-            double A[3][9];
-            for (int r = 0; r < 3; ++r) {
-                for (int c = 0; c < 9; ++c) A[r][c] = 0;
-                A[r][r] = -dt;
-                for (int c = 0; c < 3; ++c) A[r][6 + c] = e.m2.m[r * 3 + c] - s0.m2.m[r * 3 + c] - s0.m1.m[r * 3 + c] * dt;
+    constexpr int NU = kFitUnknowns;
+    double x[NU], varKappa = 0, varTilt = 0, inflate = kAlignInflate, sigma2 = 0;
+    double ridgeBias = 0, ridgeLever = 0;
+    double inv[NU * NU];
+    for (int i = 0; i < NU; ++i) x[i] = 0;
+    // One row block (3 rows) of the model for sample e.
+    auto rows = [&](const Align &e, double A[3][NU], double y[3]) {
+        double dt = e.t - s0.t, gh = 0.5 * kGravity * dt * dt;
+        Vec3 D = e.s2 - s0.s2 - s0.s1 * dt + (e.lever - s0.lever), dp = e.p - s0.p;
+        y[0] = D.x; y[1] = D.y; y[2] = D.z - gh;
+        for (int r = 0; r < 3; ++r) {
+            for (int c = 0; c < NU; ++c) A[r][c] = 0;
+            A[r][r] = -dt;
+            for (int c = 0; c < 3; ++c) {
+                A[r][6 + c] = e.m2.m[r * 3 + c] - s0.m2.m[r * 3 + c] - s0.m1.m[r * 3 + c] * dt;
+                A[r][9 + c] = -(e.R.m[r * 3 + c] - s0.R.m[r * 3 + c]);
             }
-            A[0][3] = dp.x; A[1][3] = dp.y; A[2][3] = dp.z;
-            A[0][4] = gh; A[1][5] = gh;
-            const double yv[3] = {y.x, y.y, y.z};
+        }
+        A[0][3] = dp.x; A[1][3] = dp.y; A[2][3] = dp.z;
+        A[0][4] = gh; A[1][5] = gh;
+    };
+    // Pass 0 finds the noise level for the priors; pass 1 is the fit with the lever arm as
+    // reported, pass 2 with it free. Pass 2 is taken only when it explains clearly more than
+    // pass 1 (an F test on the residuals, with the rows' correlation counted): with little
+    // turning the three extra unknowns only blur the scale (measured: start-up 5 s became 25 s
+    // on a seated run, and the scale it then took was wrong).
+    struct Fit { double x[NU], ss, sigma2, varKappa, varTilt, inflate; };
+    Fit kept{};
+    for (int pass = 0; pass < 3; ++pass) {
+        const int nu = pass == 0 ? 6 : pass == 1 ? 9 : NU;
+        double N[NU * NU], b[NU], yy = 0;
+        for (int i = 0; i < NU * NU; ++i) N[i] = 0;
+        for (int i = 0; i < NU; ++i) b[i] = 0;
+        for (int j = 1; j < alignCount_; ++j) {
+            double A[3][NU], yv[3];
+            rows(align_[size_t((alignHead_ + j) % kAlign)], A, yv);
             for (int r = 0; r < 3; ++r) {
                 yy += yv[r] * yv[r];
                 for (int c = 0; c < nu; ++c) {
@@ -1160,8 +1229,9 @@ bool VioFilter::solveAlignment(int64_t) {
                 }
             }
         }
-        for (int c = 6; c < nu; ++c) N[c * nu + c] += ridge;
-        double L[81];
+        for (int c = 6; c < std::min(nu, 9); ++c) N[c * nu + c] += ridgeBias;
+        for (int c = 9; c < nu; ++c) N[c * nu + c] += ridgeLever;
+        double L[NU * NU];
         for (int i = 0; i < nu * nu; ++i) L[i] = N[i];
         if (!invertSpd(L, nu, inv)) return false;
         double ss = yy;
@@ -1174,22 +1244,22 @@ bool VioFilter::solveAlignment(int64_t) {
             ss -= 2 * x[c] * b[c];
             for (int d = 0; d < nu; ++d) ss += x[c] * N[c * nu + d] * x[d];
         }
-        double sigma2 = std::max(0.0, ss) / double(3 * (alignCount_ - 1) - nu);
+        int dof = 3 * (alignCount_ - 1) - nu;
+        if (dof < 1) return false;
+        sigma2 = std::max(0.0, ss) / double(dof);
         if (!(x[3] > 1e-6) || !std::isfinite(x[3])) return false;
         varKappa = sigma2 * inv[3 * nu + 3] / (x[3] * x[3]);   // relative
         varTilt = sigma2 * std::max(inv[4 * nu + 4], inv[5 * nu + 5]);
-        if (pass == 1) {
+        if (pass >= 1) {
             // Lag-one correlation of the residuals, in time order: rows that are not
             // independent are worth fewer rows.
             double prev[3] = {0, 0, 0}, num = 0, den = 0;
             for (int j = 1; j < alignCount_; ++j) {
-                const Align &e = align_[size_t((alignHead_ + j) % kAlign)];
-                double dt = e.t - s0.t, gh = 0.5 * kGravity * dt * dt;
-                Vec3 D = e.s2 - s0.s2 - s0.s1 * dt + (e.lever - s0.lever), dp = e.p - s0.p;
-                const double yv[3] = {D.x, D.y, D.z - gh}, dpv[3] = {dp.x, dp.y, dp.z};
+                double A[3][NU], yv[3];
+                rows(align_[size_t((alignHead_ + j) % kAlign)], A, yv);
                 for (int r = 0; r < 3; ++r) {
-                    double fit = -dt * x[r] + dpv[r] * x[3] + (r == 0 ? gh * x[4] : r == 1 ? gh * x[5] : 0);
-                    for (int c = 0; c < 3; ++c) fit += (e.m2.m[r * 3 + c] - s0.m2.m[r * 3 + c] - s0.m1.m[r * 3 + c] * dt) * x[6 + c];
+                    double fit = 0;
+                    for (int c = 0; c < nu; ++c) fit += A[r][c] * x[c];
                     double res = yv[r] - fit;
                     den += res * res;
                     if (j > 1) num += res * prev[r];
@@ -1199,11 +1269,49 @@ bool VioFilter::solveAlignment(int64_t) {
             double rho = den > 0 ? std::max(0.0, std::min(0.999, num / den)) : 0.0;
             inflate = std::min(kAlignMaxInflate, std::max(kAlignInflate, std::sqrt((1 + rho) / (1 - rho))));
         }
-        // The bias is held near zero as firmly as its prior says.
-        ridge = sigma2 / (kAccelBiasSd * kAccelBiasSd);
+        if (pass == 1) {
+            for (int c = 0; c < NU; ++c) kept.x[c] = c < nu ? x[c] : 0.0;
+            kept.ss = ss; kept.sigma2 = sigma2; kept.varKappa = varKappa; kept.varTilt = varTilt; kept.inflate = inflate;
+        } else if (pass == 2) {
+            double f = (kept.ss - ss) / 3.0 / std::max(1e-300, sigma2 * inflate * inflate);
+            if (!(f > kLeverF)) {
+                for (int c = 0; c < NU; ++c) x[c] = kept.x[c];
+                sigma2 = kept.sigma2; varKappa = kept.varKappa; varTilt = kept.varTilt; inflate = kept.inflate;
+            }
+        }
+        // The bias and the lever-arm correction are held near zero as firmly as their priors say.
+        if (pass == 0) {
+            ridgeBias = sigma2 / (kAccelBiasSd * kAccelBiasSd);
+            ridgeLever = sigma2 / (kExtrinsicPosSd * kExtrinsicPosSd);
+        }
     }
     double kappa = 1.0 / x[3];
     if (!(std::sqrt(varKappa) < kAlignRelSd) || !(kappa > kKappaMin)) return false;
+    // A scale that makes the head move faster than a head does, or puts the room's points
+    // further than a room, fits a map that was not holding still (measured on rendered images:
+    // a fit on a map jumping by metres per frame took a scale 1000 times too large, and the
+    // statistics alone accepted it).
+    {
+        double speeds[kAlign];
+        int m = 0;
+        for (int j = 1; j < alignCount_; ++j) {
+            const Align &a = align_[size_t((alignHead_ + j - 1) % kAlign)], &b = align_[size_t((alignHead_ + j) % kAlign)];
+            if (b.t - a.t > 1e-3) speeds[m++] = norm(b.p - a.p) / kappa / (b.t - a.t);
+        }
+        if (m > 0) {
+            std::sort(speeds, speeds + m);
+            if (!(speeds[m * 9 / 10] < kMaxHeadSpeed)) return false;
+        }
+        double rh[kMaxLandmarks];
+        int k = 0;
+        for (int j = 0; j < slotLimit_; ++j)
+            if (lm_[j].used && lm_[j].s[2] > 0) rh[k++] = lm_[j].s[2];
+        if (k > 0) {
+            std::sort(rh, rh + k);
+            double depthM = 1.0 / (rh[k / 2] * kappa);
+            if (!(depthM < kMaxMedianDepthM)) return false;
+        }
+    }
     varKappa *= kappa * kappa;
 
     // Take it. Gravity pointed along -(z + e) in the map: turn the map so that it is -z.
@@ -1233,8 +1341,27 @@ bool VioFilter::solveAlignment(int64_t) {
         lm_[j].anchor = Qm * lm_[j].anchor;
         lm_[j].frame = Qm * lm_[j].frame;
     }
+    for (int j = 0; j < kMemory; ++j) {
+        if (!memory_[j].used) continue;
+        memory_[j].anchor = Qm * memory_[j].anchor;
+        memory_[j].frame = Qm * memory_[j].frame;
+    }
     // Rescale the map so that its unit stays the unit (kappa absorbs the scale).
     kappa_ = kappa;
+    {
+        double rh[kMaxLandmarks];
+        int m = 0;
+        for (int j = 0; j < slotLimit_; ++j)
+            if (lm_[j].used) rh[m++] = lm_[j].s[2];
+        std::sort(rh, rh + m);
+        rhoAligned_ = m > 0 ? std::max(kRhoMin, rh[m / 2]) : 1.0;
+        blindSince_ = -1;
+    }
+    scaleRefT_ = -1;
+    scaleUnsureUntil_ = 0;
+    // x[9..11], the lever arm's correction, is not taken: a few seconds of turning leave it
+    // poorly determined (measured: taking it made the lever arm worse as often as better). It
+    // is in the fit so that the scale does not absorb it; the filter refines the lever arm.
     // The state's position was the camera's: from now on it is the IMU's, behind the lever arm.
     {
         Mat3 R = toMat(nav_.q);
@@ -1255,6 +1382,22 @@ bool VioFilter::solveAlignment(int64_t) {
     for (int c = 0; c < 3; ++c) {
         double v = std::max(-2 * kAccelBiasSd, std::min(2 * kAccelBiasSd, x[6 + c]));
         if (c == 0) ba_.x += v; else if (c == 1) ba_.y += v; else ba_.z += v;
+    }
+    {
+        // The map moves so that the IMU is at the output's origin, or after a restart where the
+        // old map was given up (so the output continues). Metric position is map position over
+        // kappa: kept near the origin, a later change of kappa rescales the path the head has
+        // moved and not the arbitrary distance to where the map's origin happened to be
+        // (measured on rendered images: a map 300 units from its origin turned a 30% scale
+        // correction into a 20 m jump, reported good).
+        Vec3 d = (haveAnchor_ ? restartAnchor_ * kappa_ : Vec3()) - nav_.p;
+        nav_.p = nav_.p + d;
+        origin_ = origin_ + d;
+        for (int j = 0; j < kMaxLandmarks; ++j)
+            if (lm_[j].used) lm_[j].anchor = lm_[j].anchor + d;
+        for (int j = 0; j < kMemory; ++j)
+            if (memory_[j].used) memory_[j].anchor = memory_[j].anchor + d;
+        haveAnchor_ = false;
     }
     aligned_ = true;
     travel_ = norm(nav_.p - origin_) / kappa_;

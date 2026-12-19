@@ -131,6 +131,55 @@ bool makeTemplate(const Plane &p, double cx, double cy, int R, Template *tp) {
     return true;
 }
 
+// The sums below run in kLanes independent accumulators, combined at the end in a fixed
+// order: the compiler may then keep them in vector registers (a single running sum is a chain
+// of dependent additions it must not reorder without fast-math). Same order every run, so the
+// results are still bit for bit repeatable. Measured on the host: about a third of the
+// front-end's time was these loops.
+constexpr int kLanes = 8;
+
+// Mean and variance of n samples (the variance as E[c^2] - mean^2, in double).
+inline bool meanVar(const float *c, int n, double *mean, double *var) {
+    double s[kLanes] = {}, s2[kLanes] = {};
+    int k = 0;
+    for (; k + kLanes <= n; k += kLanes)
+        for (int l = 0; l < kLanes; ++l) {
+            double v = double(c[k + l]);
+            s[l] += v;
+            s2[l] += v * v;
+        }
+    double sum = 0, sum2 = 0;
+    for (; k < n; ++k) { sum += double(c[k]); sum2 += double(c[k]) * double(c[k]); }
+    for (int l = 0; l < kLanes; ++l) { sum += s[l]; sum2 += s2[l]; }
+    *mean = sum / dbl(n);
+    *var = sum2 / dbl(n) - *mean * *mean;
+    return *var > 1e-6;
+}
+
+// The residual's projections on the template gradients and its square, normalised patch.
+inline void residuals(const Template &tp, const float *c, float m, float inv, bool gradients, double *bx, double *by, double *rr) {
+    const int n = tp.n;
+    float ax[kLanes] = {}, ay[kLanes] = {}, ar[kLanes] = {};
+    int k = 0;
+    for (; k + kLanes <= n; k += kLanes)
+        for (int l = 0; l < kLanes; ++l) {
+            float r = (c[k + l] - m) * inv - tp.t[k + l];
+            ax[l] += tp.gx[k + l] * r;
+            ay[l] += tp.gy[k + l] * r;
+            ar[l] += r * r;
+        }
+    double sx = 0, sy = 0, sr = 0;
+    for (; k < n; ++k) {
+        float r = (c[k] - m) * inv - tp.t[k];
+        sx += double(tp.gx[k] * r);
+        sy += double(tp.gy[k] * r);
+        sr += double(r * r);
+    }
+    for (int l = 0; l < kLanes; ++l) { sx += double(ax[l]); sy += double(ay[l]); sr += double(ar[l]); }
+    if (gradients) { *bx = sx; *by = sy; }
+    *rr = sr;
+}
+
 // Inverse compositional Lucas-Kanade on one level, normalised patches. (*qx, *qy) in: the
 // guess, out: the result. Returns the normalised correlation at the result, or -2 on failure.
 double trackLevel(const Template &tp, const Plane &img, double *qx, double *qy, int maxIterations, double eps) {
@@ -139,18 +188,11 @@ double trackLevel(const Template &tp, const Plane &img, double *qx, double *qy, 
     double x = *qx, y = *qy, rho = -2;
     for (int it = 0; it <= maxIterations; ++it) {
         if (!samplePatch(img, x, y, tp.R, c)) return -2;
-        double sum = 0, sum2 = 0;
-        for (int k = 0; k < n; ++k) { sum += double(c[k]); sum2 += double(c[k]) * double(c[k]); }
-        double mean = sum / dbl(n), var = sum2 / dbl(n) - mean * mean;
-        if (!(var > 1e-6)) return -2;
+        double mean, var;
+        if (!meanVar(c, n, &mean, &var)) return -2;
         float inv = static_cast<float>(1.0 / std::sqrt(var)), m = static_cast<float>(mean);
         double bx = 0, by = 0, rr = 0;
-        for (int k = 0; k < n; ++k) {
-            float r = (c[k] - m) * inv - tp.t[k];
-            bx += double(tp.gx[k] * r);
-            by += double(tp.gy[k] * r);
-            rr += double(r * r);
-        }
+        residuals(tp, c, m, inv, true, &bx, &by, &rr);
         rho = 1.0 - 0.5 * rr / dbl(n);
         if (it == maxIterations) break;
         double dx = tp.i00 * bx + tp.i01 * by, dy = tp.i01 * bx + tp.i11 * by;
@@ -160,13 +202,9 @@ double trackLevel(const Template &tp, const Plane &img, double *qx, double *qy, 
         if (dx * dx + dy * dy < eps * eps) {
             // One more sample for the correlation at the converged position.
             if (!samplePatch(img, x, y, tp.R, c)) return -2;
-            sum = 0; sum2 = 0;
-            for (int k = 0; k < n; ++k) { sum += double(c[k]); sum2 += double(c[k]) * double(c[k]); }
-            mean = sum / dbl(n); var = sum2 / dbl(n) - mean * mean;
-            if (!(var > 1e-6)) return -2;
+            if (!meanVar(c, n, &mean, &var)) return -2;
             inv = static_cast<float>(1.0 / std::sqrt(var)); m = static_cast<float>(mean);
-            rr = 0;
-            for (int k = 0; k < n; ++k) { float r = (c[k] - m) * inv - tp.t[k]; rr += double(r * r); }
+            residuals(tp, c, m, inv, false, &bx, &by, &rr);
             rho = 1.0 - 0.5 * rr / dbl(n);
             break;
         }
@@ -265,13 +303,66 @@ void FrontEnd::toImage(const FrontEndInput &in, double u, double v, double *x, d
     *y = v / reduction(in.camera.height, in.height);
 }
 
-bool buildPyramid(const uint8_t *luma, int width, int height, int stride, int maxLevels, Pyramid *out) {
+namespace {
+
+// One 2x2 box reduction of a float plane into b (b's size set by the caller).
+void halve(const Plane &a, Plane &b) {
+    const int nw = b.w, nh = b.h, aw = a.w;
+    for (int y = 0; y < nh; ++y) {
+        const float *r0 = a.px + long(2 * y) * aw, *r1 = r0 + aw;
+        float *o = b.px + long(y) * nw;
+        for (int x = 0; x < nw; ++x) o[x] = 0.25f * ((r0[2 * x] + r0[2 * x + 1]) + (r1[2 * x] + r1[2 * x + 1]));
+    }
+}
+
+}  // namespace
+
+bool buildPyramid(const uint8_t *luma, int width, int height, int stride, int maxLevels, Pyramid *out, int reduction) {
     Pyramid &p = *out;
-    if (!p.level[0].resize(width, height)) return false;
-    for (int y = 0; y < height; ++y) {
-        const uint8_t *row = luma + long(y) * stride;
-        float *o = p.level[0].px + long(y) * width;
-        for (int x = 0; x < width; ++x) o[x] = static_cast<float>(row[x]);
+    const int r = std::max(1, reduction);
+    const int w0 = width / r, h0 = height / r;
+    if (!p.level[0].resize(w0, h0)) return false;
+    if (r == 1) {
+        for (int y = 0; y < h0; ++y) {
+            const uint8_t *row = luma + long(y) * stride;
+            float *o = p.level[0].px + long(y) * w0;
+            for (int x = 0; x < w0; ++x) o[x] = static_cast<float>(row[x]);
+        }
+    } else {
+        // The box sum of each r x r block straight from the 8-bit rows (no full-size copy):
+        // column sums of r rows into one integer row, then r of those per output pixel.
+        uint32_t acc[4096];
+        if (w0 * r > 4096) {
+            // Wider than the accumulator: fall back to summing per block (slower, same result).
+            const float inv = 1.0f / static_cast<float>(r * r);
+            for (int y = 0; y < h0; ++y) {
+                float *o = p.level[0].px + long(y) * w0;
+                for (int x = 0; x < w0; ++x) {
+                    uint32_t sum = 0;
+                    for (int dy = 0; dy < r; ++dy) {
+                        const uint8_t *row = luma + long(y * r + dy) * stride + long(x) * r;
+                        for (int dx = 0; dx < r; ++dx) sum += row[dx];
+                    }
+                    o[x] = static_cast<float>(sum) * inv;
+                }
+            }
+        } else {
+            const int span = w0 * r;
+            const float inv = 1.0f / static_cast<float>(r * r);
+            for (int y = 0; y < h0; ++y) {
+                for (int x = 0; x < span; ++x) acc[x] = 0;
+                for (int dy = 0; dy < r; ++dy) {
+                    const uint8_t *row = luma + long(y * r + dy) * stride;
+                    for (int x = 0; x < span; ++x) acc[x] += row[x];
+                }
+                float *o = p.level[0].px + long(y) * w0;
+                for (int x = 0; x < w0; ++x) {
+                    uint32_t sum = 0;
+                    for (int dx = 0; dx < r; ++dx) sum += acc[x * r + dx];
+                    o[x] = static_cast<float>(sum) * inv;
+                }
+            }
+        }
     }
     int levels = 1;
     // Down to a top level of about 24 pixels on the short side.
@@ -281,11 +372,7 @@ bool buildPyramid(const uint8_t *luma, int width, int height, int stride, int ma
         if (std::min(nw, nh) < 24) break;
         Plane &b = p.level[levels];
         if (!b.resize(nw, nh)) return false;
-        for (int y = 0; y < nh; ++y) {
-            const float *r0 = a.px + long(2 * y) * a.w, *r1 = r0 + a.w;
-            float *o = b.px + long(y) * nw;
-            for (int x = 0; x < nw; ++x) o[x] = 0.25f * (r0[2 * x] + r0[2 * x + 1] + r1[2 * x] + r1[2 * x + 1]);
-        }
+        halve(a, b);
         ++levels;
     }
     p.levels = levels;
@@ -293,7 +380,64 @@ bool buildPyramid(const uint8_t *luma, int width, int height, int stride, int ma
 }
 
 bool FrontEnd::buildPyramid(const FrontEndInput &in) {
-    return ag::buildPyramid(in.luma, in.width, in.height, in.stride, Pyramid::kMaxLevels, &cur_);
+    return ag::buildPyramid(in.luma, in.width * reduction_, in.height * reduction_, in.stride, Pyramid::kMaxLevels, &cur_, reduction_);
+}
+
+bool FrontEnd::rescaleTo(int newW, int newH) {
+    // The budget's reduction moves by powers of two: one halving or doubling at a time.
+    for (int guard = 0; guard < 8 && (prevW_ != newW || prevH_ != newH); ++guard) {
+        if (prevW_ > newW) {
+            if (!rescalePrevious(prevW_ / 2, prevH_ / 2)) return false;
+            continue;
+        }
+        int k = 1;
+        while (k < 8 && ((newW >> k) != prevW_ || (newH >> k) != prevH_)) ++k;
+        if (k == 8 || !rescalePrevious(newW >> (k - 1), newH >> (k - 1))) return false;
+    }
+    return prevW_ == newW && prevH_ == newH;
+}
+
+bool FrontEnd::rescalePrevious(int newW, int newH) {
+    if (!havePrev_ || prev_.levels < 1) return false;
+    const bool smaller = newW == prevW_ / 2 && newH == prevH_ / 2;
+    const bool larger = prevW_ == newW / 2 && prevH_ == newH / 2;
+    if (!smaller && !larger) return false;
+    if (smaller) {
+        // The previous level 1 is exactly the new size's level 0 (2x2 boxes of r x r boxes are
+        // 2r x 2r boxes): shift the pyramid down a level.
+        if (prev_.levels < 2) return false;
+        for (int l = 0; l + 1 < prev_.levels; ++l) prev_.level[l].swap(prev_.level[l + 1]);
+        --prev_.levels;
+        for (int i = 0; i < nt_; ++i) { tracks_[i].x *= 0.5; tracks_[i].y *= 0.5; }
+    } else {
+        // Shift up a level and resample the old level 0 at twice the size (bilinear) for the new
+        // finest level: one image of slightly softer tracking, no track lost.
+        if (prev_.levels >= Pyramid::kMaxLevels) prev_.levels = Pyramid::kMaxLevels - 1;
+        for (int l = prev_.levels; l >= 1; --l) prev_.level[l].swap(prev_.level[l - 1]);
+        ++prev_.levels;
+        const Plane &src = prev_.level[1];
+        Plane &dst = prev_.level[0];
+        if (!dst.resize(newW, newH)) return false;
+        for (int y = 0; y < newH; ++y) {
+            double fy = std::min(std::max(0.5 * (dbl(y) + 0.5) - 0.5, 0.0), dbl(src.h - 1));
+            int y0 = std::min(static_cast<int>(fy), src.h - 1), y1 = std::min(y0 + 1, src.h - 1);
+            float ay = static_cast<float>(fy - dbl(y0));
+            const float *r0 = src.px + long(y0) * src.w, *r1 = src.px + long(y1) * src.w;
+            float *o = dst.px + long(y) * newW;
+            for (int x = 0; x < newW; ++x) {
+                double fx = std::min(std::max(0.5 * (dbl(x) + 0.5) - 0.5, 0.0), dbl(src.w - 1));
+                int x0 = std::min(static_cast<int>(fx), src.w - 1), x1 = std::min(x0 + 1, src.w - 1);
+                float ax = static_cast<float>(fx - dbl(x0));
+                o[x] = (1 - ay) * ((1 - ax) * r0[x0] + ax * r0[x1]) + ay * ((1 - ax) * r1[x0] + ax * r1[x1]);
+            }
+        }
+        for (int i = 0; i < nt_; ++i) { tracks_[i].x *= 2.0; tracks_[i].y *= 2.0; }
+    }
+    // The reference patches were cut at the old size: they are renewed at the next image.
+    for (int i = 0; i < nt_; ++i) if (refs_ && tracks_[i].slot >= 0) refs_->t[tracks_[i].slot].R = 0;
+    prevW_ = newW;
+    prevH_ = newH;
+    return true;
 }
 
 double FrontEnd::measureNoise() const {
@@ -328,15 +472,24 @@ double FrontEnd::measureNoise() const {
     return dbl(kBins) / (0.3186 * 6.0);
 }
 
-bool FrontEnd::process(const FrontEndInput &in) {
-    if (!in.luma || in.width < 32 || in.height < 32 || in.stride < in.width) return false;
-    if (in.camera.width <= 0 || in.camera.height <= 0) return false;
+bool FrontEnd::process(const FrontEndInput &given) {
+    if (!given.luma || given.width < 32 || given.height < 32 || given.stride < given.width) return false;
+    if (given.camera.width <= 0 || given.camera.height <= 0) return false;
     if (!refs_) {
         refs_ = new (std::nothrow) RefTemplates();
         if (!refs_) return false;
         for (bool &u : refs_->used) u = false;
     }
-    if (havePrev_ && (in.width != prevW_ || in.height != prevH_)) {
+    // The working image: the given one box-reduced by the budget's power of two (never under 32
+    // pixels). Everything below works on it; positions go back to the camera's pixels by the
+    // whole reduction between the camera's size and the working size.
+    int r = 1;
+    while (r < given.reduction && given.width / (2 * r) >= 32 && given.height / (2 * r) >= 32) r *= 2;
+    reduction_ = r;
+    FrontEndInput in = given;
+    in.width = given.width / r;
+    in.height = given.height / r;
+    if (havePrev_ && (in.width != prevW_ || in.height != prevH_) && !rescaleTo(in.width, in.height)) {
         // A new image size starts the tracks over.
         havePrev_ = false;
         for (int i = 0; i < nt_; ++i) freeSlot(tracks_[i].slot);
@@ -346,6 +499,7 @@ bool FrontEnd::process(const FrontEndInput &in) {
     ++stats_.images;
     stats_.image_width = in.width;
     stats_.image_height = in.height;
+    stats_.reduction = r;
     stats_.tracked = stats_.detected = 0;
     stats_.lost_view = stats_.lost_klt = stats_.lost_backward = stats_.lost_photometric = stats_.lost_geometry = 0;
     stats_.gyro_rotation_rad = 0;
