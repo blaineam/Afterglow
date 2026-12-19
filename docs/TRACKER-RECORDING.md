@@ -38,7 +38,7 @@ Never recorded: your name, Apple ID or any account, the device serial number, UD
 
 Settings > Recordings > **Send** opens a sheet on the phone's screen: one picture from the recording if it has images, what is inside, and an optional note. **Continue** opens the system share sheet with ONE zip file. You choose where it goes (Mail, AirDrop, Files, anything else) or you cancel. The zip holds `manifest.json` (open it to see exactly what is inside), `trace.jsonl`, `health.jsonl` and, only if you included them, `trace-cam0/` with the pictures.
 
-The app makes no network connection for any of this: no upload, no analytics, no server address, nothing automatic. `app/Packages/AfterglowPoseSeam/Sources/AfterglowPoseSeam/DeveloperContact.swift` holds the one place a developer mail address can be set; it is empty (a TODO for the owner), and while it is empty only the plain share sheet is offered. When it is set, a **Send to developer** row prefills a mail, which you still have to send yourself.
+The app makes no network connection for any of this: no upload, no analytics, no server address, nothing automatic. `app/Packages/AfterglowPoseSeam/Sources/AfterglowPoseSeam/DeveloperContact.swift` holds the one place a developer mail address can be set; it is set to the developer's mailbox, and a **Send to developer** row prefills a mail to it, which you still have to send yourself. You can also use the plain share sheet to send it anywhere else.
 
 `PrivacyInfo.xcprivacy` is unchanged: the app collects nothing; a file only leaves the phone when you hand it to the share sheet.
 

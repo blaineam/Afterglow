@@ -81,9 +81,11 @@ final class TrackerRecordingRulesTests: XCTestCase {
         }
     }
 
-    func testNoDeveloperAddressIsInventedAndThePlainShareSheetIsTheFallback() {
-        XCTAssertNil(DeveloperContact.address, "left as a TODO for the owner: no address is made up")
-        let none = DeveloperContact.offer(archiveBytes: 1_000)
+    func testDeveloperAddressIsConfiguredAndThePlainShareSheetIsTheFallbackWithoutOne() {
+        XCTAssertEqual(DeveloperContact.address, "apps@wemiller.com", "the one place the address is set")
+        XCTAssertNotNil(DeveloperContact.resolved(), "the configured address has the shape of one")
+        XCTAssertTrue(DeveloperContact.offer(archiveBytes: 1_000).sendToDeveloper)
+        let none = DeveloperContact.offer(archiveBytes: 1_000, address: nil)
         XCTAssertFalse(none.sendToDeveloper)
         XCTAssertFalse(none.composeWithAttachment)
         XCTAssertNil(DeveloperContact.resolved(nil))

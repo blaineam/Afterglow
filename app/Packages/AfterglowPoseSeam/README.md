@@ -28,7 +28,7 @@ zsh Tools/test_pose_seam.sh     # 75 tests, about 50 s (the replay tests render 
 | `RecordingManifest`, `RecordingMeta` | The small human-readable `manifest.json` of an archive, built only from an allow-listed set of keys (no account, name, serial, location or network field exists), with the recording day (no time of day), phone model class, OS and app version, an optional note. |
 | `PanelTextFit` | Greedy line-count estimate for a settings note at a given type size and width, so the panel gives each note the lines it needs at full size; `Tools/check_settings_text_fit.py` runs the same arithmetic over every language. |
 | `StoredZip` | A zip of stored entries, written (streaming, so a large recording never sits in memory) and read in pure Swift, with safe entry names, CRC checks and no timestamps; the Mac's `unzip` reads it (tested). |
-| `DeveloperContact` | The ONE place a developer mail address may be set; it is a nil TODO constant (nothing invented). With it nil the app offers only the plain share sheet. |
+| `DeveloperContact` | The ONE place a developer mail address may be set; it holds the developer's mailbox. If it were nil the app would offer only the plain share sheet. |
 
 ## Conventions (axis definitions, not measurements)
 
@@ -45,7 +45,7 @@ App-side tests in `app/AfterglowTests/PoseSourceSettingsTests.swift` (launch opt
 
 ## Not done
 
-- The in-app tracker recording (Settings > Own tracker options) is built and compiled, and its rules, writer, store, archive and replay are tested on the host, but none of it has run on a phone or in the viewer: the Settings pages, the review and share sheets (phone screen), the recording pill, the mail composer path, the purge and temporary-folder sweep at launch, the Next paging of the details page, the two-press images switch and the lifecycle paths (background, kill, full disk) are unrun; the kill and full-disk logic is tested on the host only. No developer address is set (`DeveloperContact.address` is a TODO), so "Send to developer" is not offered yet.
+- The in-app tracker recording (Settings > Own tracker options) is built and compiled, and its rules, writer, store, archive and replay are tested on the host, but none of it has run on a phone or in the viewer: the Settings pages, the review and share sheets (phone screen), the recording pill, the mail composer path, the purge and temporary-folder sweep at launch, the Next paging of the details page, the two-press images switch and the lifecycle paths (background, kill, full disk) are unrun; the kill and full-disk logic is tested on the host only. "Send to developer" prefills a mail to the developer mailbox in `DeveloperContact.address`; that path is unrun on a device.
 
 - The image front-end (core/vio, ABI 5) now gets each frame's luma plane as the camera gives it (the core reduces it when its budget asks), but it is measured on rendered images only: nothing has run on a phone, so whether the core reaches good health there (and shows its 6DoF pose instead of the 3DoF attitude) is unknown. Switching the source while running stops one source and starts the other (the renderer's swap, as for the DoF switch); the switch itself is tested, the swap on a phone is not.
 - The neutral depth type (`HandImage.sceneDepth` as a `DepthFrame`) is not done: it changes the hand tracker, which another team owns right now.

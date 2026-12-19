@@ -3,12 +3,11 @@ import Foundation
 
 /// Where a person may send a tracker recording. The ONLY place an address is configured.
 ///
-/// TODO(owner): set `address` to the mailbox that should receive recordings. It is left unset on
-/// purpose (nothing is invented here). While it is nil the app offers only the plain system
-/// share sheet, and no "Send to developer" path exists. Nothing is ever sent automatically
+/// The mailbox that receives recordings (owner decision 2026-12-19). If it is ever nil the app
+/// offers only the plain system share sheet, and no "Send to developer" path exists. Nothing is ever sent automatically
 /// either way: the address only prefills a mail the person still has to send themselves.
 public enum DeveloperContact {
-    public static let address: String? = nil
+    public static let address: String? = "apps@wemiller.com"
 
     /// The subject and the opening of the mail body that "Send to developer" prefills.
     public static let subject = "Afterglow tracker recording"
