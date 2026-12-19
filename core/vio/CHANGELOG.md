@@ -1,5 +1,62 @@
 # Changelog: core/vio
 
+## 2026-12-19, stage C: review fixes (branch camtrack)
+
+No ABI change (still 5). All numbers synthetic (rendered images and the simulator on the macOS host); nothing has run on a phone.
+
+- 6DoF health, honesty:
+  - Scale counts as known only from its own sigma (under 5%). The extra rule "sigma times distance travelled under 1 cm" let a seated run whose scale was 50 to 60% off say "good", and it is gone.
+  - The scale-drift check now compares the scale with every sample of a 3 s window (one every 250 ms), not with one sample from a few seconds earlier.
+  - "Blind" (most of the map far beyond where it was) is now measured against a running log-median depth of the trusted map (10 s time constant, updated only while good), not the depth at alignment. The trigger is 3 times that depth (was 20 times the alignment depth). Blind is degraded, and blind for 5 s is lost (was 2 s).
+  - A restart from a non-finite state forgets the last good position and the anchor.
+  - When the start-up fit frees the lever arm (F test), its variance afterwards is widened by the fitted value squared, so the filter does not hold the fitted value as exact.
+- Front-end:
+  - Two-point RANSAC: when rotation alone wins the 0.9 rule, the points it rejected get a second RANSAC among themselves. If at least 3 of them, and at least half, agree on a translation and 80% agree on its sign (cheirality), they are kept. A near-field minority with real parallax used to be thrown away as outliers.
+  - With 2 to 7 tracks and a gyro rotation, a track whose pure-rotation residual is over max(the largest threshold, 3 times the median) is dropped. Before, nothing was checked below 8 tracks.
+  - A track is refined against its reference whenever the reference has a radius (was only when it equalled the current window, which a pressure step made dead).
+  - The noise estimate restarts on any change of image size.
+- `ag_push_image` and the gyro prediction:
+  - The prediction is refused when the interval starts before the oldest gyro sample kept (a pause longer than the history), or ends more than max(4 IMU periods, 0.1 s) after the newest one. Before, it was integrated across the gap with the held rate.
+  - A refused image still gives the filter the frame's timing (as a frame with no tracks), returns `AG_ERR_VALUE`, and ends the capture chain, so the next interval is not measured across the refused frame.
+  - The frame cost is reported per image (a frame the divisor skipped carries the flag).
+- Budget:
+  - An image wider than 1280 starts halved until it is not (1920 starts at 960) before any cost is measured.
+  - The per-image cost average gains 0.2 per divisor step, and its target is the time available per frame. It was that time times the divisor, which let the cost run over by the divisor.
+  - Settling counts one period per report.
+  - The divisor is given back only when cost times d/(d-1) fits in 60% of the time available.
+- Found and fixed during this stage: my first version of the gap rule (4 IMU periods alone) refused the gyro prediction on most frames at a high IMU rate, because the camera-to-IMU offset is tens of milliseconds. Walking tracks on held-out seeds shrank from 27 to 4 images at the median. The 0.1 s floor fixed it (the same runs are bit-identical to stage B again), and a test covers it.
+- Simulator and scorer:
+  - 4 new image scenarios (11 in all): seated and fast turns with rolling shutter, fast turns in dim light (exposure half to all of the frame period, shot noise times 4, read noise times 2), and a 20 s seated run on a 1920-wide plane with padded rows whose budget is driven by a modelled cost.
+  - Unseen seeds 301 to 310 (`--unseen`).
+  - Front-end errors are in pixels of a 640-wide image so that sizes compare. The error and outlier metrics are gated only with at least 50 observations.
+  - Features per image and median track length are now gated, higher is better.
+  - The true noise is per image (shot and read noise at the image's mean grey).
+  - New metrics: whole-run ATE (from the first start-up on, holding the last position through restarts) and good-run ATE (a run reported good at least half the time). The image gate has an absolute ceiling, 0.30 m good-run ATE on every run, so a baseline cannot lock in a metres-off "good" run.
+  - The family table shows both scale metrics with their run counts, the share under 3%, unscored time and the good runs.
+- Tests: 3 new:
+  - A near-field parallax minority of 5, 8 and 10 in 100 survives RANSAC while planted wrong matches do not.
+  - Cost is counted per image, and a 1920-wide padded image starts reduced to 960.
+  - No gyro prediction across a pause longer than the history or after a long gap, but held across 40 ms.
+  - 79 tests. `Tools/test_vio_core.sh --cmake` exit 0, with 5 gates (the feature-track image gate is new).
+- Baselines rewritten: `vio-6dof-baseline.json` and `vio-image-baseline.json`, plus `vio-image-features-baseline.json` (new: `vio_score.sh` already pointed at it, but it did not exist). Gated metrics that got worse, with the reasons:
+  - 6DoF sweep (feature tracks): start-up time and unscored share went up in 14 scenario rows (seated median 6.3 to 18.3 s), because scale now has to be known from its own sigma, which is the honesty fix above. `vio_room_still` never initialises in 5 of 5 seeds (was 4): with no motion, scale cannot be observed, so its other metrics are no longer measured. Low texture never initialises in 2 of 5 (was 1). Rolling shutter's worst ATE went from 0.99 to 1.21 m (its runs still diverge, see Not done). Yaw drift, yaw end and tilt got worse on a few worst-case rows (standing, thermal, fast turns at the median, 0.45 to 1.25 deg/min), over a scored window that now starts later. Extrinsic position worst got worse in low texture (8.9 to 15.7 cm). ATE got better in 13 rows and worse in 2.
+  - Image suite (seeds 1 to 3): start-up time and unscored share went up for the same reason (seated 15.5 to 20.7 s; fast turns median unscored 44 to 100%, because two of its three seeds now never initialise. One of them was the 51 cm run that was "good" 43% of the time at a scale 63 times off).
+  - Seated with hands, seed 1: ATE 0.38 to 6.2 m over the 3 poses it scored, with 0% good. It never claims good, and the run stays in the gate to catch it ever doing so.
+  - Front-end outliers went up at small values (seated 0.02 to 0.06%, low texture 1.1 to 3.3%). Part of this is the units change (a 3 px outlier threshold at 640 wide is stricter on small images). Part is the rescued near-field points.
+  - Error medians went up on 5 worst-case rows and down on 9, also from the units change.
+  - Far scale error went up at the median (15.1 to 17.2%).
+- Measured (README, "Stage C"; the 7 shared scenarios, stage B against stage C; held-out, fresh and unseen run once at the end):
+  - Worst ATE of a run reported good half the time: tuning 65 to 34 cm, held-out 126 to 43 cm, fresh 67 to 37 cm, unseen 46 to 28 cm.
+  - Such runs over 10 cm off: 20 to 15, and outside walking 7 to 2.
+  - Median scale error (estimate fitted to truth): tuning 6.0 to 6.9%, held-out 5.3 to 5.2%, fresh 6.8 to 5.8%, unseen 9.0 to 7.2%, **still over the 3% target**.
+  - Start-up is slower, and 1 or 2 more runs per set never initialise.
+  - The 4 new scenarios are poor (rolling shutter mostly never starts; dim fast turns 25 to 81 cm with good under 1%), but only 1 of their 120 runs says good while 10 cm off.
+- Review findings not changed, with reasons:
+  - A half-pixel offset in the camera-from-working-image mapping and the rescale: pixel centres are at i+0.5 with edges at integers, so `x_cam = r * x_work` is exact for a box reduction by r. The renderer uses the same convention, and the box-mean test checks it.
+  - The pixel-noise bounds' scale clamp `max(1, w/640)`: kept on purpose, so an image under 640 wide never gets tighter bounds than a 640-wide one. Now documented.
+  - The renderer is photometrically ideal and its noise is white per pixel (a phone's is spatially correlated after demosaicing and noise reduction): listed as limits. The noise measurement is checked against the white-noise model only.
+  - The front-end's stack use (fixed arrays per call): noted, not measured on a phone thread.
+
 ## 2026-12-19, stage B (end to end from pixels; branch camtrack)
 
 - ABI 5: `ag_frontend_stats.reserved` is now `reduction`, the power of two the front-end reduced the image by. `ag_push_image` takes the plane as the camera gives it (any size, any row stride); the budget controller reduces it by 2, 4 or 8 only when the measured frame cost asks, from images 1280 wide or more first, then features, then down to 640 and never under 320 wide, then the update rate; it gives the image back in the reverse order. The box reduction reads the 8-bit rows directly (no full-size copy), tracks carry across a change of reduction (a factor of 2 per step, several steps at once if asked). The golden replay header carries the new ABI number; no pose changed.

@@ -14,9 +14,12 @@ zsh "$P/Tools/vio_score.sh" check || exit 1
 zsh "$P/Tools/vio_score.sh" check --tracker rotation --jobs 4 || exit 1
 # The 6DoF tracker's sweep: 60 one-minute runs (about 15 s of wall clock).
 zsh "$P/Tools/vio_score.sh" check --tracker vio --jobs 4 || exit 1
-# The image suite: rendered images through the core's front-end into the 6DoF filter, 7 scenarios
-# x 3 seeds x 30 s (about 3 min of wall clock; the renderer is most of it).
+# The image suite: rendered images through the core's front-end into the 6DoF filter, 11 scenarios
+# x 3 seeds x 20 to 30 s (about 4 min of wall clock; the renderer is most of it), with absolute
+# ceilings on top of the baseline.
 zsh "$P/Tools/vio_score.sh" check --tracker vio --images --seeds 1,2,3 --jobs 4 || exit 1
+# The same runs fed the simulator's feature tracks: the filter alone, without the front-end.
+zsh "$P/Tools/vio_score.sh" check --tracker vio --images --features --seeds 1,2,3 --jobs 4 || exit 1
 if [[ "${1:-}" == "--cmake" ]]; then
     cmake -S . -B "$SCRATCH/cmake" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build "$SCRATCH/cmake" || exit 1
 fi

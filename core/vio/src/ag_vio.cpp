@@ -24,8 +24,11 @@ struct ag_vio {
     int64_t lastFrameT = 0;
     bool haveFrame = false;
     // The last frame pushed ran the filter: the next cost report is that frame's. A frame the
-    // budget skipped costs nothing worth averaging in.
+    // budget skipped costs nothing worth averaging in (feature tracks). With images the
+    // front-end runs on every image, skipped or not: every image's cost is reported and the
+    // budget compares the average per image with one frame's share (imageCost).
     bool costPending = false;
+    bool imageCost = false;
     // The frame interval the device delivers when it keeps up: the shortest recent median,
     // relaxing towards the current one over kNominalTauS. When the device falls behind and
     // drops every other frame the delivered interval doubles, but the time a frame may take
@@ -82,6 +85,7 @@ void resetState(ag_vio *h) {
     h->lastFrameT = 0;
     h->haveFrame = false;
     h->costPending = false;
+    h->imageCost = false;
     h->nominalPeriodS = 0;
     h->rejected = 0;
     h->frontEnd.reset();
@@ -137,12 +141,26 @@ void predictionModel(const ag_vio *h, double *td, ag::Vec3 *bias, ag::Quat *qic,
 }
 
 // The gyro's rotation imu(t1)-from-imu(t0) (t0 < t1, IMU clock), bias removed: midpoint steps
-// between samples, the rate held at the ends where samples are missing. False with no samples.
+// between samples, the rate held past the newest sample for a few of the IMU's own measured
+// periods (an image may arrive just before the samples that cover it). False (no prediction)
+// with no samples, when t1 is not after t0, when t0 is older than the oldest sample kept (a
+// pause longer than the ring, e.g. the app in the background) or when the newest sample is too
+// far behind t1: a guess across a gap is worse than none.
+// The longest the newest gyro rate is held past the last sample (see gyroRotation).
+constexpr int64_t kGyroHoldNs = 100000000;
+
 bool gyroRotation(const ag_vio *h, int64_t t0, int64_t t1, ag::Vec3 bias, ag::Quat *out) {
     *out = ag::Quat{};
-    if (h->gyroCount == 0 || t1 <= t0) return h->gyroCount > 0;
+    if (h->gyroCount == 0 || t1 <= t0) return false;
     const int n = h->gyroCount, oldest = (h->gyroHead - n + ag_vio::kGyroRing) % ag_vio::kGyroRing;
     auto at = [&](int k) { return (oldest + k) % ag_vio::kGyroRing; };
+    if (t0 < h->gyroT[at(0)]) return false;
+    // The newest rate is held past the last sample only across a short gap: the capture time
+    // may run ahead of the IMU by the camera-to-IMU offset and delivery (tens of milliseconds,
+    // so 4 IMU periods alone refuse most frames at a high IMU rate), not across a pause.
+    const double imuPeriod = h->imuRate.periodS();
+    const int64_t hold = std::max<int64_t>(int64_t(std::llround(4.0 * std::max(0.0, imuPeriod) * 1e9)), kGyroHoldNs);
+    if (t1 - h->gyroT[at(n - 1)] > hold) return false;
     // The rate at time t: linear between samples, held outside.
     auto rate = [&](int64_t t) {
         if (t <= h->gyroT[at(0)]) return h->gyroW[at(0)] - bias;
@@ -235,7 +253,7 @@ int ag_push_features(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t count
     if (rc != AG_OK) return rc;
     if (h->config.tracker == AG_TRACKER_DEAD_RECKONING) { h->costPending = true; return rc; }
     // The budget controller decides how many features are used and on which frames.
-    if (h->frames++ % std::max(1, h->budget.divisor()) != 0) { h->costPending = false; return AG_OK; }
+    if (h->frames++ % std::max(1, h->budget.divisor()) != 0) { h->costPending = h->imageCost; return AG_OK; }
     h->costPending = true;
     if (h->config.tracker == AG_TRACKER_ROTATION) h->rotation.pushFrame(t_ns, count, features, h->budget.features());
     else h->vio.pushFrame(t_ns, count, features, landmarkBudget(h));
@@ -268,7 +286,17 @@ int ag_push_image(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t width, i
     in.reduction = h->budget.reduction();
     in.targetFeatures = h->budget.features();
     in.pressure = h->budget.divisor() > 1 ? 2 : h->budget.features() <= h->config.min_features ? 1 : 0;
-    if (!h->frontEnd.process(in)) { ++h->rejected; return AG_ERR_VALUE; }
+    // Everything ag_push_features could refuse was checked above (time, exposure; the front-end's
+    // positions are finite), so the front-end's state never runs ahead of the filter's.
+    h->imageCost = true;
+    if (!h->frontEnd.process(in)) {
+        // The image could not be used (an allocation failed): the frame's timing still counts,
+        // as a frame with no tracks, and the gyro's prediction starts over at the next image.
+        ++h->rejected;
+        h->haveCapture = false;
+        int rc = ag_push_features(h, t_ns, exposure_ns, 0, nullptr);
+        return rc == AG_OK ? AG_ERR_VALUE : rc;
+    }
     h->lastCaptureNs = capture;
     h->haveCapture = true;
     return ag_push_features(h, t_ns, exposure_ns, h->frontEnd.count(), h->frontEnd.out());
@@ -282,10 +310,11 @@ int ag_set_thermal(ag_vio *h, int32_t level) {
 
 int ag_report_frame_cost(ag_vio *h, int64_t cost_ns) {
     if (!h || cost_ns < 0) return AG_ERR_ARGUMENT;
-    // Only the cost of a frame that ran the filter, once.
+    // Feature tracks: only the cost of a frame that ran the filter, once. Images: every image's
+    // (the front-end ran on each), averaged per image.
     if (!h->costPending) return AG_OK;
     h->costPending = false;
-    h->budget.report(double(cost_ns) * 1e-9, h->nominalPeriodS);
+    h->budget.report(double(cost_ns) * 1e-9, h->nominalPeriodS, h->imageCost);
     return AG_OK;
 }
 

@@ -1,6 +1,7 @@
 // The scored suite: named scenarios, each run over several seeds (so several random devices),
 // a baseline file and the regression check.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import AGVio
 import Foundation
 
 public struct Scenario: Sendable {
@@ -11,12 +12,17 @@ public struct Scenario: Sendable {
     public var rollingShutter = false
     public var thermalRamp = false
     public var hands = false
+    public var dim = false
+    public var phonePlane = false
+    public var modelledCost = false
     public var what: String
 
     public func config(seed: UInt64, index: Int, duration: Double? = nil) -> SimConfig {
         // Each scenario gets its own devices for the same seed list.
-        SimConfig(scene: scene, motion: motion, duration: duration ?? self.duration, seed: seed &* 1000 &+ UInt64(index),
-                  rollingShutter: rollingShutter, thermalRamp: thermalRamp, hands: hands, name: name)
+        var c = SimConfig(scene: scene, motion: motion, duration: duration ?? self.duration, seed: seed &* 1000 &+ UInt64(index),
+                          rollingShutter: rollingShutter, thermalRamp: thermalRamp, hands: hands, name: name)
+        c.dim = dim; c.phonePlane = phonePlane; c.modelledCost = modelledCost
+        return c
     }
 }
 
@@ -81,12 +87,21 @@ public enum Suite {
         Scenario(name: "img_lowtexture_seated", scene: .lowTexture, motion: .seatedLook, duration: 30, what: "faint walls, one textured patch, a few marks"),
         Scenario(name: "img_far_standing", scene: .far, motion: .standingSway, duration: 30, what: "ground and facades 8 to 30 m away"),
         Scenario(name: "img_room_seated_hands", scene: .room, motion: .seatedLook, duration: 30, hands: true, what: "seated, two hands in front of the camera hiding the room"),
+        // Since stage C: what every phone camera has and the first seven do not.
+        Scenario(name: "img_room_seated_rolling", scene: .room, motion: .seatedLook, duration: 30, rollingShutter: true, what: "seated, rolling shutter of 5 to 30 ms (not modelled by the tracker)"),
+        Scenario(name: "img_room_fast_turns_rolling", scene: .room, motion: .fastTurns, duration: 30, rollingShutter: true, what: "head turns at 150 to 300 deg/s, rolling shutter of 5 to 30 ms"),
+        Scenario(name: "img_room_fast_turns_dim", scene: .room, motion: .fastTurns, duration: 30, dim: true, what: "head turns in a dim room: exposure half to all of the frame interval, more noise"),
+        Scenario(name: "img_room_seated_phone", scene: .room, motion: .seatedLook, duration: 20, rollingShutter: true, thermalRamp: true, phonePlane: true, modelledCost: true,
+                 what: "the phone's path: 1920-wide plane, padded stride, rolling shutter, thermal ramp, modelled cost (budget ladder)"),
     ]
     /// The scenario families the end-to-end table is reported by.
     public static let imageFamilies: [(family: String, scenarios: [String])] = [
         ("seated", ["img_room_seated", "img_room_seated_hands"]), ("standing", ["img_room_standing"]), ("turns", ["img_room_fast_turns"]),
         ("walk", ["img_room_walk"]), ("low texture", ["img_lowtexture_seated"]), ("far", ["img_far_standing"]),
+        ("rolling", ["img_room_seated_rolling", "img_room_fast_turns_rolling"]), ("dim turns", ["img_room_fast_turns_dim"]), ("phone plane", ["img_room_seated_phone"]),
     ]
+    /// The families of the first seven image scenarios (the stage B before/after comparison).
+    public static let imageFamiliesStageB = 6
     static let imageIndexBase = 300
     /// The scenarios the plan's M3 targets are counted on.
     public static let vioSeated = ["vio_room_seated", "vio_room_seated_hands", "vio_near_seated", "vio_room_seated_thermal"]
@@ -100,12 +115,15 @@ public enum Suite {
     }
 
     public static let defaultSeeds: [UInt64] = [1, 2, 3, 4, 5]
-    /// Seeds kept out of the baseline. Not a clean held-out set any more: stages 2 and 3 looked
-    /// at them when deciding on changes (README, "held-out" numbers).
+    /// Seeds kept out of the baseline. Not a clean held-out set: stages 2, 3, 5 and B looked at
+    /// them when deciding on changes (README, "held-out" numbers). Seen.
     public static let heldOutSeeds: [UInt64] = [101, 102, 103, 104, 105]
-    /// Seeds no one has tuned on: run them only to report a result, never to choose a change.
-    /// First run on 2026-12-18 after the review fixes; from then on they are as used as the others.
+    /// First run on 2026-12-18 (stage A); their failures were seen before stage B's changes were
+    /// designed, so from stage B on they are as used as the others. Seen.
     public static let freshSeeds: [UInt64] = [201, 202, 203, 204, 205, 206, 207, 208, 209, 210]
+    /// Seeds no change was designed on: drawn for stage C (2026-12-19) and run only at its end,
+    /// once, to report. From then on they are as used as the others.
+    public static let unseenSeeds: [UInt64] = [301, 302, 303, 304, 305, 306, 307, 308, 309, 310]
 
     public struct Row: Sendable {
         public var scenario: String
@@ -121,7 +139,7 @@ public enum Suite {
             return names.map { n in
                 let s = values[n]!.sorted()
                 if Row.summed.contains(n) { let t = s.reduce(0, +); return (n, t, t) }
-                return (n, s[s.count / 2], s[s.count - 1])
+                return (n, s[s.count / 2], Suite.higherIsBetter.contains(n) ? s[0] : s[s.count - 1])
             }
         }
         public var runtimeUs: Double? {
@@ -157,13 +175,14 @@ public enum Suite {
             guard let r = Replay.runImages(sim.trace, tracker: tracker, measureRuntime: measureRuntime,
                                            image: { i, f in renderer.render(frame: i, stamp: f.t, exposureNs: f.exposure) },
                                            observe: { i, img, t in
-                                               rec.record(frame: i, tracker: t)
+                                               rec.record(frame: i, tracker: t, image: img)
                                                if let shadow {
                                                    while shadowImu < imu.count && imu[shadowImu].t <= img.t { shadow.push(imu[shadowImu]); shadowImu += 1 }
                                                    spent += clock.measure { shadow.push(img) }
                                                    timedImages += 1
                                                }
-                                           }) else { return nil }
+                                           },
+                                           cost: sim.config.modelledCost ? { _, t in modelledCostNs(t.frontEndStats, landmarks: t.calibration.featureBudget / 4) } : nil) else { return nil }
             var m = Scorer.score(r, groundTruth: sim.trace.groundTruth, truth: sim.trace.header.truth,
                                  reportedCamera: sim.trace.header.camera, reportedExtrinsic: sim.trace.header.imuFromCamera)
             m.frontEnd = rec.metrics()
@@ -176,6 +195,17 @@ public enum Suite {
         guard let r = Replay.run(sim.trace, tracker: tracker, measureRuntime: measureRuntime) else { return nil }
         return Scorer.score(r, groundTruth: sim.trace.groundTruth, truth: sim.trace.header.truth,
                             reportedCamera: sim.trace.header.camera, reportedExtrinsic: sim.trace.header.imuFromCamera)
+    }
+
+    /// The cost of one image the image suite reports to the core when a scenario asks for it
+    /// (`modelledCost`): 5 ns a working pixel, 12 us a track, and the filter's update growing
+    /// with the square of its landmarks (0.25 us each squared). Deterministic, so the gate stays
+    /// repeatable; chosen so a 1920-wide plane does not fit a 60 Hz share at nominal and the
+    /// ladder must act as the thermal level rises. A model, not a measurement of any phone.
+    public static func modelledCostNs(_ s: ag_frontend_stats, landmarks: Int) -> Int64 {
+        let px = Double(s.image_width) * Double(s.image_height)
+        let lm = Double(max(0, landmarks))
+        return Int64((5 * px + 12_000 * Double(s.features) + 250 * lm * lm).rounded())
     }
 
     /// Every scenario of the tracker's suite over the seeds. `jobs` runs that many simulations
@@ -232,6 +262,17 @@ public enum Suite {
         return out + "  }\n}\n"
     }
 
+    /// Gated metrics where more is better (the worst over seeds is the smallest): a front-end
+    /// that tracks fewer points, or for less long, must not pass for a better one.
+    public static let higherIsBetter: Set<String> = ["feFeaturesPerImage", "feTrackLenMedian"]
+
+    /// Absolute ceilings of the image suite, on every run (not relative to a baseline, so a
+    /// baseline cannot lock a failure in): a run the tracker reported good for at least half its
+    /// poses may not be further off than this. 0.30 m: the walking runs sit at 0.10 to 0.19 m
+    /// while reported good (measured 2026-12-19); the ceiling is there to stop the metres-off
+    /// runs that said "good" (0.67 to 8.4 m before stage B's honesty checks) coming back.
+    public static let imageCeilings: [String: Double] = ["goodRunAteM": 0.30]
+
     /// Slack on top of the 5%: a floor below which a change is noise, per metric.
     static func floor(_ metric: String) -> Double {
         switch metric {
@@ -239,13 +280,15 @@ public enum Suite {
         case "lossCount", "neverInitialisedRuns": return 0
         case "unscoredPct", "ateVsConstPct": return 0.1
         case "initS": return 1e-3
+        case "feFeaturesPerImage", "feTrackLenMedian": return 0.5
         default: return 1e-3
         }
     }
 
     /// Every way the rows are worse than the baseline: a gated metric's median or worst over 5%
     /// (plus the floor) above it, a metric or scenario that disappeared, or different seeds.
-    public static func regressions(_ rows: [Row], against baselineText: String, tracker: TrackerKind, seeds: [UInt64], tolerance: Double = 0.05) -> [String] {
+    public static func regressions(_ rows: [Row], against baselineText: String, tracker: TrackerKind, seeds: [UInt64], tolerance: Double = 0.05,
+                                   ceilings: [String: Double] = [:]) -> [String] {
         guard let b = JSON.parse(Substring(baselineText)), b["format"]?.string == baselineFormat, case .object(let scen)? = b["scenarios"] else {
             return ["the baseline is not an \(baselineFormat) file"]
         }
@@ -260,8 +303,19 @@ public enum Suite {
             for name in base.keys.sorted() where !now.contains(where: { $0.name == name }) { bad.append("\(r.scenario) \(name): in the baseline but no longer measured") }
             for m in now {
                 guard let bm = base[m.name]?["median"]?.double, let bw = base[m.name]?["worst"]?.double else { continue }
+                if higherIsBetter.contains(m.name) {
+                    if m.median < bm * (1 - tolerance) - floor(m.name) { bad.append("\(r.scenario) \(m.name) median: \(fmt(m.median)) vs baseline \(fmt(bm)) (higher is better)") }
+                    if m.worst < bw * (1 - tolerance) - floor(m.name) { bad.append("\(r.scenario) \(m.name) worst: \(fmt(m.worst)) vs baseline \(fmt(bw)) (higher is better)") }
+                    continue
+                }
                 if m.median > bm * (1 + tolerance) + floor(m.name) { bad.append("\(r.scenario) \(m.name) median: \(fmt(m.median)) vs baseline \(fmt(bm))") }
                 if m.worst > bw * (1 + tolerance) + floor(m.name) { bad.append("\(r.scenario) \(m.name) worst: \(fmt(m.worst)) vs baseline \(fmt(bw))") }
+            }
+            for (k, run) in r.runs.enumerated() {
+                for (name, v) in run.gated {
+                    guard let c = ceilings[name], v > c else { continue }
+                    bad.append("\(r.scenario) seed \(k < seeds.count ? String(seeds[k]) : "?") \(name): \(fmt(v)) over the absolute ceiling \(fmt(c))")
+                }
             }
         }
         return bad
@@ -296,10 +350,14 @@ public enum Suite {
         return lines.map { l in l.enumerated().map { $0.element.padding(toLength: widths[$0.offset], withPad: " ", startingAt: 0) }.joined(separator: "  ") }.joined(separator: "\n") + "\n"
     }
 
-    /// The end-to-end summary by scenario family (image suite): median over every run of the
-    /// family. A run that never initialised counts as an infinite ATE.
+    /// The end-to-end summary by scenario family (image suite): medians over every run of the
+    /// family. A run that never initialised counts as an infinite ATE. Both scale metrics, each
+    /// with the number of runs that have one (a run that never initialised, or whose true path
+    /// spread 2 cm or less, has none); "under 3%" counts the runs without one as misses. "good
+    /// worst" is the largest ATE of a run reported good at least half the time.
     public static func familyTable(_ rows: [Row]) -> String {
-        var lines = [["family", "runs", "ATE cm", "ATE/still %", "scale %", "RPE1s cm", "losses", "no init", "unscored %", "init s"]]
+        var lines = [["family", "runs", "ATE cm", "whole-run ATE cm", "ATE/still %", "scale % [n]", "scale est-on-truth % [n]", "under 3% (est-on-truth)",
+                      "RPE1s cm", "losses", "no init", "unscored % med (worst)", "good % med", "good worst ATE cm", "init s"]]
         func med(_ v: [Double]) -> String {
             guard !v.isEmpty else { return "-" }
             let s = v.sorted(); let m = s[s.count / 2]
@@ -308,9 +366,16 @@ public enum Suite {
         for fam in imageFamilies {
             let runs = rows.filter { fam.scenarios.contains($0.scenario) }.flatMap(\.runs)
             guard !runs.isEmpty else { continue }
-            lines.append([fam.family, "\(runs.count)", med(runs.map { $0.initialised ? $0.ateM * 100 : .infinity }), med(runs.map { $0.ateVsConstPct ?? .infinity }),
-                          med(runs.compactMap(\.scaleErrorPct)), med(runs.filter(\.initialised).map { $0.rpeTransM * 100 }),
-                          "\(runs.map(\.lossCount).reduce(0, +))", "\(runs.filter { !$0.initialised }.count)", med(runs.map(\.unscoredPct)), med(runs.map(\.initS))])
+            let s1 = runs.compactMap(\.scaleErrorPct), s2 = runs.compactMap(\.motionScaleErrorPct)
+            let unscored = runs.map(\.unscoredPct).sorted()
+            let good = runs.filter { $0.initialised && $0.healthyFraction >= 0.5 }.map { $0.ateM * 100 }
+            lines.append([fam.family, "\(runs.count)", med(runs.map { $0.initialised ? $0.ateM * 100 : .infinity }),
+                          med(runs.map { ($0.wholeRunAteM ?? .infinity) * 100 }), med(runs.map { $0.ateVsConstPct ?? .infinity }),
+                          "\(med(s1)) [\(s1.count)]", "\(med(s2)) [\(s2.count)]", "\(s2.filter { $0 < 3 }.count) of \(runs.count)",
+                          med(runs.filter(\.initialised).map { $0.rpeTransM * 100 }),
+                          "\(runs.map(\.lossCount).reduce(0, +))", "\(runs.filter { !$0.initialised }.count)",
+                          String(format: "%.0f (%.0f)", unscored[unscored.count / 2], unscored.last ?? 0), med(runs.map { $0.healthyFraction * 100 }),
+                          good.isEmpty ? "-" : String(format: "%.1f", good.max()!), med(runs.map(\.initS))])
         }
         let widths = (0..<lines[0].count).map { c in lines.map { $0[c].count }.max()! }
         return lines.map { l in l.enumerated().map { $0.element.padding(toLength: widths[$0.offset], withPad: " ", startingAt: 0) }.joined(separator: "  ") }.joined(separator: "\n") + "\n"

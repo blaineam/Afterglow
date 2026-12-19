@@ -23,6 +23,8 @@ public struct Imaging: Equatable, Sendable {
     public var gainWalk: Double                  // per-image log sigma of the automatic gain's drift
     public var aeStepProbability: Double         // per image: the auto exposure jumps
     public var sky: Double
+    /// Bytes per row of the luma handed to the core (the width, or more for a padded plane).
+    public var stride: Int = 0
 
     /// The scale between the configured camera's pixels and the image's, per axis: an integer
     /// box reduction when the image is one (what a platform downscale gives), else the ratio.
@@ -33,17 +35,24 @@ public struct Imaging: Equatable, Sendable {
         return Double(cameraSize) / Double(imageSize)
     }
 
-    public static func random(seed: UInt64, device: Device) -> Imaging {
+    /// `phonePlane`: the image is the camera's full plane (its own size) with a padded row
+    /// stride, as the app hands the phone's luma. `dim`: twice the noise (a dim room's gain).
+    public static func random(seed: UInt64, device: Device, phonePlane: Bool = false, dim: Bool = false) -> Imaging {
         var r = SeededRNG(seed: seed, stream: 8)
         let cam = device.camera
-        let w = Int(r.logUniform(320, 1280).rounded())
+        let drawn = Int(r.logUniform(320, 1280).rounded())
+        let w = phonePlane ? cam.width : drawn
         let h = max(32, Int((Double(w) * Double(cam.height) / Double(cam.width)).rounded()))
         let sx = 1 / reduction(cam.width, w), sy = 1 / reduction(cam.height, h)
         let image = CameraIntrinsics(model: cam.model, width: w, height: h, fx: cam.fx * sx, fy: cam.fy * sy, cx: cam.cx * sx, cy: cam.cy * sy, dist: cam.dist)
-        return Imaging(width: w, height: h, camera: image,
-                       brightness: r.uniform(140, 260), shot: r.uniform(0.05, 0.6), read: r.uniform(0.5, 3.0),
-                       vignette: r.uniform(0.1, 0.45), gainWalk: r.uniform(0.005, 0.03), aeStepProbability: r.uniform(0, 0.02),
-                       sky: r.uniform(0.6, 0.95))
+        var im = Imaging(width: w, height: h, camera: image,
+                         brightness: r.uniform(140, 260), shot: r.uniform(0.05, 0.6), read: r.uniform(0.5, 3.0),
+                         vignette: r.uniform(0.1, 0.45), gainWalk: r.uniform(0.005, 0.03), aeStepProbability: r.uniform(0, 0.02),
+                         sky: r.uniform(0.6, 0.95))
+        // A padded plane: rows rounded up to 64 bytes and one block more (any padding must do).
+        im.stride = phonePlane ? (w + 63) / 64 * 64 + 64 : w
+        if dim { im.shot *= 4; im.read *= 2 }
+        return im
     }
 }
 
@@ -57,7 +66,7 @@ public final class ImageRenderer {
     let gains: [Double]
 
     public init?(_ run: SimRun, imaging: Imaging? = nil) {
-        let im = imaging ?? Imaging.random(seed: run.config.seed, device: run.device)
+        let im = imaging ?? Imaging.random(seed: run.config.seed, device: run.device, phonePlane: run.config.phonePlane, dim: run.config.dim)
         var cam = im.camera.abi
         guard let h = vr_create(&cam) else { return nil }
         self.handle = h
@@ -244,7 +253,12 @@ public final class ImageRenderer {
                 }
             }
         }
-        return ImageFrame(t: stamp, exposure: exposureNs, width: W, height: H, stride: W, luma: out)
+        let S = max(W, imaging.stride)
+        guard S > W else { return ImageFrame(t: stamp, exposure: exposureNs, width: W, height: H, stride: W, luma: out) }
+        // The padding holds bytes the core must never read as image (a fixed pattern).
+        var padded = [UInt8](repeating: 0xA5, count: S * H)
+        for y in 0..<H { padded.replaceSubrange((y * S)..<(y * S + W), with: out[(y * W)..<(y * W + W)]) }
+        return ImageFrame(t: stamp, exposure: exposureNs, width: W, height: H, stride: S, luma: padded)
     }
 
     // MARK: Ground truth of image points

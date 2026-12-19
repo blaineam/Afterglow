@@ -5,7 +5,7 @@ import VioSim
 
 let help = """
 vioeval <command> [--tracker dead-reckoning|rotation|vio] [--jobs N]
-  run [--seeds 1,2,3] [--heldout | --fresh] [--scenario name] [--duration S] [--runs]
+  run [--seeds 1,2,3] [--heldout | --fresh | --unseen] [--scenario name] [--duration S] [--runs]
                                                      the scorer's table: median (worst) over seeds; --runs lists every run
   inspect <scenario> [--seed N] [--duration S]       one run: heading error and the online estimates over time
                                                      (--tracker vio --images: a run of the image suite, from rendered pixels)
@@ -58,6 +58,7 @@ if let s = option("--seeds") {
 }
 if flag("--heldout") { seeds = Suite.heldOutSeeds }
 if flag("--fresh") { seeds = Suite.freshSeeds }
+if flag("--unseen") { seeds = Suite.unseenSeeds }
 var tracker = TrackerKind.deadReckoning
 if let t = option("--tracker") {
     guard let k = TrackerKind(rawValue: t) else { fail("--tracker wants one of: \(TrackerKind.allCases.map(\.rawValue).joined(separator: ", "))", 2) }
@@ -95,7 +96,7 @@ case "run":
         func f(_ x: Double?, _ digits: Int = 2) -> String { x.map { String(format: "%.\(digits)f", $0) } ?? "-" }
         for r in rows {
             for (k, m) in r.runs.enumerated() {
-                print("\(r.scenario) seed \(seeds[min(k, seeds.count - 1)]): ATE \(f(m.ateM * 100)) cm, scale \(f(m.scaleErrorPct)) % (estimate on truth \(f(m.motionScaleErrorPct)) %), RPE1s \(f(m.rpeTransM * 100)) cm \(f(m.rpeRotDeg)) deg, yaw end \(f(m.yawEndDeg)) deg, tilt \(f(m.tiltRmsDeg)) deg, td err \(f(m.tdErrorMs)) ms, losses \(m.lossCount), init \(f(m.initS)) s, unscored \(f(m.unscoredPct, 0)) %, ATE/still \(f(m.ateVsConstPct, 0)) %, good \(f(m.healthyFraction * 100, 0)) %, frames \(m.frames); lens \(f(m.cameraRmsStartPx)) -> \(f(m.cameraRmsPx)) px, focal \(f(m.focalErrorStartPct)) -> \(f(m.focalErrorPct)) %, mount \(f(m.extrinsicRotStartDeg)) -> \(f(m.extrinsicRotDeg)) deg, \(f(m.extrinsicPosStartCm)) -> \(f(m.extrinsicPosCm)) cm")
+                print("\(r.scenario) seed \(seeds[min(k, seeds.count - 1)]): ATE \(f(m.ateM * 100)) cm, scale \(f(m.scaleErrorPct)) % (estimate on truth \(f(m.motionScaleErrorPct)) %), RPE1s \(f(m.rpeTransM * 100)) cm \(f(m.rpeRotDeg)) deg, yaw end \(f(m.yawEndDeg)) deg, tilt \(f(m.tiltRmsDeg)) deg, td err \(f(m.tdErrorMs)) ms, losses \(m.lossCount), init \(f(m.initS)) s, unscored \(f(m.unscoredPct, 0)) %, ATE/still \(f(m.ateVsConstPct, 0)) %, good \(f(m.healthyFraction * 100, 0)) %, frames \(m.frames), whole-run ATE \(f(m.wholeRunAteM.map { $0 * 100 })) cm; lens \(f(m.cameraRmsStartPx)) -> \(f(m.cameraRmsPx)) px, focal \(f(m.focalErrorStartPct)) -> \(f(m.focalErrorPct)) %, mount \(f(m.extrinsicRotStartDeg)) -> \(f(m.extrinsicRotDeg)) deg, \(f(m.extrinsicPosStartCm)) -> \(f(m.extrinsicPosCm)) cm")
             }
         }
     } else if listRuns && !images {
@@ -120,7 +121,7 @@ case "run":
         for r in rows {
             for (k, m) in r.runs.enumerated() {
                 guard let fe = m.frontEnd else { continue }
-                print("\(r.scenario) seed \(seeds[min(k, seeds.count - 1)]): image \(fe.imageWidth)x\(fe.imageHeight), levels \(fe.levels), r \(fe.patchRadius), features \(f(fe.featuresPerImage, 0)), track length median \(f(fe.trackLengthMedian, 0)) mean \(f(fe.trackLengthMean, 0)), error median \(f(fe.errorMedianPx)) p90 \(f(fe.errorP90Px)) px, outliers \(f(fe.outlierPct, 1)) %, lost \(f(fe.lostPct, 1)) %, fast-turn lost \(f(fe.fastTurnLossPct, 1)) %, RANSAC removed \(f(fe.geometryRejectPct, 1)) %, lost by view/klt/fb/photo/geom \(fe.lostByReasonPct.map { String(format: "%.2f", $0) }.joined(separator: "/")) %, noise \(f(fe.noiseSigma)) (true \(f(fe.trueNoiseSigma))), \(f(fe.costUsPerImage, 0)) us/image")
+                print("\(r.scenario) seed \(seeds[min(k, seeds.count - 1)]): image \(fe.imageWidth)x\(fe.imageHeight), levels \(fe.levels), r \(fe.patchRadius), features \(f(fe.featuresPerImage, 0)), track length median \(f(fe.trackLengthMedian, 0)) mean \(f(fe.trackLengthMean, 0)), error median \(f(fe.errorMedianPx)) p90 \(f(fe.errorP90Px)) px, outliers \(f(fe.outlierPct, 1)) %, lost \(f(fe.lostPct, 1)) %, fast-turn lost \(f(fe.fastTurnLossPct, 1)) %, RANSAC removed \(f(fe.geometryRejectPct, 1)) %, lost by view/klt/fb/photo/geom \(fe.lostByReasonPct.map { String(format: "%.2f", $0) }.joined(separator: "/")) %, noise \(f(fe.noiseSigma)) (true \(f(fe.trueNoiseSigma)), worst image off by \(f(fe.noiseErrorWorstPct, 0)) %), errors in px of a 640-wide image, \(fe.observations) observations, \(f(fe.costUsPerImage, 0)) us/image")
             }
         }
     }
@@ -342,8 +343,8 @@ case "baseline", "check":
         print("wrote \(file)")
     } else {
         guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { fail("cannot read \(file)", 3) }
-        let bad = Suite.regressions(rows, against: text, tracker: tracker, seeds: seeds)
-        if bad.isEmpty { print("ok: \(tracker.rawValue), \(rows.count) scenarios x \(seeds.count) seeds within 5% of the baseline") } else {
+        let bad = Suite.regressions(rows, against: text, tracker: tracker, seeds: seeds, ceilings: images && input == .pixels ? Suite.imageCeilings : [:])
+        if bad.isEmpty { print("ok: \(tracker.rawValue), \(rows.count) scenarios x \(seeds.count) seeds within 5% of the baseline\(images && input == .pixels ? " and under the absolute ceilings" : "")") } else {
             for b in bad { print("REGRESSION \(b)") }
             exit(1)
         }

@@ -183,7 +183,8 @@ public enum Replay {
     /// the image and the tracker after each image (for front-end metrics). Images are made on demand, so a
     /// long run never holds them all. Returns nil if the tracker refuses the configuration.
     public static func runImages(_ trace: VioTrace, tracker kind: TrackerKind = .vio, measureRuntime: Bool = false, timeBudgetShare: Double? = nil,
-                                 image: (Int, FeatureFrame) -> ImageFrame?, observe: ((Int, ImageFrame, Tracker) -> Void)? = nil) -> ReplayResult? {
+                                 image: (Int, FeatureFrame) -> ImageFrame?, observe: ((Int, ImageFrame, Tracker) -> Void)? = nil,
+                                 cost: ((ImageFrame, Tracker) -> Int64)? = nil) -> ReplayResult? {
         guard let tracker = Tracker(kind: kind, camera: trace.header.camera, imuFromCamera: trace.header.imuFromCamera, timeBudgetShare: timeBudgetShare) else { return nil }
         var poses: [PoseSample] = []
         let clock = ContinuousClock()
@@ -203,6 +204,7 @@ public enum Replay {
                     poses.append(tracker.pose(at: f.t))
                 }
                 observe?(index, img, tracker)
+                if let cost { tracker.reportFrameCost(ns: cost(img, tracker)) }
             case .thermal(_, let level): tracker.setThermal(level)
             case .cost(_, let ns): tracker.reportFrameCost(ns: ns)
             case .groundTruth: break

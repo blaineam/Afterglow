@@ -225,6 +225,47 @@ final class FrontEndTests: XCTestCase {
         }
     }
 
+    /// A seated head moving 1 cm sideways with a few close points in view (a desk at 0.4 m) and
+    /// the rest of the room at 5 m: the close points carry the translation (12.5 px of parallax
+    /// against 1 px). Rotation alone is still the model the threshold comes from, but the close
+    /// points stay when they are a consistent minority (5 to 10 of 100), and planted wrong
+    /// matches still go. Before stage C every close point was rejected below 12 of 100.
+    func testRansacKeepsANearFieldParallaxMinority() {
+        let f = 500.0
+        func unit(_ v: (Double, Double, Double)) -> (Double, Double, Double) { let l = sqrt(v.0 * v.0 + v.1 * v.1 + v.2 * v.2); return (v.0 / l, v.1 / l, v.2 / l) }
+        for near in [5, 8, 10] {
+            var r = SeededRNG(seed: UInt64(50 + near), stream: 47)
+            let n = 100, t = (0.01, 0.0, 0.0)
+            var b = [Double](), g = [Double](), kind = [Int]()   // 0 far, 1 near, 2 wrong match
+            for k in 0..<n {
+                let isNear = k < near, wrong = !isNear && k % 25 == 7
+                let depth = isNear ? 0.4 : 5.0
+                let x = r.uniform(-0.5, 0.5), y = r.uniform(-0.35, 0.35)
+                let p = (x * depth, y * depth, depth)
+                let bb = unit(p)
+                b += [bb.0, bb.1, bb.2]
+                var q = (p.0 - t.0 + r.gauss() * 0.0004 * depth, p.1 - t.1 + r.gauss() * 0.0004 * depth, p.2 - t.2)
+                if wrong {   // a wrong match: 2 to 6 degrees away, any direction
+                    let off = r.uniform(0.035, 0.1), turn = r.uniform(0, 2 * .pi)
+                    q = (q.0 + off * cos(turn) * q.2, q.1 + off * sin(turn) * q.2, q.2)
+                }
+                let gg = unit(q)
+                g += [gg.0, gg.1, gg.2]
+                kind.append(isNear ? 1 : wrong ? 2 : 0)
+            }
+            var inl = [UInt8](repeating: 0, count: n)
+            var thr = 0.0
+            let count = fp_ransac(b, g, Int32(n), 2 / f, 0.75 / f, 6 / f, 11, &inl, &thr)
+            let nearKept = (0..<n).filter { kind[$0] == 1 && inl[$0] != 0 }.count
+            let farKept = (0..<n).filter { kind[$0] == 0 && inl[$0] != 0 }.count
+            let wrongKept = (0..<n).filter { kind[$0] == 2 && inl[$0] != 0 }.count
+            XCTAssertGreaterThanOrEqual(nearKept, near - 2, "\(near) near points of 100 (when translation wins outright its threshold is the tight one of the far points)")
+            XCTAssertGreaterThanOrEqual(farKept, kind.filter { $0 == 0 }.count - 2, "\(near) near points of 100")
+            XCTAssertLessThanOrEqual(wrongKept, 1, "\(near) near points of 100 (a wrong match that lies along its own epipolar line looks right to any two-view check)")
+            XCTAssertEqual(Int(count), inl.filter { $0 != 0 }.count)
+        }
+    }
+
     // MARK: The whole front-end
 
     /// A 20 degree turn between images (600 deg/s at 30 images a second): with the gyro's
@@ -399,6 +440,88 @@ final class FrontEndTests: XCTestCase {
         // The load goes: update rate, features, then the full image come back.
         let idle = frames(2400, costMs: { _ in 0.3 })
         XCTAssertEqual(idle.reduction, 1); XCTAssertEqual(idle.divisor, 1); XCTAssertEqual(idle.features, 300)
+    }
+
+    /// With images the front-end runs on every image, skipped by the update divisor or not. A
+    /// front-end that alone costs 1.3 times one frame's share must not be taken to fit once the
+    /// divisor is 2 (the cost compared with two frames' time): it keeps asking for less until
+    /// nothing is left to give. And an image wider than the widest the suite renders starts
+    /// halved, before any cost is known.
+    func testImageCostIsCountedPerImageAndAWideImageStartsReduced() {
+        var c = ag_default_config()
+        c.tracker = Int32(AG_TRACKER_ROTATION)
+        c.camera.width = 640; c.camera.height = 480; c.camera.fx = 450; c.camera.fy = 450; c.camera.cx = 320; c.camera.cy = 240
+        let h = ag_create(&c)!
+        defer { ag_destroy(h) }
+        XCTAssertEqual(ag_set_thermal(h, Int32(AG_THERMAL_CRITICAL)), Int32(AG_OK))
+        let W = 640, H = 480
+        var img = [UInt8](repeating: 0, count: W * H)
+        for y in 0..<H { for x in 0..<W { img[y * W + x] = UInt8((x * 7 + y * 13) % 251) } }
+        var t: Int64 = 1_000_000_000
+        // 60 Hz at the critical level: 10% of 16.7 ms is 1.67 ms. The front-end costs 2.2 ms on
+        // every image, the filter 0.3 ms more on the images that run it.
+        var st = ag_frontend_stats(), cal = ag_calibration()
+        for _ in 0..<1200 {
+            t += 16_666_667
+            XCTAssertEqual(ag_push_image(h, t, 0, Int32(W), Int32(H), Int32(W), img), Int32(AG_OK))
+            ag_get_frontend_stats(h, &st)
+            ag_get_calibration(h, &cal)
+            ag_report_frame_cost(h, Int64(2.2e6 + 0.3e6))
+        }
+        ag_get_calibration(h, &cal)
+        XCTAssertEqual(st.image_width, 320, "the image went to the floor first")
+        XCTAssertEqual(cal.feature_budget, c.min_features)
+        XCTAssertEqual(cal.update_divisor, 4, "a per-image cost over the share never fits by skipping filter updates")
+
+        // A 1920-wide plane starts at 960 wide, with no cost reported yet.
+        var c2 = ag_default_config()
+        c2.tracker = Int32(AG_TRACKER_ROTATION)
+        c2.camera.width = 1920; c2.camera.height = 1440; c2.camera.fx = 1350; c2.camera.fy = 1350; c2.camera.cx = 960; c2.camera.cy = 720
+        let h2 = ag_create(&c2)!
+        defer { ag_destroy(h2) }
+        let W2 = 1920, H2 = 1440, stride2 = 1984
+        let big = [UInt8](repeating: 90, count: stride2 * H2)
+        XCTAssertEqual(ag_push_image(h2, 1_000_000_000, 0, Int32(W2), Int32(H2), Int32(stride2), big), Int32(AG_OK))
+        var st2 = ag_frontend_stats(); ag_get_frontend_stats(h2, &st2)
+        XCTAssertEqual(st2.reduction, 2); XCTAssertEqual(st2.image_width, 960)
+    }
+
+    /// After a pause longer than the gyro history the core keeps (the app in the background), the
+    /// first image is not given a rotation integrated across the gap: no prediction at all. A
+    /// short gap (an image stamped a little after the newest sample) is still predicted.
+    func testNoGyroPredictionAcrossAPauseLongerThanTheHistory() {
+        var c = ag_default_config()
+        c.tracker = Int32(AG_TRACKER_ROTATION)
+        let h = ag_create(&c)!
+        defer { ag_destroy(h) }
+        var img = [UInt8](repeating: 0, count: 640 * 480)
+        for y in 0..<480 { for x in 0..<640 { img[y * 640 + x] = UInt8((x * 7 + y * 13) % 251) } }
+        let w: [Double] = [0, 2.0, 0], a: [Double] = [0, 0, 9.81]
+        var t: Int64 = 1_000_000_000
+        func imu(_ n: Int) { for _ in 0..<n { t += 1_000_000; XCTAssertEqual(ag_push_imu(h, t, w, a), Int32(AG_OK)) } }
+        imu(100)
+        XCTAssertEqual(ag_push_image(h, t, 0, 640, 480, 640, img), Int32(AG_OK))
+        imu(33)
+        XCTAssertEqual(ag_push_image(h, t, 0, 640, 480, 640, img), Int32(AG_OK))
+        var st = ag_frontend_stats(); ag_get_frontend_stats(h, &st)
+        XCTAssertEqual(st.gyro_rotation_rad, 2.0 * 0.033, accuracy: 0.005, "covered: the gyro's turn")
+        // An image stamped 40 ms past the newest sample (camera-to-IMU offset and delivery; 40 IMU
+        // periods here) still gets a prediction: the newest rate is held across a short gap.
+        imu(33)
+        XCTAssertEqual(ag_push_image(h, t + 40_000_000, 0, 640, 480, 640, img), Int32(AG_OK))
+        ag_get_frontend_stats(h, &st)
+        XCTAssertEqual(st.gyro_rotation_rad, 2.0 * 0.073, accuracy: 0.005, "held across a short gap")
+        // 5 s of samples (more than the 4096 kept), then an image: its interval starts before
+        // the oldest sample kept.
+        imu(5000)
+        XCTAssertEqual(ag_push_image(h, t, 0, 640, 480, 640, img), Int32(AG_OK))
+        ag_get_frontend_stats(h, &st)
+        XCTAssertEqual(st.gyro_rotation_rad, 0, "no prediction across the gap")
+        // And no samples for a while before the next image: not held across that gap either.
+        t += 900_000_000
+        XCTAssertEqual(ag_push_image(h, t, 0, 640, 480, 640, img), Int32(AG_OK))
+        ag_get_frontend_stats(h, &st)
+        XCTAssertEqual(st.gyro_rotation_rad, 0, "the newest sample is far behind the image")
     }
 
     /// Detection: within the budget, at most the per-cell cap in any grid cell, nothing on a

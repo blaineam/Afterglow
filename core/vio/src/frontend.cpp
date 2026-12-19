@@ -489,11 +489,16 @@ bool FrontEnd::process(const FrontEndInput &given) {
     FrontEndInput in = given;
     in.width = given.width / r;
     in.height = given.height / r;
-    if (havePrev_ && (in.width != prevW_ || in.height != prevH_) && !rescaleTo(in.width, in.height)) {
-        // A new image size starts the tracks over.
-        havePrev_ = false;
-        for (int i = 0; i < nt_; ++i) freeSlot(tracks_[i].slot);
-        nt_ = 0;
+    if (havePrev_ && (in.width != prevW_ || in.height != prevH_)) {
+        // The noise of a box-reduced image is not that of the old size (white noise halves per
+        // 2x2 box, an ISP's correlated noise less): measured afresh rather than carried over.
+        noise_ = 0;
+        if (!rescaleTo(in.width, in.height)) {
+            // A new image size starts the tracks over.
+            havePrev_ = false;
+            for (int i = 0; i < nt_; ++i) freeSlot(tracks_[i].slot);
+            nt_ = 0;
+        }
     }
     if (!buildPyramid(in)) return false;
     ++stats_.images;
@@ -546,6 +551,9 @@ bool FrontEnd::process(const FrontEndInput &given) {
 
 void FrontEnd::track(const FrontEndInput &in) {
     double x0[kMaxTracks], y0[kMaxTracks];
+    // Pixel limits are set at 640 wide and grow with the working width above it; below 640 they
+    // are clamped, not shrunk, so a small image is never held to tighter pixel limits than a
+    // 640-wide one (sub-pixel accuracy does not improve as the image gets smaller).
     const double scale = std::max(1.0, dbl(in.width) / 640.0);
     const double fbLimit = 0.5 * scale;
     const double noise = stats_.noise_sigma;
@@ -587,7 +595,9 @@ void FrontEnd::track(const FrontEndInput &in) {
         // Against drift: refine on the patch as it looked when the track began (or when it was
         // last renewed), as long as it still matches; renew it once the view has changed.
         bool renew = true;
-        if (refs_ && t.slot >= 0 && refs_->t[t.slot].R == radius_) {
+        // The reference keeps the radius it was cut with: a budget change of the tracking window
+        // (pressure) does not drop every reference at once.
+        if (refs_ && t.slot >= 0 && refs_->t[t.slot].R > 0) {
             double rx = x, ry = y;
             double rr = trackLevel(refs_->t[t.slot], cur_.level[0], &rx, &ry, 8, 0.01);
             double refExpected = 1.0 - 2.0 * noise * noise / std::max(refs_->t[t.slot].stdev * refs_->t[t.slot].stdev, 1e-9);
@@ -624,7 +634,7 @@ int translationRansac(const Vec3 *b, const Vec3 *g, const bool *ok, int n, doubl
     if (n < 2) return 0;
     Vec3 bestTau;
     bool bestPure = true;
-    int best = -1, pureCount = 0;
+    int best = -1, pureCount = 0, transCount = -1;
     // Hypotheses: no translation, then two-point translation directions.
     for (int it = -1; it < 48; ++it) {
         Vec3 tau;
@@ -641,13 +651,17 @@ int translationRansac(const Vec3 *b, const Vec3 *g, const bool *ok, int n, doubl
         int count = 0;
         for (int k = 0; k < n; ++k) if (ok[k] && residual(tau, pure, b[k], g[k]) < thr0) ++count;
         if (pure) pureCount = count;
+        else transCount = std::max(transCount, count);
         if (count > best) { best = count; bestTau = tau; bestPure = pure; }
     }
     // Model selection: a translation hypothesis checks only the displacement across its epipolar
     // lines, so any direction admits the wrong matches that happen to lie along its lines. With
     // as many hypotheses as tried, one always gains a few of them when the motion is a rotation.
     // So rotation alone stands unless a translation explains clearly more.
-    if (!bestPure && pureCount >= 0.9 * dbl(best)) { bestPure = true; bestTau = Vec3{}; }
+    // That choice sets the threshold; it does not by itself reject the minority the translation
+    // explains (see the rescue below).
+    const bool selectedPure = !bestPure && pureCount >= 0.9 * dbl(best);
+    if (selectedPure) { bestPure = true; bestTau = Vec3{}; }
     // The threshold from the residuals of the best hypothesis (a robust sigma), bounded.
     double res[FrontEnd::kMaxTracks];
     int m = 0;
@@ -660,12 +674,57 @@ int translationRansac(const Vec3 *b, const Vec3 *g, const bool *ok, int n, doubl
         inlier[k] = ok[k] && residual(bestTau, bestPure, b[k], g[k]) < thr ? 1 : 0;
         count += inlier[k];
     }
+    // Rotation alone was kept although a translation explained more: the points only a
+    // translation explains may be the near ones, the few that carry the translation and with it
+    // the scale (a seated head moving a centimetre with a desk in view: 5 to 10 of 100 points),
+    // or wrong matches that a random direction happens to line up. Among the points rotation
+    // rejects, a real minority shares one translation (a direction drawn from two of them
+    // explains most of them) and moves the way real points do (away from the epipole along its
+    // line, the same way for all: positive depth; wrong matches are either sign). Wrong matches
+    // share neither. So they stay when one direction explains at least half of the rejected
+    // points and at least kRescueMin, and 80% of those agree in sign (the agreeing ones stay).
+    if (selectedPure && transCount > pureCount) {
+        constexpr int kRescueMin = 3;
+        int cand[FrontEnd::kMaxTracks], nc = 0;
+        for (int k = 0; k < n && nc < FrontEnd::kMaxTracks; ++k) if (ok[k] && !inlier[k]) cand[nc++] = k;
+        Vec3 tauR;
+        int bestR = 0;
+        for (int it = 0; it < 48 && nc >= kRescueMin; ++it) {
+            int i = cand[nextRandom(rng) % static_cast<uint64_t>(nc)], j = cand[nextRandom(rng) % static_cast<uint64_t>(nc)];
+            if (i == j) continue;
+            Vec3 tau = cross(cross(g[i], b[i]), cross(g[j], b[j]));
+            double tn = norm(tau);
+            if (!(tn > 1e-12)) continue;
+            tau = tau * (1.0 / tn);
+            int c = 0;
+            for (int a = 0; a < nc; ++a) c += residual(tau, false, b[cand[a]], g[cand[a]]) < thr ? 1 : 0;
+            if (c > bestR) { bestR = c; tauR = tau; }
+        }
+        if (bestR >= kRescueMin && 2 * bestR >= nc) {
+            int sign[FrontEnd::kMaxTracks], plus = 0, minus = 0;
+            for (int a = 0; a < nc; ++a) {
+                sign[a] = 0;
+                const int k = cand[a];
+                if (!(residual(tauR, false, b[k], g[k]) < thr)) continue;
+                // g = lambda b - t (up to scale) for a point in front: cross(g, b) runs along
+                // cross(b, t); its sign against cross(b, tau) is the sign of tau.
+                double sd = dot(cross(g[k], b[k]), cross(b[k], tauR));
+                sign[a] = sd > 0 ? 1 : sd < 0 ? -1 : 0;
+                plus += sign[a] > 0 ? 1 : 0;
+                minus += sign[a] < 0 ? 1 : 0;
+            }
+            const int want = plus >= minus ? 1 : -1, agree = std::max(plus, minus);
+            if (agree >= kRescueMin && 5 * agree >= 4 * (plus + minus)) {
+                for (int a = 0; a < nc; ++a) if (sign[a] == want) { inlier[cand[a]] = 1; ++count; }
+            }
+        }
+    }
     *threshold = thr;
     return count;
 }
 
 void FrontEnd::geometry(const FrontEndInput &in, const double *x0, const double *y0) {
-    if (nt_ < 8) return;
+    if (nt_ < 2) return;
     // Bearings: b in the previous view, g the current one rotated into the previous view by the
     // gyro (camera(prev) from camera(cur) is the conjugate of the input rotation).
     Vec3 b[kMaxTracks], g[kMaxTracks], gr[kMaxTracks];
@@ -684,7 +743,33 @@ void FrontEnd::geometry(const FrontEndInput &in, const double *x0, const double 
         gr[i] = g[i];
         valid += okb[i] ? 1 : 0;
     }
-    if (valid < 8) return;
+    // Pixels per radian of the image, at the centre.
+    double f = in.camera.fx / reduction(in.camera.width, in.width);
+    double scale = std::max(1.0, dbl(in.width) / 640.0);  // clamped below 640 wide, as in track()
+    double thr0 = 2.0 * scale / f, thrMin = 0.75 * scale / f, thrMax = 6.0 * scale / f;
+    if (valid < 8) {
+        // Too few for the two-point search (a close-up, low texture): a track still goes when
+        // it moves unlike the rotation (the gyro's) by more than the widest threshold and more
+        // than three times what the others leave, so a gross mismatch (a hand edge, a repeat)
+        // does not reach the filter while the parallax they share stays.
+        if (!in.haveRotation || valid < 2) return;
+        double res[kMaxTracks], sorted[kMaxTracks];
+        int m = 0;
+        for (int i = 0; i < nt_; ++i) {
+            res[i] = okb[i] ? norm(cross(g[i], b[i])) : 0;
+            if (okb[i]) sorted[m++] = res[i];
+        }
+        std::nth_element(sorted, sorted + m / 2, sorted + m);
+        double limit = std::max(thrMax, 3.0 * sorted[m / 2]);
+        stats_.geometry_threshold_px = limit * f;
+        int kept = 0;
+        for (int i = 0; i < nt_; ++i) {
+            if (okb[i] && res[i] > limit) { ++stats_.lost_geometry; freeSlot(tracks_[i].slot); continue; }
+            tracks_[kept++] = tracks_[i];
+        }
+        nt_ = kept;
+        return;
+    }
     // The rotation corrected from the tracks: the gyro's may be off by the time offset and bias
     // the tracker has not learned yet.
     bool haveRefined = false;
@@ -703,11 +788,6 @@ void FrontEnd::geometry(const FrontEndInput &in, const double *x0, const double 
             }
         }
     }
-    // Pixels per radian of the image, at the centre.
-    double f = in.camera.fx / reduction(in.camera.width, in.width);
-    double scale = std::max(1.0, dbl(in.width) / 640.0);
-    double thr0 = 2.0 * scale / f, thrMin = 0.75 * scale / f, thrMax = 6.0 * scale / f;
-
     uint8_t bestIn[kMaxTracks];
     int bestCount = -1;
     double bestThr = thr0;
@@ -770,7 +850,10 @@ void FrontEnd::detect(const FrontEndInput &in) {
         // rows in a ring, then summed down the column.
         static constexpr int kRing = 2 * wr + 1;
         float sxx[kRing][1024], sxy[kRing][1024], syy[kRing][1024];
-        if (W > 1024) return;   // cannot happen: the detection level is under 640 wide
+        // The detection level is under 640 wide unless the pyramid stopped early on an image of
+        // extreme aspect (a short side under about 48 pixels, e.g. 4032 x 60; no camera format
+        // is): nothing is detected then (stats: detected stays 0).
+        if (W > 1024) return;
         auto rowSums = [&](int y, int slot) {
             float gxx[1024], gxy[1024], gyy[1024];
             const float *r = p.px + long(y) * W, *ru = r - W, *rd = r + W;

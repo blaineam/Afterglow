@@ -18282,54 +18282,54 @@
         }
       }
     },
-    "Own tracker is experimental. Off uses ARKit.": {
+    "Own tracker is experimental. Off uses the usual tracking.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eigenes Tracking ist experimentell. Aus nutzt ARKit."
+            "value": "Eigenes Tracking ist experimentell. Aus nutzt das übliche Tracking."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El seguimiento propio es experimental. Desactivado usa ARKit."
+            "value": "El seguimiento propio es experimental. Desactivado usa el seguimiento habitual."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le suivi intégré est expérimental. Désactivé, ARKit est utilisé."
+            "value": "Le suivi intégré est expérimental. Désactivé, le suivi habituel est utilisé."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il tracciamento proprio è sperimentale. Disattivato usa ARKit."
+            "value": "Il tracciamento proprio è sperimentale. Disattivato usa il tracciamento consueto."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "独自トラッキングは試験的です。オフでは ARKit を使います。"
+            "value": "独自トラッキングは試験的です。オフでは通常のトラッキングを使います。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자체 추적은 실험 기능입니다. 끄면 ARKit을 사용합니다."
+            "value": "자체 추적은 실험 기능입니다. 끄면 기본 추적을 사용합니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O rastreamento próprio é experimental. Desligado usa o ARKit."
+            "value": "O rastreamento próprio é experimental. Desligado usa o rastreamento habitual."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自有追踪为实验功能。关闭时使用 ARKit。"
+            "value": "自有追踪为实验功能。关闭时使用常规追踪。"
           }
         }
       }

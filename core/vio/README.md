@@ -21,7 +21,8 @@ Owner requirement: the tracker must work on any iPhone a user has. No per-model 
 | `Baselines/vio-baseline.json` | The committed baseline of the dead-reckoning tracker (14 short scenarios). |
 | `Baselines/vio-rotation-baseline.json` | The committed baseline of the rotation filter (11 five-minute scenarios). |
 | `Baselines/vio-6dof-baseline.json` | The committed baseline of the 6DoF filter (12 one-minute scenarios). |
-| `Baselines/vio-image-baseline.json` | The committed baseline of the image suite from rendered pixels (7 scenarios x seeds 1 to 3 x 30 s). |
+| `Baselines/vio-image-baseline.json` | The committed baseline of the image suite from rendered pixels (11 scenarios x seeds 1 to 3 x 20 to 30 s), with an absolute ceiling on runs reported good. |
+| `Baselines/vio-image-features-baseline.json` | The same runs fed the simulator's feature tracks (since stage C). |
 
 ## Commands
 
@@ -69,7 +70,7 @@ One seed gives one run: a device, a scene, a head trajectory, and the IMU and fe
 - **Ground truth**: the IMU's pose at each frame stamp, exactly; plus the true time offset, lens, mounting and rates in the header's `truth` object. Replay never passes ground truth to the tracker (a test compares replay with and without it).
 - **Conventions**: world z up; pose is world-from-IMU; camera x right, y down, z forward; a frame stamped `t` was captured at `t - td` on the IMU clock. A test checks the raw observations against the landmarks under exactly this convention, to 1/64 px.
 
-Not modelled, and each makes the numbers below optimistic: timestamp error of any kind (IMU stamps are exact, every frame stamp is exactly capture time plus one constant offset; exposure, which varies 0.8 to 1.2 times per frame, only drives blur and never moves the stamp against the middle of the exposure); front-end realism in the feature-track scenarios (the image suite runs a real front-end on rendered images: pixel noise is white and independent per frame with no drift along a track; an outlier lands anywhere on the image for one frame and the track then returns to the true point, so it is easy to reject; data association is otherwise perfect); focus changes (focal length is constant through a run); delivery latency (events are merged strictly by stamp; a test covers IMU delivered 120 ms late); sensor biases near the edges a phone's raw stream may have (gyro bias at most 0.01 rad/s and accelerometer bias at most 0.08 m/s^2 per axis, below the start-up fit's clamp of 0.2 m/s^2 per axis); image sizes over 960 wide (the app may deliver up to 1920); in the feature-track scenarios, pixels (the image suite below renders them), motion blur beyond a simple noise and track-loss increase with rotation rate times exposure, occlusion by furniture or hands (hands exist only as moving feature points there), lighting, IMU scale and axis misalignment errors, temperature drift of biases, magnetometer.
+Not modelled, and each makes the numbers below optimistic: timestamp error of any kind (IMU stamps are exact, every frame stamp is exactly capture time plus one constant offset; exposure, which varies 0.8 to 1.2 times per frame, only drives blur and never moves the stamp against the middle of the exposure); front-end realism in the feature-track scenarios (the image suite runs a real front-end on rendered images: pixel noise is white and independent per frame and per pixel, with no drift along a track and none of a phone's spatially correlated noise after demosaicing and noise reduction; an outlier lands anywhere on the image for one frame and the track then returns to the true point, so it is easy to reject; data association is otherwise perfect); focus changes (focal length is constant through a run); delivery latency (events are merged strictly by stamp; a test covers IMU delivered 120 ms late); sensor biases near the edges a phone's raw stream may have (gyro bias at most 0.01 rad/s and accelerometer bias at most 0.08 m/s^2 per axis, below the start-up fit's clamp of 0.2 m/s^2 per axis); in the feature-track scenarios, image sizes (the image suite renders 320 to 1280 wide per seed, and its phone-plane scenario a 1920-wide plane with padded rows that the budget must reduce); in the feature-track scenarios, pixels (the image suite below renders them), motion blur beyond a simple noise and track-loss increase with rotation rate times exposure, occlusion by furniture or hands (hands exist only as moving feature points there), lighting, IMU scale and axis misalignment errors, temperature drift of biases, magnetometer.
 
 ## Trace format: `afterglow-trace/1`, slice `vio`
 
@@ -190,7 +191,7 @@ Tried and not kept: re-finding remembered landmarks by geometry (seated median A
 
 **The renderer** (`swift/VioRender`, host only) draws the simulator's own scenes as 8-bit luma, seeded and bit-reproducible: procedural surface textures of varied scale and contrast (value noise and cell patterns; faint walls in the low-texture scene), both lens models with the run's true lens, vignetting, a brightness that walks and sometimes steps (auto-exposure), shot and read noise, motion blur from the true motion over the exposure, rolling shutter when the run has it, and hands as textured ellipsoids that hide what is behind them. Image width is drawn per seed, 320 to 1280 pixels. It draws from two new seeded streams only, so every feature-track run is unchanged bit for bit (the three earlier baselines did not move; a test checks it). Its ground truth for the front-end metrics is the surface point under each track's first position, projected through the true lens and checked for occlusion.
 
-**The image suite** is 7 scenarios x 30 s (seated, standing, fast turns, walk, low texture, far, seated with hands). Each run can be fed rendered pixels through the front-end or, with `--features`, the simulator's own feature tracks, so the two can be compared on the same motion and device. Front-end metrics: features per image, track length, pixel error of tracks against the rendered truth (median and 90th percentile), outliers (over 3 px at 640 wide, or occluded), tracks lost after turns over 150 deg/s, RANSAC rejections, the noise estimate against the renderer's, and front-end time per image. The gate (`Tools/test_vio_core.sh`) runs seeds 1 to 3 and holds the end-to-end metrics and the front-end's error, outlier, loss and fast-turn-loss numbers within 5% of `Baselines/vio-image-baseline.json`.
+**The image suite** was 7 scenarios x 30 s (seated, standing, fast turns, walk, low texture, far, seated with hands); stage C added 4 (seated and fast turns with rolling shutter, fast turns in dim light, and a seated run on a 1920-wide padded plane with the budget driven by a modelled cost), 11 in all. Each run can be fed rendered pixels through the front-end or, with `--features`, the simulator's own feature tracks, so the two can be compared on the same motion and device. Front-end metrics: features per image, track length, pixel error of tracks against the rendered truth (median and 90th percentile, in pixels of a 640-wide image since stage C so that sizes compare), outliers (over 3 such pixels, or occluded), tracks lost after turns over 150 deg/s, RANSAC rejections, the noise estimate against the renderer's, and front-end time per image. The gate (`Tools/test_vio_core.sh`) runs seeds 1 to 3 and holds the end-to-end metrics and the front-end's error, outlier, loss and fast-turn-loss numbers within 5% of `Baselines/vio-image-baseline.json`.
 
 Tuning was done on seeds 1 to 5 only; seeds 101 to 105 and 201 to 210 were run once at the end, with no change after. All numbers are synthetic, from the macOS host (2026-12-18). Median ATE over the family's runs; a run that never initialised counts as infinite, so "not initialised" means more than half did not; losses are summed.
 
@@ -288,26 +289,110 @@ What the tables say:
 
 **Cost on the host** (`vioeval cost`, Apple silicon, release build, one thread, seed 1, images of 392 to 1042 pixels wide as rendered, no reduction needed): the front-end 1.9 ms per image at the median and 2.8 ms at the 90th percentile; with the 6DoF filter 2.2 and 3.2 ms, so the filter about 0.3 ms. Before the Lucas-Kanade sums were split into lanes: 2.1 and 3.2 ms (front-end), 2.4 and 3.5 ms (with the filter). The worst single image is 3 to 34 ms (the first image of a run and wall-clock noise). Stage 5's 0.7 to 2.9 ms were with 4 runs in parallel and a second core in the loop, not comparable. No phone was measured; on a phone the budget controller reduces the image when this cost does not fit.
 
+## Stage C (review fixes), measured
+
+What changed (details in `CHANGELOG.md`):
+- Honesty: scale counts as known only from its own sigma; scale drift is checked against a 3 s window; "blind" is measured against the trusted map's running depth.
+- Front-end: a near-field parallax minority is kept by RANSAC; a check below 8 tracks.
+- Gyro prediction: refused across a pause.
+- Budget: per-image cost; a wide image starts halved.
+- Suite: 4 new image scenarios (rolling shutter, dim fast turns, a 1920-wide padded plane), unseen seeds 301 to 310, a whole-run ATE and an absolute 0.30 m ceiling on runs reported good.
+
+Image suite, stage B end (HEAD `d4ed61f`, before) against stage C (after), on the 7 scenarios both have:
+- Tuning seeds 1 to 5 only. Held-out 101 to 105, fresh 201 to 210 and unseen 301 to 310 were run once at the end, with no change after them (unseen was also run once with the stage B binary).
+- Values are the median over the family's runs, where a run that never initialised counts as infinite; losses are summed.
+- The "good half the time" column is the honesty number: the largest ATE of a run whose scored poses said "good" at least half the time.
+- Whole-run ATE (after only) scores every pose from the first start-up on, holding the last position through restarts, so a run that is wrong while it says "initialising" shows too.
+
+| family | seeds | ATE cm | scale % (est. on truth) | losses | no init | unscored % median | worst ATE cm of a run reported good half the time | whole-run ATE cm (after) |
+|---|---|---|---|---|---|---|---|---|
+| seated | tuning 1-5 | 2.80 / 2.77 | 19.71 / 12.36 | 4 / 3 | 2 of 10 / 3 of 10 | 71 / 69 | 37.8 / 2.8 | 2.07 |
+|  | held-out 101-105 | 1.48 / 1.11 | 10.96 / 12.39 | 4 / 5 | 2 of 10 / 2 of 10 | 57 / 75 | 1.7 / 1.6 | 1.08 |
+|  | fresh 201-210 | 4.15 / 29.41 | 23.14 / 14.35 | 12 / 14 | 6 of 20 / 8 of 20 | 63 / 79 | 66.6 / 29.4 | 1.62 |
+|  | unseen 301-310 | 5.31 / 5.31 | 12.84 / 10.29 | 34 / 30 | 5 of 20 / 4 of 20 | 89 / 68 | 46.1 / 2.8 | 2.47 |
+| standing | tuning 1-5 | 1.17 / 1.17 | 5.98 / 6.48 | 0 / 0 | 0 of 5 / 0 of 5 | 18 / 25 | 2.1 / 1.9 | 1.17 |
+|  | held-out 101-105 | 1.05 / 0.96 | 4.19 / 3.01 | 0 / 0 | 0 of 5 / 0 of 5 | 16 / 28 | 1.8 / 1.4 | 0.96 |
+|  | fresh 201-210 | 1.90 / 1.45 | 10.72 / 6.14 | 13 / 13 | 0 of 10 / 0 of 10 | 14 / 29 | 12.4 / 7.9 | 1.45 |
+|  | unseen 301-310 | 1.29 / 1.16 | 3.91 / 3.22 | 0 / 0 | 0 of 10 / 0 of 10 | 22 / 30 | 2.6 / 1.8 | 1.16 |
+| fast turns | tuning 1-5 | 2.14 / 1.68 | 3.85 / 2.40 | 2 / 1 | 1 of 5 / 2 of 5 | 39 / 39 | 2.1 / 1.7 | 1.25 |
+|  | held-out 101-105 | 2.28 / 2.14 | 5.34 / 2.93 | 0 / 1 | 1 of 5 / 1 of 5 | 24 / 40 | 126.4 / 2.1 | 2.14 |
+|  | fresh 201-210 | 5.39 / 4.33 | 3.87 / 4.08 | 1 / 1 | 3 of 10 / 3 of 10 | 69 / 69 | 5.4 / 7.6 | 1.70 |
+|  | unseen 301-310 | 2.63 / 3.64 | 10.61 / 7.15 | 1 / 3 | 2 of 10 / 4 of 10 | 55 / 79 | 3.6 / 3.6 | 1.54 |
+| walk | tuning 1-5 | 13.40 / 13.40 | 6.41 / 6.41 | 1 / 1 | 0 of 5 / 0 of 5 | 10 / 10 | 18.7 / 18.8 | 16.28 |
+|  | held-out 101-105 | 16.66 / 16.66 | 3.08 / 3.08 | 13 / 13 | 0 of 5 / 0 of 5 | 27 / 27 | 43.1 / 43.1 | 53.13 |
+|  | fresh 201-210 | 8.86 / 10.51 | 4.00 / 5.40 | 10 / 10 | 0 of 10 / 0 of 10 | 10 / 11 | 22.3 / 37.4 | 10.51 |
+|  | unseen 301-310 | 10.98 / 10.98 | 7.09 / 6.75 | 12 / 12 | 0 of 10 / 0 of 10 | 10 / 10 | 30.6 / 28.0 | 10.98 |
+| low texture | tuning 1-5 | 0.84 / 0.84 | 9.26 / 9.24 | 6 / 6 | 0 of 5 / 0 of 5 | 60 / 60 | 1.5 / 1.5 | 0.84 |
+|  | held-out 101-105 | 2.78 / 2.44 | 20.05 / 18.14 | 0 / 0 | 1 of 5 / 2 of 5 | 61 / 74 | 5.8 / 2.4 | 1.70 |
+|  | fresh 201-210 | 1.77 / 1.47 | 4.72 / 5.61 | 0 / 0 | 1 of 10 / 1 of 10 | 47 / 57 | 2.5 / 2.5 | 1.38 |
+|  | unseen 301-310 | 2.16 / 1.43 | 12.77 / 9.69 | 1 / 2 | 1 of 10 / 2 of 10 | 22 / 56 | 3.1 / 2.2 | 1.27 |
+| far | tuning 1-5 | 1.78 / 2.13 | 3.26 / 16.06 | 1 / 1 | 1 of 5 / 1 of 5 | 57 / 65 | 65.3 / 34.1 | 2.13 |
+|  | held-out 101-105 | no init / no init | 26.04 / 26.04 | 0 / 0 | 3 of 5 / 3 of 5 | 100 / 100 | 2.8 / 2.6 | 2.59 |
+|  | fresh 201-210 | 3.58 / 3.73 | 9.26 / 7.61 | 1 / 3 | 3 of 10 / 3 of 10 | 65 / 65 | 4.7 / 3.7 | 3.15 |
+|  | unseen 301-310 | 8.25 / 8.25 | 9.23 / 11.43 | 0 / 2 | 3 of 10 / 3 of 10 | 62 / 71 | 16.1 / 9.7 | 2.92 |
+
+The new scenarios (after only):
+
+| new family (after only) | seeds | ATE cm | scale % (est. on truth) | losses | no init | unscored % median | worst ATE cm of a run reported good half the time | whole-run ATE cm |
+|---|---|---|---|---|---|---|---|---|
+| rolling shutter | tuning 1-5 | no init | 39.61 | 38 | 5 of 10 | 100 | - | 22.03 |
+|  | held-out 101-105 | no init | 32.68 | 7 | 7 of 10 | 100 | 2.7 | 2.69 |
+|  | fresh 201-210 | no init | 136.84 | 30 | 14 of 20 | 100 | 1.4 | 37.29 |
+|  | unseen 301-310 | no init | 11.51 | 22 | 12 of 20 | 100 | 10.0 | 10.02 |
+| dim fast turns | tuning 1-5 | 81.24 | 360.99 | 32 | 2 of 5 | 100 | - | 75.09 |
+|  | held-out 101-105 | 25.22 | 81.79 | 30 | 1 of 5 | 99 | 1.7 | 31.43 |
+|  | fresh 201-210 | 41.72 | 51.33 | 60 | 1 of 10 | 99 | 3.0 | 29.10 |
+|  | unseen 301-310 | 46.60 | 66.80 | 123 | 2 of 10 | 99 | - | 18.74 |
+| phone plane 1920 | tuning 1-5 | 2.89 | 21.01 | 1 | 2 of 5 | 88 | 2.9 | 2.19 |
+|  | held-out 101-105 | no init | 16.02 | 2 | 4 of 5 | 100 | 0.9 | 0.91 |
+|  | fresh 201-210 | no init | 34.71 | 2 | 8 of 10 | 100 | 0.1 | 2.41 |
+|  | unseen 301-310 | 1.65 | 22.71 | 0 | 2 of 10 | 87 | 3.9 | 1.37 |
+
+Over each seed set (the 7 shared scenarios; scale with the estimate fitted to the truth, under 3% is the plan's target):
+
+| seeds | scale % median before / after | runs under 3% before / after | losses before / after | never initialised before / after | worst ATE cm of a mostly-good run before / after | mostly-good runs over 10 cm off before / after |
+|---|---|---|---|---|---|---|
+| tuning (35 runs) | 5.98 / 6.93 | 8 of 31 / 5 of 28 | 14 / 12 | 4 / 6 | 65.3 / 34.1 | 6 / 5 |
+| held-out (35) | 5.34 / 5.23 | 8 of 28 / 9 of 27 | 17 / 19 | 7 / 8 | 126.4 / 43.1 | 3 / 2 |
+| fresh (70) | 6.81 / 5.81 | 12 of 57 / 12 of 55 | 37 / 41 | 13 / 15 | 66.6 / 37.4 | 5 / 5 |
+| unseen (70) | 8.99 / 7.15 | 8 of 58 / 15 of 56 | 48 / 49 | 11 / 13 | 46.1 / 28.0 | 6 / 3 |
+
+What the tables say:
+
+- Honesty:
+  - The worst run reported good went down on every set: 1.26 m to 0.43 m at worst (held-out fast turns seed 105 is now 2.1 cm).
+  - Over all four sets, runs that are mostly "good" but more than 10 cm off went from 20 to 15, and outside walking from 7 to 2 (far, tuning seed 4: 34 cm, with the scale 75 times off and 3.3 m over the whole run; seated with hands, fresh seed 205: 29 cm).
+  - Walking runs are 10 to 43 cm off while reported good, the same before and after. On held-out seed 104 the whole run is 2.5 m off while the scored part is 43 cm.
+- Start-up: slower and less often. Unscored time is up in most rows, and 2 more runs per set never initialise. This is the price of scale counting as known only from its own sigma.
+- Scale: better at the median on held-out, fresh and unseen (unseen 9.0% to 7.2%, runs under 3% 8 to 15 of 56 to 58), worse on tuning (6.0% to 6.9%, far scenes 3.3% to 16%). **Still far over the 3% target.**
+- Accuracy: on runs that start up, the median ATE moved little; most seated runs are 1 to 2 cm. The fresh seated median (4.2 to 29 cm) moved only because 2 more of its 20 runs never initialise, and the median counts those as infinite. Its whole-run median is 1.6 cm.
+- The new scenarios are poor, and the tracker says so:
+  - Rolling shutter: 5 to 14 of 10 to 20 runs never start up, and the rest are mostly not "good". The front-end and filter have no rolling-shutter model.
+  - Dim fast turns: losses on most runs and ATE of 25 to 81 cm, with good under 1%.
+  - The 1920-wide plane: halved at the start and reduced further by the modelled cost. It mostly never starts up in 20 s on held-out and fresh seeds, and gets 1.7 to 2.9 cm where it does.
+  - Of the 120 new runs, one reports good for half its time while 10 cm off (rolling shutter, unseen); none more.
+- The 6DoF sweep on feature tracks: start-up slower in every scenario (seated median 6.3 to 18.3 s, same reason); ATE better in 13 rows and worse in 2.
+
 ## Measured, stage 1 timing and now
 
-76 tests run in about 86 s (2026-12-19, stage B; the reduction test renders 11 large images and takes about 40 s). `Tools/test_vio_core.sh --cmake` took 5 min 3 s, exit 0. Stage 5: 73 tests in about 46 s (2026-12-18; debug test build; the C++ core and renderer are compiled -O2 in every configuration; the 12 front-end tests take 11 s). `Tools/test_vio_core.sh --cmake` (tests, the four gates and the CMake build of the core, Release, Ninja) took 4 min 22 s, exit 0; the image gate is about 3 min of it.
+79 tests run in about 87 s (2026-12-19, stage C); `Tools/test_vio_core.sh --cmake`, with five gates now (the feature-track image gate is new) and the image gate at 11 scenarios, about 9 min, exit 0. 76 tests in about 86 s (stage B; the reduction test renders 11 large images and takes about 40 s). `Tools/test_vio_core.sh --cmake` took 5 min 3 s, exit 0. Stage 5: 73 tests in about 46 s (2026-12-18; debug test build; the C++ core and renderer are compiled -O2 in every configuration; the 12 front-end tests take 11 s). `Tools/test_vio_core.sh --cmake` (tests, the four gates and the CMake build of the core, Release, Ninja) took 4 min 22 s, exit 0; the image gate is about 3 min of it.
 
 ## Not done
 
-- The 6DoF filter misses the plan's scale target (5 to 7% median from pixels, seated 11 to 23%). Stage B tried freeing the lever arm in the start-up fit (taken only when the data ask for it) and centring the map; longer tracks, re-triangulation and motion-aware start-up were not tried. It still diverges in some runs; most are now reported as lost, but not all (held-out fast turns seed 105, 1.26 m, 55% "good"; rolling shutter on feature tracks, 1 m).
+- The 6DoF filter misses the plan's scale target (5 to 7% median from pixels, seated 10 to 14%). Stage B tried freeing the lever arm in the start-up fit (taken only when the data ask for it) and centring the map; longer tracks, re-triangulation and motion-aware start-up were not tried. It still diverges in some runs; most are now reported as lost or never "good", but not all: walking runs are 10 to 43 cm off while reported good; far tuning seed 4 is 34 cm off (3.3 m over the whole run) with its scale 75 times off and "good" throughout; rolling shutter on feature tracks reaches 1.2 m.
 - Open from the 2026-12-18 review, not done: first-estimate Jacobians or another observability constraint, and landmark anchors that carry the pose's along-ray uncertainty (the likely cause of the optimistic scale and yaw sigmas; not isolated); the start-up fit's sigma correction is a lag-one approximation, not a proper model of the correlated rows; the exposure time is still ignored (needs a capture-time-within-exposure state, or phone data on where the stamp sits); the per-frame intrinsic matrix (focus) is not passed in after start; the accelerometer bias prior (0.1 m/s^2) and clamp are unchecked against a raw phone stream; the rotation filter still counts strikes in frames; the simulator gaps listed under "Not modelled".
 - With a tight budget (12 landmarks, every second or third frame) one seated run diverges at some shares and not others, before and after the fixes (seed 3: share 0.03, 0.05, 0.2 give ATE 3.1 m, 3.5 m and 6.6 cm now; the old core 2.3 m, under 5 cm and 13.9 m). The stage-3 test that showed "tracking goes on" passed at one share only; it now asserts the budget, not the tracking.
 - The image front-end has seen rendered images only, never a phone image or a public dataset. The renderer is mine and the front-end was tuned against it: its textures, noise model, blur, auto-exposure steps and hands are guesses at what a phone sees, and the front-end may be fitted to them. Not rendered: specular highlights, real lighting changes and shadows, defocus, lens flare, compression, the phone's own image processing (sharpening, noise reduction, tone mapping), moving objects other than hands.
 - From pixels the 6DoF filter is worse than from the simulator's tracks in walking and far scenes and loses more often on fresh seeds (table above); the filter has not been retuned for real track errors (correlated along a track, drifting). Fast-turn track loss is 11 to 13%, not zero.
-- The front-end has no relocalisation of its own (a lost track is gone; the filter's landmarks are re-found only by geometry), no descriptor matching, no exposure compensation beyond the normalised patches, and no use of the rolling-shutter time per row.
+- The front-end has no relocalisation of its own (a lost track is gone; the filter's landmarks are re-found only by geometry), no descriptor matching, no exposure compensation beyond the normalised patches, and no use of the rolling-shutter time per row. Rolling shutter is in the image suite since stage C, and it fails there (table above).
 - The app (`VIOController`) hands the camera's 8-bit luma plane to `ag_push_image` as it is (no copy; the core reduces it only when the budget asks); the Settings switch that selects the own tracker is off by default, and a small floating pill shows the tracker's health while it is on. None of it has run on a phone, so the reduction ladder has never been driven by a phone's real cost.
 - The 6DoF filter does not model rolling shutter; no EuRoC or ARKit pseudo-ground-truth runs (the plan's other M3 exits): tests are hermetic and no dataset is downloaded.
 - The ATE and scale metrics use the IMU's position, as the ABI reports it; the lever-arm error shows up there in full.
 - The rotation filter does not refine intrinsics (the 6DoF filter does). The rotation filter's camera-to-IMU rotation is not scored.
-- Self-assessment: the 6DoF filter reports divergence (3 m/s), loss of landmarks, a scale that moves further than it claimed and a map gone to infinity; a scale that is wrong from the start-up fit and stays wrong is still reported as good when the head has moved little, and the rotation filter's wrong headings are reported as good.
-- The new health checks' constants (four sigmas, 3 s look-back, 20 times the depth, 2 s, 200 m) were set on the tuning seeds' rendered images; no phone data checks them.
+- Self-assessment: the 6DoF filter reports divergence (3 m/s), loss of landmarks, a scale that moves further than it claimed (3 s window) and a map gone far beyond its running depth; a scale that is wrong from the start-up fit with a small sigma and stays wrong is still reported as good (far tuning seed 4), and the rotation filter's wrong headings are reported as good.
+- The health checks' constants (four sigmas, a 3 s window sampled every 250 ms, 3 times the running depth with a 10 s time constant, 5 s blind to lost, 200 m, a 5% scale sigma) were set on the tuning seeds' rendered images; no phone data checks them.
 - Budget: tests drive the controller with modelled costs (skipped frames, a device that falls behind); the sweep's thermal scenario has no frame-cost events, so the budget there does not move. Real cost on a phone is unmeasured.
-- The rotation and 6DoF gates compare against numbers of runs that diverge (walk, low texture, rolling shutter, far); on another compiler or architecture those may move by more than the 5% tolerance. Only the macOS host was run.
+- The rotation and 6DoF gates compare against numbers of runs that diverge (walk, low texture, rolling shutter, far); on another compiler or architecture those may move by more than the 5% tolerance. Only the macOS host was run. Bit-exactness on arm64 phones (another compiler, other vector code) is unchecked.
 - Eigen is not vendored (the filter uses fixed-size arrays and its own small Cholesky).
 - Linux, Android NDK and cross-architecture runs: the CMake build was run on the macOS host only.
 - Not wired into `soren.config.mjs` or CI.

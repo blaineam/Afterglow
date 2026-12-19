@@ -51,6 +51,14 @@ public struct Metrics: Equatable, Sendable {
     public var ateConstM: Double? = nil
     /// ateM as a percentage of `ateConstM`: 100 means no better than reporting no translation.
     public var ateVsConstPct: Double? { ateConstM.flatMap { $0 > 1e-9 ? ateM / $0 * 100 : nil } }
+    /// ATE over every frame from the first initialised pose to the end, a re-initialising
+    /// stretch holding the last position reported before it (what a user would have been shown),
+    /// rigidly aligned like `ateM`. Dropping out to re-initialise cannot lower it. Since stage C.
+    public var wholeRunAteM: Double? = nil
+    /// `ateM` of a run that reported "good" for at least half of its scored poses, else 0: its
+    /// worst over seeds is the honesty measure (a run the tracker stood behind, and how wrong it
+    /// was). Since stage C.
+    public var goodRunAteM: Double { initialised && healthyFraction >= 0.5 ? ateM : 0 }
 
     /// Gated metrics by name (lower is better). Missing ones are not gated.
     public var gated: [(String, Double)] {
@@ -61,7 +69,8 @@ public struct Metrics: Equatable, Sendable {
         if let f = frontEnd { g += f.gated }
         // Nothing was scored: no trajectory metric, rather than a perfect one.
         guard initialised else { return g }
-        if positionEstimated { g += [("ateM", ateM), ("rpeTransM", rpeTransM)] }
+        if positionEstimated { g += [("ateM", ateM), ("rpeTransM", rpeTransM), ("goodRunAteM", goodRunAteM)] }
+        if let v = wholeRunAteM, positionEstimated { g.append(("wholeRunAteM", v)) }
         if let v = ateVsConstPct, positionEstimated { g.append(("ateVsConstPct", v)) }
         g += [("rpeRotDeg", rpeRotDeg), ("yawDriftDegPerMin", yawDriftDegPerMin)]
         if let v = yawEndDeg { g.append(("yawEndDeg", v)) }
@@ -147,6 +156,8 @@ public enum Scorer {
         m.positionEstimated = result.tracker.estimatesPosition
         // Pair poses with ground truth by stamp (both are in time order).
         var est: [PoseSample] = [], gt: [GroundTruthPose] = []
+        var wholeE: [V3] = [], wholeG: [V3] = []
+        var held: V3?
         var j = 0
         var firstFrame: Int64?, lastFrame: Int64 = 0, lost = false, paired = 0
         for p in result.poses {
@@ -156,6 +167,8 @@ public enum Scorer {
             while j < groundTruth.count && groundTruth[j].t < p.t { j += 1 }
             guard j < groundTruth.count, groundTruth[j].t == p.t else { continue }
             paired += 1
+            if p.health != .initialising { held = p.p }
+            if let h = held { wholeE.append(h); wholeG.append(groundTruth[j].p) }
             guard p.health != .initialising else { continue }
             est.append(p); gt.append(groundTruth[j])
         }
@@ -180,6 +193,12 @@ public enum Scorer {
         var sum = 0.0
         for i in ep.indices { let d = a.apply(ep[i]) - gp[i]; sum += dot(d, d) }
         m.ateM = (sum / Double(ep.count)).squareRoot()
+        if wholeE.count >= 3 {
+            let w = align(estimate: wholeE, truth: wholeG)
+            var s2 = 0.0
+            for i in wholeE.indices { let d = w.apply(wholeE[i]) - wholeG[i]; s2 += dot(d, d) }
+            m.wholeRunAteM = (s2 / Double(wholeE.count)).squareRoot()
+        }
         let cg = gp.reduce(V3.zero, +) / Double(gp.count)
         let spread = (gp.reduce(0) { $0 + dot($1 - cg, $1 - cg) } / Double(gp.count)).squareRoot()
         m.ateConstM = spread

@@ -19,6 +19,9 @@ public:
     // for images from about this width up).
     static constexpr int kMinWidth = 320;
     static constexpr int kMaxReduction = 8;
+    // The widest working image the front-end starts with: the widest the image suite renders
+    // (core/vio README). An image-pixel bound, not a device's.
+    static constexpr int kStartWidth = 1280;
 
     // share: the part of one frame interval the tracker may use at the nominal thermal level;
     // 0 keeps the default.
@@ -36,6 +39,7 @@ public:
         haveCost_ = false;
         settleS_ = 0;
         imageWidth_ = 0;
+        started_ = false;
     }
     void setThermal(int level) { thermal_ = std::min(3, std::max(0, level)); }
     int thermal() const { return thermal_; }
@@ -48,28 +52,41 @@ public:
         imageWidth_ = std::max(0, width);
         // A smaller image than before (or a new stream): never reduce below the floor.
         while (reduction_ > 1 && imageWidth_ / reduction_ < kMinWidth) reduction_ /= 2;
+        // Before any cost is measured, an image wider than kStartWidth starts halved (until it
+        // is not): the first second is then not spent at a size the cost has not been seen at,
+        // and resolution is given back only when the measured cost leaves room for it.
+        if (!haveCost_ && !started_) {
+            while (imageWidth_ / reduction_ > kStartWidth && reduction_ < kMaxReduction) reduction_ *= 2;
+        }
+        if (imageWidth_ > 0) started_ = true;
     }
 
     // The share of one frame interval the tracker may use, by thermal level.
     static double share(int thermal) { return kShare[std::min(3, std::max(0, thermal))]; }
 
     // costS: measured processing time of the last update. periodS: the estimated frame interval
-    // (0 if unknown yet, in which case nothing changes).
-    void report(double costS, double periodS) {
+    // (0 if unknown yet, in which case nothing changes). perFrame: costS is reported for every
+    // frame, skipped by the divisor or not (images: the front-end runs on all of them), so its
+    // average is already per frame and is held against one frame's share; otherwise it is the
+    // cost of an update that runs on every divisor-th frame only.
+    void report(double costS, double periodS, bool perFrame = false) {
         if (!(costS >= 0) || !std::isfinite(costS) || !(periodS > 0)) return;
         // After the image size changed, the cost is measured afresh for a while: the average of
         // the old size says nothing about the new one.
         if (settleS_ > 0) {
-            settleS_ -= periodS * double(divisor_);
+            settleS_ -= periodS * (perFrame ? 1.0 : double(divisor_));
             costEma_ = haveCost_ ? costEma_ + 0.5 * (costS - costEma_) : costS;
             haveCost_ = true;
             return;
         }
-        costEma_ = haveCost_ ? costEma_ + 0.2 * (costS - costEma_) : costS;
+        // Per frame the average runs over divisor frames' worth of reports.
+        const double k = perFrame ? 0.2 / double(divisor_) : 0.2;
+        costEma_ = haveCost_ ? costEma_ + k * (costS - costEma_) : costS;
         haveCost_ = true;
         // Updates run on every divisor-th frame, so the time available to one is divisor frames.
+        // A per-frame average is held against one frame's share.
         double avail = scale_ * share(thermal_) * periodS;
-        double target = avail * double(divisor_);
+        double target = perFrame ? avail : avail * double(divisor_);
         const int working = imageWidth_ > 0 ? imageWidth_ / reduction_ : 0;
         if (costEma_ > target) {
             if (working >= 2 * kComfortWidth && reduction_ < kMaxReduction) {
@@ -84,7 +101,11 @@ public:
         } else if (costEma_ < 0.6 * target) {
             // Give back in the reverse order: update rate, features, then image size, each only
             // if it would still fit. A doubled image costs up to four times as much.
-            if (divisor_ > 1 && costEma_ < 0.6 * avail * double(divisor_ - 1)) {
+            // Per frame: with one divisor less, at most every cost scales by d / (d - 1) (the
+            // front-end's part does not grow at all), so that bound must still fit.
+            const bool fewer = perFrame ? costEma_ * double(divisor_) / double(std::max(1, divisor_ - 1)) < 0.6 * avail
+                                        : costEma_ < 0.6 * avail * double(divisor_ - 1);
+            if (divisor_ > 1 && fewer) {
                 --divisor_;
             } else if (divisor_ == 1 && features_ < max_) {
                 features_ = std::min(max_, features_ + std::max(1, features_ / 16));
@@ -107,6 +128,7 @@ private:
     int min_ = 40, max_ = 300, features_ = 170, divisor_ = 1, thermal_ = 0, reduction_ = 1, imageWidth_ = 0;
     double costEma_ = 0, settleS_ = 0;
     bool haveCost_ = false;
+    bool started_ = false;
 };
 
 }  // namespace ag

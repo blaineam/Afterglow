@@ -185,7 +185,7 @@ final class Toolbar {
         switch id {
         case "toggle:passthrough": settings.passthrough.toggle()
         case "toggle:hands": settings.showHandsLive.toggle()
-        case "toggle:dof": settings.degreesOfFreedom = settings.degreesOfFreedom == 3 ? 6 : 3
+        case "toggle:dof": if !settings.ownTracker { settings.degreesOfFreedom = settings.degreesOfFreedom == 3 ? 6 : 3 }
         case "toggle:surfaces": settings.surfaces.toggle()
         case "toggle:occlusion": settings.occlusion.toggle()
         case "record:0": onRecord?(0)

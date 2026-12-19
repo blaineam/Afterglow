@@ -38,11 +38,16 @@ const double kAlignRelSd = 0.05;               // the scale found must be this s
 // than kAlignInflate and at most by kAlignMaxInflate (both factors on the sigma).
 const double kAlignInflate = 3.0, kAlignMaxInflate = 30.0;
 const double kAlignedTiltSd = 0.01;            // rad, floor of the tilt uncertainty after the fit
-const double kBlindDepthRatio = 0.05;         // a point 20 times further than the map was when scale was found
-const int64_t kBlindLostNs = 2000000000;        // that long with most of the map there: lost
+// A point this many times further than the map's running depth (see assess()): most of the map
+// there and translation is not seen, so scale is not known (degraded); that long and the map
+// is given up (lost, found again). A relative depth, not a distance: no room size is assumed.
+const double kBlindDepthRatio = 1.0 / 3.0;
+const int64_t kBlindLostNs = 5000000000;
+const double kMapDepthTauS = 10.0;              // s: how slowly the running depth follows the map
 const double kLeverF = 4.0;                    // F statistic the free lever arm must reach in the start-up fit
 const double kScaleDriftFloor = 0.03;
 const int64_t kScaleLookbackNs = 3000000000;          // relative: scale moves this much without saying anything
+const int64_t kScaleSampleNs = 250000000;            // spacing of the scale history the drift is tested against
 const double kKappaWalk = 2e-3;                // relative/sqrt(s): the map's own unit creeps as landmarks come and go
 const double kGyroBiasSd = 0.02, kAccelBiasSd = 0.1, kTdSd = 0.03;
 const double kExtrinsicRotSd = 0.05, kExtrinsicPosSd = 0.04;
@@ -86,7 +91,7 @@ const int64_t kStillNs = 500000000;
 const double kStillVelocityDensity = 0.01;     // m/s/sqrt(Hz) of the zero-velocity pseudo-measurement
 // Health
 const int kMinTracked = 5;
-const double kScaleSdGood = 0.05, kScaleErrorGoodM = 0.01;
+const double kScaleSdGood = 0.05;
 const int64_t kDegradedNs = 300000000, kLostNs = 1500000000, kRejectNs = 700000000;
 const double kMaxExtrapolationS = 0.1;
 const double kMaxMedianDepthM = 200.0;         // m: the middle of a map further than this is not a place a head is in
@@ -201,10 +206,11 @@ void VioFilter::reset() {
     scaleSd_ = 1.0;
     travel_ = 0;
     origin_ = Vec3();
-    scaleRefT_ = -1;
+    scaleHistHead_ = scaleHistCount_ = 0;
     scaleUnsureUntil_ = 0;
     haveAnchor_ = haveLastGood_ = false;
     blindSince_ = -1;
+    mapDepthT_ = 0;
     trusted_ = 0;
     restarts_ = 0;
     visualUpdates_ = recalls_ = zeroVelocityUpdates_ = 0;
@@ -272,6 +278,9 @@ void VioFilter::restart(int64_t t) {
         for (int i = 0; i < 8; ++i) intr_[i] = 0;
         cam_ = cam0_;
         priors(false);
+        // The heading was reset with the attitude: a position from the old map (where it last
+        // was good, or an anchor not yet used) no longer relates to the new one.
+        haveLastGood_ = haveAnchor_ = false;
     } else {
         priors(true);
         if (aligned_ && haveLastGood_) { restartAnchor_ = lastGood_; haveAnchor_ = true; }
@@ -1106,36 +1115,62 @@ void VioFilter::assess(int64_t t, int accepted, int offered) {
     }
     int64_t gap = t - lastVisualT_;
     if (!aligned_) scaleSd_ = 1.0;
-    bool scaleKnown = aligned_ && n >= kMinTracked && (scaleSd_ < kScaleSdGood || scaleSd_ * travel_ < kScaleErrorGoodM);
+    // Scale is known when its own sigma says so. (Until stage C a small sigma times a small
+    // distance travelled also counted, which let a seated run whose scale was 50 to 60% off be
+    // good the whole time: the sigma is the filter's claim, and the claim was overconfident.)
+    bool scaleKnown = aligned_ && n >= kMinTracked && scaleSd_ < kScaleSdGood;
     // A head does not move faster than this: a filter that says so has diverged.
     bool implausible = aligned_ && norm(nav_.v) > kMaxHeadSpeed * kappa_;
-    // Scale that moves further than the filter itself said it might: over the last few seconds,
-    // more than four of the sigmas it claimed at the start of them (and the map's slow creep)
-    // means the scale is not known, whatever its variance says now (measured on rendered
-    // images: runs whose path grew to 100 times the truth while the variance said 4%). Twice
-    // that, and a factor 1.5 on top, is a filter that has diverged. A scale that was uncertain
-    // may move by as much as it was uncertain: the filter correcting a rough start-up fit is
-    // what it is for.
+    // Scale that moves further than the filter itself said it might: against every sample of
+    // the last few seconds (a sliding window, so a steady creep and a step that straddles a
+    // window edge are both seen), more than four of the sigmas it claimed then (and the map's
+    // slow creep) means the scale is not known, whatever its variance says now (measured on
+    // rendered images: runs whose path grew to 100 times the truth while the variance said 4%).
+    // Twice that, and a factor 1.5 on top, is a filter that has diverged. A scale that was
+    // uncertain may move by as much as it was uncertain: the filter correcting a rough start-up
+    // fit is what it is for.
     if (aligned_) {
-        if (scaleRefT_ < 0 || t - scaleRefT_ > kScaleLookbackNs) { scaleRefT_ = t; scaleRefLn_ = std::log(kappa_); scaleRefSd_ = scaleSd_; }
-        double dtS = double(t - scaleRefT_) * 1e-9;
-        double allowed = kScaleDriftFloor + 4 * std::sqrt(scaleRefSd_ * scaleRefSd_ + kKappaWalk * kKappaWalk * dtS);
-        double drift = std::fabs(std::log(kappa_) - scaleRefLn_);
-        if (drift > allowed) scaleUnsureUntil_ = t + kScaleLookbackNs;
+        const double lnK = std::log(kappa_);
+        for (int i = 0; i < scaleHistCount_; ++i) {
+            const ScaleSample &h = scaleHist_[(scaleHistHead_ - 1 - i + 2 * kScaleHist) % kScaleHist];
+            if (t - h.t > kScaleLookbackNs) break;
+            double dtS = double(t - h.t) * 1e-9;
+            double allowed = kScaleDriftFloor + 4 * std::sqrt(h.sd * h.sd + kKappaWalk * kKappaWalk * dtS);
+            double drift = std::fabs(lnK - h.ln);
+            if (drift > allowed) scaleUnsureUntil_ = t + kScaleLookbackNs;
+            if (drift > 2 * allowed + std::log(1.5)) implausible = true;
+        }
+        if (scaleHistCount_ == 0 || t - scaleHist_[(scaleHistHead_ - 1 + kScaleHist) % kScaleHist].t >= kScaleSampleNs) {
+            scaleHist_[scaleHistHead_] = ScaleSample{t, lnK, scaleSd_};
+            scaleHistHead_ = (scaleHistHead_ + 1) % kScaleHist;
+            scaleHistCount_ = std::min(scaleHistCount_ + 1, kScaleHist);
+        }
         if (t < scaleUnsureUntil_) scaleKnown = false;
-        if (drift > 2 * allowed + std::log(1.5)) implausible = true;
     }
-    if (aligned_) {
-        // Most of the map gone to many times the depth it had when scale was found: translation
-        // is no longer seen, so the position is the accelerometer's alone (measured on rendered
-        // images: a room's points at 500 m while the path ran away at 1.4 m/s, reported good).
+    if (aligned_ && n >= kMinTracked) {
+        // Most of the map gone to many times the depth it has been at: translation is no longer
+        // seen, so the position is the accelerometer's alone and the scale is not known
+        // (measured on rendered images: a turning run whose map went 5 to 500 times further in
+        // ten seconds while its path ran away at up to 1.4 m/s, reported good). The depth it is
+        // compared with is a running one of the trusted points (log, a time constant of
+        // kMapDepthTauS), held while the map is blind, so a slow walk from a desk to a far wall is
+        // not a failure; turning to a far scene quickly is reported degraded, which it is for
+        // translation. Only after kBlindLostNs of it is the map given up.
+        double tmp[kMaxLandmarks];
+        for (int k = 0; k < n; ++k) tmp[k] = inv[k];
+        std::nth_element(tmp, tmp + n / 2, tmp + n);
+        double med = std::max(kRhoMin, tmp[n / 2]);
+        if (!(mapDepthT_ > 0)) { mapDepthLn_ = std::log(med); mapDepthT_ = t; }
+        double thr = std::max(2 * kRhoMin, kBlindDepthRatio * std::exp(mapDepthLn_));
         int far = 0;
-        for (int k = 0; k < n; ++k) far += inv[k] < kBlindDepthRatio * rhoAligned_ ? 1 : 0;
-        bool blind = n >= kMinTracked && 2 * far > n;
+        for (int k = 0; k < n; ++k) far += inv[k] < thr ? 1 : 0;
+        bool blind = 2 * far > n;
         if (!blind) blindSince_ = -1;
         else if (blindSince_ < 0) blindSince_ = t;
         if (blind) scaleKnown = false;
         if (blind && t - blindSince_ > kBlindLostNs) implausible = true;
+        if (!blind && health_ == AG_HEALTH_GOOD) mapDepthLn_ += (std::log(med) - mapDepthLn_) * std::min(1.0, double(t - mapDepthT_) * 1e-9 / kMapDepthTauS);
+        mapDepthT_ = t;
     }
     if (gap > kLostNs || (rejecting_ && t - rejectSince_ > kRejectNs) || implausible) health_ = AG_HEALTH_LOST;
     else if (!scaleKnown && (health_ == AG_HEALTH_INITIALISING || health_ == AG_HEALTH_LOST)) health_ = AG_HEALTH_INITIALISING;
@@ -1213,6 +1248,7 @@ bool VioFilter::solveAlignment(int64_t) {
     // on a seated run, and the scale it then took was wrong).
     struct Fit { double x[NU], ss, sigma2, varKappa, varTilt, inflate; };
     Fit kept{};
+    bool leverFree = false;
     for (int pass = 0; pass < 3; ++pass) {
         const int nu = pass == 0 ? 6 : pass == 1 ? 9 : NU;
         double N[NU * NU], b[NU], yy = 0;
@@ -1277,6 +1313,8 @@ bool VioFilter::solveAlignment(int64_t) {
             if (!(f > kLeverF)) {
                 for (int c = 0; c < NU; ++c) x[c] = kept.x[c];
                 sigma2 = kept.sigma2; varKappa = kept.varKappa; varTilt = kept.varTilt; inflate = kept.inflate;
+            } else {
+                leverFree = true;
             }
         }
         // The bias and the lever-arm correction are held near zero as firmly as their priors say.
@@ -1348,20 +1386,24 @@ bool VioFilter::solveAlignment(int64_t) {
     }
     // Rescale the map so that its unit stays the unit (kappa absorbs the scale).
     kappa_ = kappa;
-    {
-        double rh[kMaxLandmarks];
-        int m = 0;
-        for (int j = 0; j < slotLimit_; ++j)
-            if (lm_[j].used) rh[m++] = lm_[j].s[2];
-        std::sort(rh, rh + m);
-        rhoAligned_ = m > 0 ? std::max(kRhoMin, rh[m / 2]) : 1.0;
-        blindSince_ = -1;
-    }
-    scaleRefT_ = -1;
+    // The running map depth starts from the trusted points at the next assessment.
+    mapDepthT_ = 0;
+    blindSince_ = -1;
+    scaleHistHead_ = scaleHistCount_ = 0;
     scaleUnsureUntil_ = 0;
     // x[9..11], the lever arm's correction, is not taken: a few seconds of turning leave it
     // poorly determined (measured: taking it made the lever arm worse as often as better). It
     // is in the fit so that the scale does not absorb it; the filter refines the lever arm.
+    // When the fit needed it (the F test above), the scale taken is that of a lever arm off by
+    // about x[9..11]: the filter's lever-arm prior is widened to at least that, so that its
+    // updates can move the lever arm rather than pull the scale back to the reported one.
+    if (leverFree) {
+        const double d[3] = {x[9], x[10], x[11]};
+        for (int k = 0; k < 3; ++k) {
+            double &v = P_[(iExP + k) * kN + iExP + k];
+            if (std::isfinite(d[k])) v = std::max(v, v + d[k] * d[k]);
+        }
+    }
     // The state's position was the camera's: from now on it is the IMU's, behind the lever arm.
     {
         Mat3 R = toMat(nav_.q);

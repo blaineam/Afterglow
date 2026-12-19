@@ -139,6 +139,8 @@ public final class VioBridge {
     public static var abiVersion: UInt32 { ag_abi_version() }
     /// AG_OK, for callers that do not import the core's header.
     public static let ok = Int32(AG_OK)
+    /// What a caller with no core (it refused the configuration) may use as the result of a push.
+    public static let noCore = Int32(AG_ERR_ARGUMENT)
 
     public func reset() { ag_reset(handle) }
 
@@ -205,6 +207,15 @@ public final class VioBridge {
         let c = calibration
         return VioPose(tNs: tNs, cameraTransform: Frames.appCameraTransform(pose: p, imuFromCamera: c.imu_from_camera),
                        health: TrackerHealth(rawValue: p.health) ?? .lost)
+    }
+
+    /// The pose at `tNs` with the head's velocity, for the render thread's copy (VioSnapshot).
+    public func snapshot(at tNs: Int64) -> VioSnapshot {
+        let p = rawPose(at: tNs)
+        let c = calibration
+        let v = Frames.appWorldFromCoreWorld * SIMD3(p.v.0, p.v.1, p.v.2)
+        return VioSnapshot(tNs: tNs, cameraTransform: Frames.appCameraTransform(pose: p, imuFromCamera: c.imu_from_camera),
+                           health: TrackerHealth(rawValue: p.health) ?? .lost, velocity: v.float)
     }
 
     /// One line for the log: health, the rates and time offset found from the data, the budget.

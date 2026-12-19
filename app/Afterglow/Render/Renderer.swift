@@ -1420,7 +1420,7 @@ final class Renderer {
         if sourceKind == .vio, let vio = source as? VIOController {
             let badge = trackerBadge ?? TrackerBadge(device: device)
             trackerBadge = badge
-            badge.tick(state: TrackerBadgeState.from(health: vio.health), head: headInWorld)
+            badge.tick(state: vio.badgeState, head: headInWorld)
             if let t = badge.texture { toolbarQuads.append((t, 30)) }
         }
         for (texture, slot) in toolbarQuads { quads.append((nil, texture, SIMD4(1, 1, 1, 1), slot)) }

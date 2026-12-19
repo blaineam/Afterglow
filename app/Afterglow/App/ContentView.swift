@@ -1,9 +1,11 @@
 import SwiftUI
 
 /// The stereo view with one thing over it: a cog in the top-right corner, outside what the lenses
-/// show, with the three settings that matter outside the viewer as checked items in its dropdown
-/// (owner, 2026-11-08: instead of a strip hidden behind a two-finger tap). The rest of the
-/// settings live in the Settings window inside the viewer.
+/// show, with the settings that matter outside the viewer as checked items in its dropdown
+/// (owner, 2026-11-08: instead of a strip hidden behind a two-finger tap). The own tracker's
+/// switch is here too, so it can be turned off without the viewer's windows (if its pose is
+/// wrong those are hard to reach); while it is on the 3DoF item does nothing and is dimmed. The
+/// rest of the settings live in the Settings window inside the viewer.
 struct ContentView: View {
     @StateObject private var settings = Settings.shared
     @StateObject private var model = StereoModel()
@@ -23,7 +25,9 @@ struct ContentView: View {
             Toggle("Passthrough", isOn: $settings.passthrough)
             Toggle("3DoF", isOn: Binding(get: { settings.degreesOfFreedom == 3 },
                                          set: { settings.degreesOfFreedom = $0 ? 3 : 6 }))
+                .disabled(settings.ownTracker)
             Toggle("Phone view", isOn: $settings.phoneView)
+            Toggle("Own tracker", isOn: $settings.ownTracker)
         } label: {
             Image(systemName: "gearshape.fill")
                 .font(.system(size: 18, weight: .medium))

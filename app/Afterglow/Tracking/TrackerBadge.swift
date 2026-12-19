@@ -1,21 +1,35 @@
 import AfterglowPoseSeam
 import Metal
 import SwiftUI
+import UIKit
 import simd
 
 /// Where the own tracker's health pill hangs and how big its type is (the angles are computed,
 /// as RecordingBadge's are): small, low and to the left, so it never sits where the REC pill or
 /// what is looked at is.
 enum TrackerBadgeLayout {
-    static let pixelWidth = 560, pixelHeight = 150
-    static let widthMeters = 0.26
+    /// The narrowest pill; it grows with the widest word of the language (see `pixelWidth(for:)`).
+    static let minPixelWidth = 560, pixelHeight = 150
+    /// Metres per panel pixel: fixed, so the type's angle never depends on the word's length.
+    static let metersPerPixel = 0.26 / 560
     static let fontPoints = 96.0
+    static let horizontalPadding = 36.0, dotSize = 52.0, spacing = 24.0
+    /// The panel width that fits every state's word at full size (no shrinking: shrunk type would
+    /// fall under the 2.5 degree floor), measured with the pill's own font in this language.
+    static func pixelWidth(for words: [String]) -> Int {
+        let base = UIFont.systemFont(ofSize: CGFloat(fontPoints), weight: .semibold)
+        let font = base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: CGFloat(fontPoints)) } ?? base
+        let widest = words.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let need = 2 * horizontalPadding + dotSize + spacing + Double(widest.rounded(.up)) + 8
+        return max(minPixelWidth, Int(need.rounded(.up)))
+    }
     static let distance = 1.0
     /// Below and left of straight ahead: about 13 degrees down, 12 degrees left.
     static let dropMeters = 0.23
     static let leftMeters = 0.21
-    /// How tall the type looks from the head, degrees (the app's floor for text in the lens is 2.5).
-    static var textDegrees: Double { atan(fontPoints * widthMeters / Double(pixelWidth) / distance) * 180 / .pi }
+    /// How tall the type looks from the head, degrees (the app's floor for text in the lens is 2.5),
+    /// whatever the pill's width.
+    static var textDegrees: Double { atan(fontPoints * metersPerPixel / distance) * 180 / .pi }
 }
 
 /// The own tracker's health, shown while it is the pose source: a light and one word. It hangs
@@ -27,8 +41,9 @@ final class TrackerBadge {
     private var key = ""
 
     init(device: MTLDevice) {
-        panel = ScenePanel(device: device, pixelWidth: TrackerBadgeLayout.pixelWidth, pixelHeight: TrackerBadgeLayout.pixelHeight)
-        panel.pane.widthMeters = Float(TrackerBadgeLayout.widthMeters)
+        let width = TrackerBadgeLayout.pixelWidth(for: TrackerBadgeState.allCases.map(Self.text))
+        panel = ScenePanel(device: device, pixelWidth: width, pixelHeight: TrackerBadgeLayout.pixelHeight)
+        panel.pane.widthMeters = Float(Double(width) * TrackerBadgeLayout.metersPerPixel)
     }
 
     /// Every frame while the own tracker runs: redraws only when the state changed, and hangs the
@@ -68,15 +83,15 @@ struct TrackerBadgeView: View {
             RoundedRectangle(cornerRadius: 75, style: .continuous)
                 .fill(Color.black.opacity(0.55))
                 .overlay(RoundedRectangle(cornerRadius: 75, style: .continuous).strokeBorder(Color.white.opacity(0.3), lineWidth: 4))
-            HStack(spacing: 24) {
-                Circle().fill(color).frame(width: 52, height: 52)
+            HStack(spacing: CGFloat(TrackerBadgeLayout.spacing)) {
+                Circle().fill(color).frame(width: CGFloat(TrackerBadgeLayout.dotSize), height: CGFloat(TrackerBadgeLayout.dotSize))
                 Text(TrackerBadge.text(state))
                     .font(.system(size: CGFloat(TrackerBadgeLayout.fontPoints), weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .fixedSize()
             }
-            .padding(.horizontal, 36)
+            .padding(.horizontal, CGFloat(TrackerBadgeLayout.horizontalPadding))
         }
     }
 

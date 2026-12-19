@@ -19,10 +19,17 @@ import simd
 /// Each frame's luma (the Y plane, 8-bit, as delivered: its own size and row padding, no copy)
 /// goes to the core's own image front-end (ag_push_image), which tracks features in it for the
 /// filter. The core reduces the image itself (by a power of two) only when its budget controller
-/// finds from the measured frame cost that the full image does not fit; no size is assumed here. While the core's health is below good the head pose shown is the motion sensors'
-/// attitude (3DoF), the fallback for poor quality; when it reports good health its 6DoF pose is
-/// shown instead, handed over without a jump (PoseHandover). The front-end and filter are
-/// measured on rendered images only: nothing of this has run on a phone yet.
+/// finds from the measured frame cost that the full image does not fit (and starts an image wider
+/// than the widest it was tested at halved); no size is assumed here. While the core's health is
+/// below good the head pose shown is the motion sensors' attitude (3DoF), the fallback for poor
+/// quality; once it has reported good health for a second its 6DoF pose is shown instead, handed
+/// over without a jump (VioDisplayGate, PoseHandover). The front-end and filter are measured on
+/// rendered images only: nothing of this has run on a phone yet.
+///
+/// Threads: the core belongs to the capture queue (IMU samples and frames both arrive there), so
+/// the core is never called under a lock the render thread takes. After each frame the capture
+/// queue publishes a small snapshot (the core's pose at the frame, its health and velocity); the
+/// render thread reads that and the motion sensors' attitude only, under a lock held for a copy.
 final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, CameraSource, @unchecked Sendable {
     let hands: HandTracker?
     let predictor = PosePredictor()
@@ -33,13 +40,19 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let imu = ImuCapture()
     private let recorder: VioTraceRecorder?
 
-    // The core and what is shown, under one lock: the capture queue writes, the renderer reads.
-    private let lock = NSLock()
+    // The core: capture queue only (never locked; the render thread never calls it).
     private var bridge: VioBridge?
     private var bridgeCamera: ReportedCamera?
+
+    // What is shown, under a small lock: the capture queue publishes, the render thread reads and
+    // moves the handover. Nothing slow runs under it.
+    private let lock = NSLock()
+    private var snapshot: VioSnapshot?
+    private var gate = VioDisplayGate()
     private var handover = PoseHandover()
-    private var shown = VioDisplay.attitude3DoF
     private var latest: CapturedFrame?
+    private var cameraUnusable = false        // no camera, the session failed, or no usable image
+    private var displayChangesLogged = 0
 
     // Capture queue only.
     private var lastFrameNs: Int64 = 0
@@ -53,6 +66,8 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private var feImages = 0, feFeatures = 0, feTracked = 0, fePrevFeatures = 0, feLastFeatures = 0
     private var feCostNs: Int64 = 0, feCostMaxNs: Int64 = 0
     private var unsupportedFormatLogged = false
+    private var refusedInARow = 0
+    private var firstRefusalLogged = false
     private var fieldOfView: Float = 0
     private weak var camera: AVCaptureDevice?
     private let deviceName: String
@@ -67,7 +82,7 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     var degreesOfFreedom: Int {
         lock.lock(); defer { lock.unlock() }
-        return shown == .core6DoF ? 6 : 3
+        return gate.display == .core6DoF ? 6 : 3
     }
 
     var latestFrame: CapturedFrame? {
@@ -80,21 +95,25 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     func setScanning(_ on: Bool) {}
 
     var trackingState: String {
-        guard let health else { return "notAvailable" }
-        return Self.trackingName(health)
+        lock.lock(); defer { lock.unlock() }
+        if cameraUnusable { return "notAvailable" }
+        return Self.trackingName(snapshot?.health ?? .initialising)
     }
 
-    /// The core's health at the last frame; nil before the first frame (no camera yet).
-    var health: TrackerHealth? {
+    /// The pill's state from the published snapshot: starting until the first frame, "no camera"
+    /// only when the camera could not be opened or delivers nothing the core can use.
+    var badgeState: TrackerBadgeState {
         lock.lock(); defer { lock.unlock() }
-        guard let bridge else { return nil }
-        return bridge.pose(at: lastFrameNsLocked).health
+        if cameraUnusable { return .noCamera }
+        guard let snapshot else { return .starting }
+        // The pill follows what is shown (the gate), not every flicker of the health.
+        if gate.display == .core6DoF { return .tracking }
+        return snapshot.health == .good ? .limited : TrackerBadgeState.from(health: snapshot.health)
     }
-    private var lastFrameNsLocked: Int64 = 0
 
     func predictedCameraTransform(at time: Double) -> simd_float4x4? {
         lock.lock(); defer { lock.unlock() }
-        return shownTransformLocked(at: time)
+        return shownTransformLocked(at: time, commit: true)
     }
 
     func start() {
@@ -112,6 +131,13 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             recorder?.finish()
             log("[VIO] Session stopped")
         }
+        // A resume starts from the attitude again: a snapshot from before the pause is stale and
+        // the gate must see a second of good health again before the 6DoF pose is shown.
+        lock.lock()
+        snapshot = nil
+        gate = VioDisplayGate()
+        displayChangesLogged = 0
+        lock.unlock()
         predictor.stop()
     }
 
@@ -119,9 +145,7 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     private func imuArrived(_ sample: PairedImuSample) {
         imuSamples += 1
-        lock.lock()
         bridge?.push(sample)
-        lock.unlock()
         recorder?.imu(sample)
     }
 
@@ -150,6 +174,7 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         if !eightBit && !unsupportedFormatLogged {
             unsupportedFormatLogged = true
             log("[VIO] Camera delivers \(PixelLayout.name(format)), not 8-bit 4:2:0: the front-end gets no image")
+            lock.lock(); cameraUnusable = true; lock.unlock()
         }
         if eightBit { CVPixelBufferLockBaseAddress(buffer, .readOnly) }
         defer { if eightBit { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) } }
@@ -157,8 +182,6 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let planeWidth = CVPixelBufferGetWidthOfPlane(buffer, 0), planeHeight = CVPixelBufferGetHeightOfPlane(buffer, 0)
         let planeStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
 
-        let began = DispatchTime.now().uptimeNanoseconds
-        lock.lock()
         if bridge == nil || bridgeCamera?.width != width || bridgeCamera?.height != height {
             // The first frame (or a new image size): the core starts from what the platform reports now.
             bridge = VioBridge(camera: reported)
@@ -169,18 +192,29 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let thermalChanged = level != thermalLevel
         if thermalChanged { bridge?.setThermal(platformLevel: level) }
         // The luma plane itself (its own size and row padding) to the core's front-end; a frame
-        // with no readable luma still teaches the timing.
+        // with no readable luma still teaches the timing. The cost is the core call alone.
         var pushedImage = false
+        let began = DispatchTime.now().uptimeNanoseconds
         if let plane, planeWidth >= 32, planeHeight >= 32, planeStride >= planeWidth {
-            pushedImage = bridge?.pushImage(tNs: tNs, exposureNs: exposureNs, width: planeWidth, height: planeHeight, stride: planeStride,
-                                            luma: plane.assumingMemoryBound(to: UInt8.self)) == VioBridge.ok
+            let rc = bridge?.pushImage(tNs: tNs, exposureNs: max(0, exposureNs), width: planeWidth, height: planeHeight, stride: planeStride,
+                                       luma: plane.assumingMemoryBound(to: UInt8.self)) ?? VioBridge.noCore
+            pushedImage = rc == VioBridge.ok
+            // A refused image: the core still takes the frame's timing itself (as a frame with no
+            // tracks), so nothing is pushed again here. The first refusal is logged with its code.
+            if !pushedImage {
+                refusedInARow += 1
+                if !firstRefusalLogged { firstRefusalLogged = true; log("[VIO] The core refused an image (code \(rc)); its timing was kept") }
+            } else {
+                refusedInARow = 0
+            }
         } else {
-            bridge?.pushFrame(tNs: tNs, exposureNs: exposureNs, points: [])
+            bridge?.pushFrame(tNs: tNs, exposureNs: max(0, exposureNs), points: [])
+            refusedInARow += 1
         }
-        lastFrameNsLocked = tNs
         let cost = Int64(DispatchTime.now().uptimeNanoseconds - began)
         bridge?.reportFrameCost(ns: cost)
-        let health = bridge?.pose(at: tNs).health ?? .initialising
+        let snap = bridge?.snapshot(at: tNs)
+        let health = snap?.health ?? .initialising
         if pushedImage, let s = bridge?.frontEndStats {
             feImages += 1
             feFeatures += Int(s.features)
@@ -190,7 +224,14 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             feCostNs += cost
             feCostMaxNs = max(feCostMaxNs, cost)
         }
-        let cameraTransform = shownTransformLocked(at: timestamp) ?? matrix_identity_float4x4
+        // About two seconds of frames without a usable image: the pill says so ("no camera").
+        let unusable = refusedInARow > 60
+        lock.lock()
+        snapshot = snap
+        if !unsupportedFormatLogged { cameraUnusable = unusable }
+        // The hands' camera pose: what would be shown at the frame's time, without moving the
+        // handover (only the render thread moves it, at its own display times).
+        let cameraTransform = shownTransformLocked(at: timestamp, commit: false) ?? matrix_identity_float4x4
         lock.unlock()
 
         if let recorder {
@@ -221,21 +262,28 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     // MARK: Pose shown
 
-    /// The core's pose while its health is good, else the attitude; handed over without a jump.
-    private func shownTransformLocked(at time: Double) -> simd_float4x4? {
+    /// The core's pose (from the published snapshot, carried to `time`) while the gate shows it,
+    /// else the attitude; handed over without a jump. `commit`: the render thread, which moves
+    /// the gate and the handover; the capture queue only reads (`commit` false).
+    private func shownTransformLocked(at time: Double, commit: Bool) -> simd_float4x4? {
         let tNs = PlatformConvention.nanoseconds(time)
-        if let bridge {
-            let pose = bridge.pose(at: tNs)
-            if VioDisplay.choose(health: pose.health) == .core6DoF {
-                if shown != .core6DoF { log("[VIO] Showing the tracker's 6DoF pose") }
-                shown = .core6DoF
-                return handover.show(pose.cameraTransform, from: .core6DoF)
+        var display = gate.display
+        if commit, let snapshot {
+            display = gate.update(health: snapshot.health, at: Double(snapshot.tNs) * 1e-9)
+            if gate.changes != displayChangesLogged {
+                // At most one line per change, and the 5 s status line counts them too.
+                displayChangesLogged = gate.changes
+                log(display == .core6DoF ? "[VIO] Showing the tracker's 6DoF pose" : "[VIO] Tracker not good: showing the motion sensors' attitude (3DoF)")
             }
         }
+        if display == .core6DoF, let snapshot {
+            let then = predictor.attitudeCameraTransform(at: Double(snapshot.tNs) * 1e-9), now = predictor.attitudeCameraTransform(at: time)
+            let turn = then.flatMap { a in now.map { VioSnapshot.cameraTurn(from: a, to: $0) } }
+            let raw = snapshot.transform(at: tNs, cameraTurn: turn)
+            return commit ? handover.show(raw, from: .core6DoF) : handover.preview(raw, from: .core6DoF)
+        }
         guard let attitude = predictor.attitudeCameraTransform(at: time) else { return nil }
-        if shown != .attitude3DoF { log("[VIO] Tracker not good: showing the motion sensors' attitude (3DoF)") }
-        shown = .attitude3DoF
-        return handover.show(attitude, from: .attitude3DoF)
+        return commit ? handover.show(attitude, from: .attitude3DoF) : handover.preview(attitude, from: .attitude3DoF)
     }
 
     static func trackingName(_ health: TrackerHealth) -> String {
@@ -254,6 +302,7 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         guard let choice = TrackerCamera.choose(hasUltraWide: ultra != nil, hasWide: wide != nil),
               let device = choice == .ultraWide ? ultra : wide else {
             log("[VIO] No back camera: the own tracker cannot run")
+            lock.lock(); cameraUnusable = true; lock.unlock()
             return
         }
         cameraName = choice.rawValue
@@ -261,13 +310,21 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             let input = try AVCaptureDeviceInput(device: device)
             session.beginConfiguration()
             session.sessionPreset = .inputPriority
-            guard session.canAddInput(input) else { log("[VIO] Cannot add the \(choice.rawValue) camera"); session.commitConfiguration(); return }
+            guard session.canAddInput(input) else {
+                log("[VIO] Cannot add the \(choice.rawValue) camera"); session.commitConfiguration()
+                lock.lock(); cameraUnusable = true; lock.unlock()
+                return
+            }
             session.addInput(input)
             let output = AVCaptureVideoDataOutput()
             output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
             output.alwaysDiscardsLateVideoFrames = true
             output.setSampleBufferDelegate(self, queue: queue)
-            guard session.canAddOutput(output) else { log("[VIO] Cannot add the video output"); session.commitConfiguration(); return }
+            guard session.canAddOutput(output) else {
+                log("[VIO] Cannot add the video output"); session.commitConfiguration()
+                lock.lock(); cameraUnusable = true; lock.unlock()
+                return
+            }
             session.addOutput(output)
             // The format, from what this device lists: 4:3, 8-bit full range, at most 1920 wide,
             // the fastest frame rate up to 60, then the largest. A rule over the list, not a model table.
@@ -309,6 +366,7 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                        output.connection(with: .video)?.isCameraIntrinsicMatrixDeliveryEnabled == true ? "from the connection" : "from the field of view"))
         } catch {
             log("[VIO] Camera failed: \(error.localizedDescription)")
+            lock.lock(); cameraUnusable = true; lock.unlock()
         }
     }
 
@@ -330,11 +388,11 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         guard now - lastLog >= 5 else { return }
         let elapsed = lastLog == 0 ? 0 : now - lastLog
         lastLog = now
-        lock.lock()
         let status = bridge?.status(at: tNs) ?? "no core"
         let health = bridge.map { "\($0.pose(at: tNs).health)" } ?? "no core"
         let fe = bridge?.frontEndStats
-        let display = shown == .core6DoF ? "6DoF from the tracker" : "3DoF attitude"
+        lock.lock()
+        let display = (gate.display == .core6DoF ? "6DoF from the tracker" : "3DoF attitude") + " (\(gate.changes) changes so far)"
         lock.unlock()
         let d = imu.dropped
         log(String(format: "[VIO] %@ camera %.1f fps, %d IMU samples (dropped %d out of order, %d overflow, %d before the accelerometer, %d late; %d paired late), %d camera drops, %d frames out of order; showing %@; core: %@",

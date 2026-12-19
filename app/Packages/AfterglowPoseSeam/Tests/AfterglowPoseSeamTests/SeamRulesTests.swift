@@ -193,3 +193,80 @@ final class PoseHandoverTests: XCTestCase {
         XCTAssertEqual(h.handovers, 2)
     }
 }
+
+/// Since stage C: the display decision has hysteresis, the capture queue's reader does not move
+/// the handover, and the render thread carries a published snapshot instead of calling the core.
+final class DisplayGateAndSnapshotTests: XCTestCase {
+    /// Health flickering good/degraded every few frames (the edge of an honesty check) does not
+    /// swap the shown pose: 6DoF only after a second of unbroken good, 3DoF again after a quarter
+    /// second of unbroken not-good, at once on lost.
+    func testFlickeringHealthDoesNotSwapTheShownPose() {
+        var g = VioDisplayGate()
+        var t = 0.0
+        // 3 s of good/degraded alternating every 3 frames at 30 Hz: never 6DoF.
+        for k in 0..<90 {
+            XCTAssertEqual(g.update(health: (k / 3) % 2 == 0 ? .good : .degraded, at: t), .attitude3DoF)
+            t += 1.0 / 30
+        }
+        XCTAssertEqual(g.changes, 0)
+        // Good without a break: 6DoF after one second, not before.
+        let start = t
+        var entered: Double?
+        for _ in 0..<45 {
+            if g.update(health: .good, at: t) == .core6DoF, entered == nil { entered = t }
+            t += 1.0 / 30
+        }
+        XCTAssertNotNil(entered)
+        XCTAssertGreaterThanOrEqual(entered! - start, VioDisplayGate.enterS - 1e-9)
+        XCTAssertLessThan(entered! - start, VioDisplayGate.enterS + 0.05)
+        // Short dips of degraded (under a quarter second) keep 6DoF.
+        for k in 0..<60 {
+            XCTAssertEqual(g.update(health: k % 6 < 2 ? .degraded : .good, at: t), .core6DoF)
+            t += 1.0 / 30
+        }
+        // Lost: 3DoF at once.
+        XCTAssertEqual(g.update(health: .lost, at: t), .attitude3DoF)
+        XCTAssertEqual(g.changes, 2)
+        // Degraded for long enough leaves too.
+        var h = VioDisplayGate()
+        for _ in 0..<40 { h.update(health: .good, at: t); t += 1.0 / 30 }
+        XCTAssertEqual(h.display, .core6DoF)
+        for _ in 0..<5 { h.update(health: .degraded, at: t); t += 1.0 / 30 }
+        XCTAssertEqual(h.display, .core6DoF, "0.13 s is not long enough")
+        for _ in 0..<5 { h.update(health: .degraded, at: t); t += 1.0 / 30 }
+        XCTAssertEqual(h.display, .attitude3DoF)
+    }
+
+    /// The capture queue reads the shown pose without moving the handover: a change seen only
+    /// there must not re-anchor what the render thread shows.
+    func testPreviewDoesNotMoveTheHandover() {
+        var h = PoseHandover()
+        var a = simd_float4x4(simd_quatf(angle: 0.3, axis: SIMD3(0, 1, 0))); a.columns.3 = SIMD4(0.1, 1.6, 0, 1)
+        _ = h.show(a, from: .attitude3DoF)
+        var b = simd_float4x4(simd_quatf(angle: -1, axis: SIMD3(0, 1, 0))); b.columns.3 = SIMD4(2, 1.5, -3, 1)
+        let previewed = h.preview(b, from: .core6DoF)
+        XCTAssertEqual(h.handovers, 0)
+        XCTAssertEqual(h.shownSource, .attitude3DoF)
+        XCTAssertEqual(h.show(b, from: .core6DoF), previewed, "the same answer once the render thread shows it")
+        XCTAssertEqual(h.handovers, 1)
+    }
+
+    /// The snapshot is carried to the display time by the camera's own turn and the velocity
+    /// (capped at 0.1 s either way, and not at all at an untrusted speed).
+    func testSnapshotIsCarriedByTheTurnAndTheVelocity() {
+        var m = simd_float4x4(simd_quatf(angle: 0.5, axis: SIMD3(0, 1, 0))); m.columns.3 = SIMD4(1, 1.5, -2, 1)
+        let s = VioSnapshot(tNs: 1_000_000_000, cameraTransform: m, health: .good, velocity: SIMD3(0.2, 0, -0.1))
+        // 40 ms later, the attitude turned by 0.1 rad about the vertical.
+        let a0 = simd_float4x4(simd_quatf(angle: 2.0, axis: SIMD3(0, 1, 0))), a1 = simd_float4x4(simd_quatf(angle: 2.1, axis: SIMD3(0, 1, 0)))
+        let out = s.transform(at: 1_040_000_000, cameraTurn: VioSnapshot.cameraTurn(from: a0, to: a1))
+        XCTAssertEqual(PoseHandover.heading(out), PoseHandover.heading(m) + 0.1, accuracy: 1e-4)
+        XCTAssertLessThan(simd_length(SIMD3(out.columns.3.x, out.columns.3.y, out.columns.3.z) - SIMD3(1.008, 1.5, -2.004)), 1e-5)
+        // Half a second later: the position moves 0.1 s worth only.
+        let far = s.transform(at: 1_500_000_000, cameraTurn: nil)
+        XCTAssertLessThan(simd_length(SIMD3(far.columns.3.x, far.columns.3.y, far.columns.3.z) - SIMD3(1.02, 1.5, -2.01)), 1e-5)
+        XCTAssertEqual(PoseHandover.heading(far), PoseHandover.heading(m), accuracy: 1e-5)
+        // A runaway velocity is not extrapolated.
+        let fast = VioSnapshot(tNs: 0, cameraTransform: m, health: .good, velocity: SIMD3(10, 0, 0)).transform(at: 50_000_000, cameraTurn: nil)
+        XCTAssertEqual(fast.columns.3, m.columns.3)
+    }
+}

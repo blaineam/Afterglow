@@ -14,6 +14,18 @@ public struct SimConfig: Equatable, Sendable {
     public var hands = false                // two hands move in front of the camera: features that are not the world
     public var device: Device? = nil        // nil = drawn from the seed
     public var quietStart = 0.0             // seconds of perfect stillness first (tests of the physics only)
+    /// A dim room (image suite): the exposure is long, half to all of the frame interval, so
+    /// motion blur is as long as a phone's indoor video, and the sensor gain (noise) is higher.
+    /// Drawn from its own stream: every other run is unchanged by it.
+    public var dim = false
+    /// The phone's input path (image suite): the camera reports its intrinsics at a 1920-wide
+    /// full plane and the image is that plane with a padded row stride, as the app hands it.
+    public var phonePlane = false
+    /// The image runs report a modelled frame cost to the core after every image (image suite),
+    /// so the budget's ladder (features, image reduction, update divisor) runs in the scored
+    /// runs. A deterministic model of pixels and features (Suite.modelledCostNs), not a
+    /// measurement of any device.
+    public var modelledCost = false
     public var name = ""
     public init(scene: SceneKind, motion: MotionKind, duration: Double, seed: UInt64, rollingShutter: Bool = false,
                 thermalRamp: Bool = false, hands: Bool = false, device: Device? = nil, name: String = "") {
@@ -62,7 +74,20 @@ public enum Simulator {
     static func ns(_ seconds: Double) -> Int64 { Int64((seconds * 1e9).rounded()) }
 
     public static func run(_ config: SimConfig) -> SimRun {
-        let device = config.device ?? Device.random(seed: config.seed, rollingShutter: config.rollingShutter)
+        var device = config.device ?? Device.random(seed: config.seed, rollingShutter: config.rollingShutter)
+        if config.dim {
+            var r = SeededRNG(seed: config.seed, stream: 11)
+            device.exposureS = r.uniform(0.5, 1.0) / device.frameRateHz
+        }
+        if config.phonePlane {
+            // The camera's intrinsics as a phone reports them: at the full 1920-wide plane.
+            let k = 1920.0 / Double(device.camera.width)
+            func scaled(_ c: CameraIntrinsics) -> CameraIntrinsics {
+                CameraIntrinsics(model: c.model, width: 1920, height: Int((Double(c.height) * k).rounded()), fx: c.fx * k, fy: c.fy * k, cx: c.cx * k, cy: c.cy * k, dist: c.dist)
+            }
+            device.camera = scaled(device.camera)
+            device.reportedCamera = scaled(device.reportedCamera)
+        }
         var sceneRng = SeededRNG(seed: config.seed, stream: 2)
         var motionRng = SeededRNG(seed: config.seed, stream: 3)
         let scene = Scene.make(config.scene, rng: &sceneRng)

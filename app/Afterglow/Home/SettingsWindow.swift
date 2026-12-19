@@ -76,12 +76,16 @@ final class SettingsWindow {
             ("tracker", String(localized: "Own tracker"), settings.ownTracker),
         ]
         for (i, (id, label, on)) in toggles.enumerated() {
+            // While the own tracker is on it is the pose source whatever the DoF setting says: the
+            // DoF row says so and does nothing (no accent), rather than look like it works.
+            let overridden = id == "dof" && settings.ownTracker
+            let value = overridden ? String(localized: "Own tracker") : on ? String(localized: "On") : String(localized: "Off")
             m.append(.init(id: "toggle:\(id)", rect: CGRect(x: 0.03 + CGFloat(i % 2) * 0.485, y: y(660 + CGFloat(i / 2) * 104.5), width: 0.465, height: y(96.8)),
-                           label: label, wide: true, style: .row, value: on ? String(localized: "On") : String(localized: "Off"), accent: on))
+                           label: label, wide: true, style: .row, value: value, accent: on && !overridden))
         }
         // What the own tracker's switch means, under it: a line that only shows.
         m.append(.init(id: "caption:tracker", rect: CGRect(x: 0.05, y: y(660 + 5 * 104.5), width: 0.92, height: y(96.8)),
-                       label: String(localized: "Own tracker is experimental. Off uses ARKit."), style: .label))
+                       label: String(localized: "Own tracker is experimental. Off uses the usual tracking."), style: .label))
         // The recording's files: how many and how big (a row that only shows), then share and delete (Documents/HandTraces, also in Files).
         let saved = recording?.summary ?? "-"
         m.append(.init(id: "traces:info", rect: CGRect(x: 0.03, y: y(660 + 6 * 104.5), width: 0.95, height: y(96.8)),
@@ -91,7 +95,7 @@ final class SettingsWindow {
         m.append(.init(id: "traces:delete", rect: CGRect(x: 0.03 + 0.485, y: y(660 + 7 * 104.5), width: 0.465, height: y(96.8)),
                        label: confirmingDelete ? String(localized: "Tap again to delete") : String(localized: "Delete traces"), wide: true, icon: "trash",
                        style: .row, accent: confirmingDelete))
-        panel.set(buttons: m, version: "settings|\(rows.map { $0.2 }.joined())|\(toggles.map { "\($0.2)" }.joined())|\(saved)|\(confirmingDelete)|\(shareNote ?? "")")
+        panel.set(buttons: m, version: "settings|\(rows.map { $0.2 }.joined())|\(toggles.map { "\($0.2)" }.joined())|\(settings.ownTracker)|\(saved)|\(confirmingDelete)|\(shareNote ?? "")")
     }
 
     func press(_ id: String) {
@@ -111,7 +115,7 @@ final class SettingsWindow {
         case "plus:smoothing": settings.headSmoothing = min(100, settings.headSmoothing + 25)
         case "toggle:passthrough": settings.passthrough.toggle()
         case "toggle:hands": settings.showHandsLive.toggle()
-        case "toggle:dof": settings.degreesOfFreedom = settings.degreesOfFreedom == 3 ? 6 : 3
+        case "toggle:dof": if !settings.ownTracker { settings.degreesOfFreedom = settings.degreesOfFreedom == 3 ? 6 : 3 }
         case "toggle:surfaces": settings.surfaces.toggle()
         case "toggle:occlusion": settings.occlusion.toggle()
         case "toggle:depth": settings.depthPassthrough.toggle()
