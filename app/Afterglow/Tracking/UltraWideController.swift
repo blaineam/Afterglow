@@ -23,7 +23,7 @@ final class UltraWideController: NSObject, AVCaptureVideoDataOutputSampleBufferD
     func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         dropped += 1
     }
-    private var textureCache: CVMetalTextureCache?
+    private let textures: CameraTextures
     private let lock = NSLock()
     private var latest: CapturedFrame?
     private var intrinsics: simd_float3x3?
@@ -35,9 +35,14 @@ final class UltraWideController: NSObject, AVCaptureVideoDataOutputSampleBufferD
     init(device: MTLDevice, hands: HandTracker?) {
         self.device = device
         self.hands = hands
+        textures = CameraTextures(device: device)
         super.init()
-        CVMetalTextureCacheCreate(nil, nil, device, nil, &textureCache)
     }
+
+    /// No surfaces or floor on this source; no tracking state beyond "normal".
+    var room: RoomModel? { nil }
+    func setScanning(_ on: Bool) {}
+    var trackingState: String { "normal" }
 
     var latestFrame: CapturedFrame? {
         lock.lock()
@@ -139,18 +144,8 @@ final class UltraWideController: NSObject, AVCaptureVideoDataOutputSampleBufferD
         guard let cameraTransform = predictor.attitudeCameraTransform(at: timestamp) else { noAttitude += 1; return }
         let pose = PoseSample(timestamp: timestamp, transform: cameraTransform)
 
-        var captured: CapturedFrame?
+        let captured = textures.frame(pose: pose, intrinsics: k, buffer: buffer)
         let format = CVPixelBufferGetPixelFormatType(buffer)
-        let tenBit = format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange || format == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
-        let videoRange = format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange || format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-        if let cache = textureCache,
-           let luma = texture(from: buffer, plane: 0, format: tenBit ? .r16Unorm : .r8Unorm, cache: cache),
-           let chroma = texture(from: buffer, plane: 1, format: tenBit ? .rg16Unorm : .rg8Unorm, cache: cache) {
-            captured = CapturedFrame(pose: pose, intrinsics: k, imageWidth: width, imageHeight: height,
-                                     luma: luma.texture, chroma: chroma.texture, lumaRef: luma.ref, chromaRef: chroma.ref,
-                                     pixelBuffer: buffer, videoRange: videoRange)
-        }
-        if let textureCache { CVMetalTextureCacheFlush(textureCache, 0) }
         lock.lock()
         if let captured { latest = captured }
         frames += 1
@@ -165,7 +160,7 @@ final class UltraWideController: NSObject, AVCaptureVideoDataOutputSampleBufferD
             let v = 2 * atan(Float(height) / (2 * k.columns.1.y)) * degrees
             let fourcc = String(bytes: [UInt8(format >> 24 & 0xff), UInt8(format >> 16 & 0xff), UInt8(format >> 8 & 0xff), UInt8(format & 0xff)], encoding: .ascii) ?? "?"
             log(String(format: "[Passthrough] Camera image %dx%d %@ (%@, %@), %.0f x %.0f deg (ultra-wide camera), intrinsics fx %.1f fy %.1f cx %.1f cy %.1f",
-                       width, height, fourcc, captured.luma.pixelFormat == .r16Unorm ? "16-bit" : "8-bit", videoRange ? "video range" : "full range",
+                       width, height, fourcc, captured.luma.pixelFormat == .r16Unorm ? "16-bit" : "8-bit", captured.videoRange ? "video range" : "full range",
                        h, v, k.columns.0.x, k.columns.1.y, k.columns.2.x, k.columns.2.y))
         }
         if timestamp - lastLog >= 5 {
@@ -175,15 +170,5 @@ final class UltraWideController: NSObject, AVCaptureVideoDataOutputSampleBufferD
             dropped = 0; noAttitude = 0
             lastLog = timestamp
         }
-    }
-
-    private func texture(from buffer: CVPixelBuffer, plane: Int, format: MTLPixelFormat,
-                         cache: CVMetalTextureCache) -> (texture: MTLTexture, ref: CVMetalTexture)? {
-        let width = CVPixelBufferGetWidthOfPlane(buffer, plane)
-        let height = CVPixelBufferGetHeightOfPlane(buffer, plane)
-        var cvTexture: CVMetalTexture?
-        let status = CVMetalTextureCacheCreateTextureFromImage(nil, cache, buffer, nil, format, width, height, plane, &cvTexture)
-        guard status == kCVReturnSuccess, let cvTexture, let texture = CVMetalTextureGetTexture(cvTexture) else { return nil }
-        return (texture, cvTexture)
     }
 }

@@ -19,6 +19,14 @@ protocol CameraSource: AnyObject {
     func predictedCameraTransform(at time: Double) -> simd_float4x4?
     func start()
     func stop()
+    /// The surfaces and the floor, where this source finds any (ARKit's planes today); nil
+    /// otherwise. Replaces the renderer's casts to ARController.
+    var room: RoomModel? { get }
+    /// Turns surface finding (a room scan) on or off, where the source has it.
+    func setScanning(_ on: Bool)
+    /// The source's own word for how well it tracks, as the hand-trace format writes it
+    /// ("normal", "limited", "notAvailable").
+    var trackingState: String { get }
 }
 
 /// One camera image as the hand tracker takes it, from either source.

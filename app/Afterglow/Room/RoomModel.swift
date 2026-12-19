@@ -1,3 +1,4 @@
+import AfterglowPoseSeam
 import ARKit
 import simd
 
@@ -105,8 +106,7 @@ final class RoomModel: @unchecked Sendable {
     /// floor until a plane is found.
     func noteFloorEstimate(_ y: Float, time: Double) {
         estimates.append((y, time))
-        estimates.removeAll { time - $0.time > 10 }
-        let lowest = estimates.filter { headY - $0.y > 0.7 }.map(\.y).min()
+        let lowest = FloorChoice.fromRays(&estimates, headY: headY, now: time)
         if let lowest, estimatedFloor == nil || abs(lowest - estimatedFloor!) > 0.03 {
             estimatedFloor = lowest
             if planeFloor == nil { log(String(format: "[Room] Floor estimated at %.2f m from a ray down (no floor plane yet)", lowest)) }
@@ -119,16 +119,21 @@ final class RoomModel: @unchecked Sendable {
     /// head, never a table, a seat or a ceiling.
     private func recomputeFloor() {
         lock.lock()
-        let level = surfaces.values.filter { $0.isHorizontal && $0.classification != "ceiling" && $0.center.y < headY - 0.3 }
-        let area = { (s: Surface) -> Float in s.extent.x * s.extent.y * 4 }
-        let labelled = level.filter { $0.classification == "floor" && area($0) >= 0.3 }.max { area($0) < area($1) }
-        let fallback = level.filter { $0.classification != "table" && $0.classification != "seat" && area($0) >= 1.0 && $0.center.y < headY - 0.9 }
-            .map(\.center.y).min()
+        let planes = surfaces.values.map {
+            FloorChoice.Plane(centreY: $0.center.y, width: $0.extent.x * 2, depth: $0.extent.y * 2,
+                              isHorizontal: $0.isHorizontal, classification: $0.classification)
+        }
         lock.unlock()
-        let chosen = labelled?.center.y ?? fallback
-        if let chosen, planeFloor == nil || abs(chosen - planeFloor!) > 0.02 {
-            planeFloor = chosen
-            log(String(format: "[Room] Floor at %.2f m (%@, head at %.2f m)", chosen, labelled != nil ? String(format: "a floor plane of %.1f m²", area(labelled!)) : "the lowest large level plane", headY))
+        // The rule itself is FloorChoice.fromPlanes (AfterglowPoseSeam), where the host tests pin it.
+        let choice = FloorChoice.fromPlanes(planes, headY: headY)
+        if let choice, planeFloor == nil || abs(choice.y - planeFloor!) > 0.02 {
+            planeFloor = choice.y
+            let what: String
+            switch choice.reason {
+            case .labelledFloor(let area): what = String(format: "a floor plane of %.1f m²", area)
+            case .lowestLargeLevelPlane: what = "the lowest large level plane"
+            }
+            log(String(format: "[Room] Floor at %.2f m (%@, head at %.2f m)", choice.y, what, headY))
         }
     }
 

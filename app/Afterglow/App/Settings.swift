@@ -77,6 +77,16 @@ final class Settings: ObservableObject {
     let demo: Bool
     /// Phone view: a tap selects where it lands (1) instead of what the centre cursor is on (0).
     let tapAtPoint: Bool
+    /// The head pose's source when asked for by a hidden launch option only (`poseSource 2`: the
+    /// own visual-inertial tracker, docs/plans/own-6dof-tracker.md); nil follows the DoF setting
+    /// exactly as before (ARKit for 6, the ultra-wide for 3). Never saved.
+    let poseSourceOption: Int?
+    /// Debug only, launch options only, never saved: with the own tracker, record its camera and
+    /// IMU input to Documents/VioTraces in the afterglow-trace/1 vio format (`vioTrace 1`: stamps,
+    /// motion samples and what the platform reported, no pixels). Pixels are written only when
+    /// `vioTracePixels 1` is given as well (8-bit luma at the tracker's working size).
+    let vioTrace: Bool
+    let vioTracePixels: Bool
 
     private var loading = true
     private var persists = true
@@ -124,6 +134,9 @@ final class Settings: ObservableObject {
         trackRecording = ((options["TRACKREC"] ?? options["trackRec"]).flatMap(Int.init) ?? 0) != 0
         demo = (options["demo"].flatMap(Int.init) ?? 0) != 0
         tapAtPoint = (options["tapAtPoint"].flatMap(Int.init) ?? 0) != 0
+        poseSourceOption = options["poseSource"].flatMap(Int.init)
+        vioTrace = (options["vioTrace"].flatMap(Int.init) ?? 0) != 0
+        vioTracePixels = vioTrace && (options["vioTracePixels"].flatMap(Int.init) ?? 0) != 0
         loading = false
         let given = options.keys.sorted().map { "\($0) \(options[$0]!)" }.joined(separator: ", ")
         log("[Stereo] Launch options: \(given.isEmpty ? "none" : given)")

@@ -36,7 +36,7 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
     let session = ARSession()
     let predictor = PosePredictor()
     private let device: MTLDevice
-    private var textureCache: CVMetalTextureCache?
+    private let textures: CameraTextures
     private let queue = DispatchQueue(label: "afterglow.ar", qos: .userInteractive)
     private let lock = NSLock()
     private var latest: CapturedFrame?
@@ -50,7 +50,15 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
     /// The hand tracker fed with every frame; nil with hands off.
     let hands: HandTracker?
     /// The surfaces found.
-    let room = RoomModel()
+    let roomModel = RoomModel()
+    var room: RoomModel? { roomModel }
+    /// ARKit's tracking state in the hand-trace format's words, from the latest frame.
+    var trackingState: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return latestTrackingState
+    }
+    private var latestTrackingState = "notAvailable"
     /// Whether plane detection runs (a scan); it costs CPU, so only while wanted.
     private(set) var scanning = false
     private var lastFloorRay: TimeInterval = 0
@@ -62,8 +70,8 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
         self.preferUltraWide = preferUltraWide
         self.hands = hands
         self.wantsDepth = wantsDepth
+        textures = CameraTextures(device: device)
         super.init()
-        CVMetalTextureCacheCreate(nil, nil, device, nil, &textureCache)
     }
 
     var latestFrame: CapturedFrame? {
@@ -113,9 +121,9 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
         log("[Room] Scan \(on ? "started" : "ended")")
     }
 
-    func session(_ session: ARSession, didAdd anchors: [ARAnchor]) { room.update(anchors) }
-    func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) { room.update(anchors) }
-    func session(_ session: ARSession, didRemove anchors: [ARAnchor]) { room.remove(anchors) }
+    func session(_ session: ARSession, didAdd anchors: [ARAnchor]) { roomModel.update(anchors) }
+    func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) { roomModel.update(anchors) }
+    func session(_ session: ARSession, didRemove anchors: [ARAnchor]) { roomModel.remove(anchors) }
 
     func predictedCameraTransform(at time: Double) -> simd_float4x4? {
         guard let frame = latestFrame else { return nil }
@@ -176,50 +184,37 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         let pose = PoseSample(timestamp: frame.timestamp, transform: frame.camera.transform)
         predictor.arrived(pose)
+        let trackingName = Self.trackingName(frame.camera.trackingState)
+        lock.lock()
+        latestTrackingState = trackingName
+        lock.unlock()
         hands?.submit(HandImage(pixelBuffer: frame.capturedImage, timestamp: frame.timestamp, intrinsics: frame.camera.intrinsics,
                                 width: CVPixelBufferGetWidth(frame.capturedImage), height: CVPixelBufferGetHeight(frame.capturedImage),
                                 cameraTransform: frame.camera.transform, sceneDepth: frame.sceneDepth,
-                                trackingState: Self.trackingName(frame.camera.trackingState)))
+                                trackingState: trackingName))
 
-        var captured: CapturedFrame?
         // The iPhone 18 Pro Max delivers x420, 10-bit video-range samples left-justified in 16-bit
         // words, even for its non-HDR formats; read as 8-bit it was coloured static (2026-11-06).
-        // 16-bit unorm textures read the 10 bits as a fraction directly.
-        let pixelFormat = CVPixelBufferGetPixelFormatType(frame.capturedImage)
-        let tenBit = pixelFormat == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-            || pixelFormat == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
-        let videoRange = pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-            || pixelFormat == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-        if let cache = textureCache,
-           let luma = texture(from: frame.capturedImage, plane: 0, format: tenBit ? .r16Unorm : .r8Unorm, cache: cache),
-           let chroma = texture(from: frame.capturedImage, plane: 1, format: tenBit ? .rg16Unorm : .rg8Unorm, cache: cache) {
-            captured = CapturedFrame(pose: pose, intrinsics: frame.camera.intrinsics,
-                                     imageWidth: CVPixelBufferGetWidth(frame.capturedImage),
-                                     imageHeight: CVPixelBufferGetHeight(frame.capturedImage),
-                                     luma: luma.texture, chroma: chroma.texture,
-                                     lumaRef: luma.ref, chromaRef: chroma.ref, pixelBuffer: frame.capturedImage,
-                                     videoRange: videoRange)
-        }
-        // Entries the renderer no longer holds go back to the pool.
-        if let textureCache { CVMetalTextureCacheFlush(textureCache, 0) }
-        if var c = captured, let sceneDepth = frame.sceneDepth, let cache = textureCache,
-           let d = texture(from: sceneDepth.depthMap, plane: 0, format: .r32Float, cache: cache) {
+        // CameraTextures reads 10-bit planes as 16-bit unorm, which takes the 10 bits as a fraction.
+        var captured = textures.frame(pose: pose, intrinsics: frame.camera.intrinsics, buffer: frame.capturedImage)
+        if var c = captured, let sceneDepth = frame.sceneDepth,
+           let d = textures.texture(from: sceneDepth.depthMap, plane: 0, format: .r32Float) {
             c.depth = d.texture
             c.depthRefs = [d.ref]
-            if let confidenceMap = sceneDepth.confidenceMap, let cf = texture(from: confidenceMap, plane: 0, format: .r8Uint, cache: cache) {
+            if let confidenceMap = sceneDepth.confidenceMap, let cf = textures.texture(from: confidenceMap, plane: 0, format: .r8Uint) {
                 c.depthConfidence = cf.texture
                 c.depthRefs.append(cf.ref)
             }
             captured = c
         }
-        room.logStatus(now: frame.timestamp)
+        roomModel.logStatus(now: frame.timestamp)
         // The floor, between planes: a ray straight down from the camera once a second.
         let cameraPosition = SIMD3(frame.camera.transform.columns.3.x, frame.camera.transform.columns.3.y, frame.camera.transform.columns.3.z)
-        room.noteHead(cameraPosition)
+        roomModel.noteHead(cameraPosition)
         if frame.timestamp - lastFloorRay > 1, case .normal = frame.camera.trackingState {
             lastFloorRay = frame.timestamp
             let query = ARRaycastQuery(origin: cameraPosition, direction: SIMD3(0, -1, 0), allowing: .estimatedPlane, alignment: .horizontal)
-            if let hit = session.raycast(query).last { room.noteFloorEstimate(hit.worldTransform.columns.3.y, time: frame.timestamp) }
+            if let hit = session.raycast(query).last { roomModel.noteFloorEstimate(hit.worldTransform.columns.3.y, time: frame.timestamp) }
         }
         lock.lock()
         if let captured { latest = captured }
@@ -265,18 +260,6 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
 
     func sessionWasInterrupted(_ session: ARSession) { log("[AR] Session interrupted") }
     func sessionInterruptionEnded(_ session: ARSession) { log("[AR] Session interruption ended") }
-
-    private func texture(from buffer: CVPixelBuffer, plane: Int, format: MTLPixelFormat,
-                         cache: CVMetalTextureCache) -> (texture: MTLTexture, ref: CVMetalTexture)? {
-        let width = CVPixelBufferGetWidthOfPlane(buffer, plane)
-        let height = CVPixelBufferGetHeightOfPlane(buffer, plane)
-        var cvTexture: CVMetalTexture?
-        let status = CVMetalTextureCacheCreateTextureFromImage(nil, cache, buffer, nil, format, width, height, plane, &cvTexture)
-        guard status == kCVReturnSuccess, let cvTexture, let texture = CVMetalTextureGetTexture(cvTexture) else {
-            return nil
-        }
-        return (texture, cvTexture)
-    }
 
     private static func describe(_ state: ARCamera.TrackingState) -> String {
         switch state {

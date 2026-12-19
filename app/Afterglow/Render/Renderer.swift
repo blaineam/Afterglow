@@ -1,3 +1,4 @@
+import AfterglowPoseSeam
 import AfterglowTrackingCore
 @preconcurrency import Metal
 import QuartzCore
@@ -143,7 +144,12 @@ final class Renderer {
 
     /// The camera and head pose source in use; swapped when the degrees of freedom change.
     private(set) var source: CameraSource
-    private var sourceDof = 0
+    private var sourceKind = PoseSourceKind.arkit
+    /// The source the settings ask for now (ARKit for 6DoF, the ultra-wide for 3DoF, or the own
+    /// tracker when the hidden launch option asks, whatever the DoF).
+    private var wantedSourceKind: PoseSourceKind {
+        PoseSourceKind.resolve(requested: settings.poseSourceOption, degreesOfFreedom: settings.degreesOfFreedom)
+    }
     let settings: Settings
     let thermal: ThermalLog
 
@@ -174,8 +180,9 @@ final class Renderer {
                                    screenHeightMeters: screen.heightMeters)
         self.cameraToEyes = SIMD3<Float>(settings.cameraToEyesMm) / 1000
         let hands = settings.hands ? HandTracker(hertz: settings.handHz, useDepth: settings.handDepth) : nil
-        self.source = Self.makeSource(dof: settings.degreesOfFreedom, device: device, hands: hands, settings: settings)
-        self.sourceDof = settings.degreesOfFreedom
+        let kind = PoseSourceKind.resolve(requested: settings.poseSourceOption, degreesOfFreedom: settings.degreesOfFreedom)
+        self.source = Self.makeSource(kind, device: device, hands: hands, settings: settings)
+        self.sourceKind = kind
         if hands != nil { handRecording = HandRecording(settings: settings, tracker: hands, device: device) }
 
         // The simulator's Metal has no vertex amplification: there each eye gets its own pass
@@ -192,11 +199,15 @@ final class Renderer {
         logSetup()
     }
 
-    private static func makeSource(dof: Int, device: MTLDevice, hands: HandTracker?, settings: Settings) -> CameraSource {
-        if dof == 3 {
+    private static func makeSource(_ kind: PoseSourceKind, device: MTLDevice, hands: HandTracker?, settings: Settings) -> CameraSource {
+        switch kind {
+        case .ultraWide3DoF:
             return UltraWideController(device: device, hands: hands)
+        case .vio:
+            return VIOController(device: device, hands: hands, recordTrace: settings.vioTrace, recordPixels: settings.vioTracePixels)
+        case .arkit:
+            return ARController(device: device, preferUltraWide: settings.ultraWide, hands: hands, wantsDepth: settings.handDepth)
         }
-        return ARController(device: device, preferUltraWide: settings.ultraWide, hands: hands, wantsDepth: settings.handDepth)
     }
 
     /// The window the app is in: the browser's veiled web view lives in it.
@@ -592,7 +603,7 @@ final class Renderer {
             Task { let bpm = await TempoAnalyzer.lookup(title: parts.first ?? "", artist: parts.count > 1 ? parts[1] : ""); log("[Actions] tempo \(argument): \(bpm.map { String($0) } ?? "none")") }
         case "tower": if let n = Int(argument) { (games?.current as? TowerGame)?.stackUp(n) }
         case "place": places?.choose(named: argument)
-        case "fakeplanes": (source as? ARController)?.room.addFake(floorY: floorHeight); settings.surfaces = true
+        case "fakeplanes": source.room?.addFake(floorY: floorHeight); settings.surfaces = true
         case "js":
             browser?.current?.webView.evaluateJavaScript(argument) { result, error in
                 log("[Actions] js: \(result.map { "\($0)" } ?? error?.localizedDescription ?? "nil")")
@@ -628,12 +639,12 @@ final class Renderer {
 
     /// Starts the source; also swaps it when the setting changed (the strip's switch).
     func startSource() {
-        if sourceDof != settings.degreesOfFreedom {
+        if sourceKind != wantedSourceKind {
             source.stop()
             let hands = source.hands
-            source = Self.makeSource(dof: settings.degreesOfFreedom, device: device, hands: hands, settings: settings)
-            sourceDof = settings.degreesOfFreedom
-            log("[Pose] Switched to \(sourceDof)DoF (\(source.cameraName) camera)")
+            sourceKind = wantedSourceKind
+            source = Self.makeSource(sourceKind, device: device, hands: hands, settings: settings)
+            log("[Pose] Switched to \(source.degreesOfFreedom)DoF (\(source.cameraName) camera)")
             wireSource()
             // The new tracker has its own frame: once its first poses are in, the windows and
             // any WebXR session are hung again round the way the head faces.
@@ -820,7 +831,7 @@ final class Renderer {
         }
 
         // The head: the latest pose predicted ahead to the display time.
-        if sourceDof != settings.degreesOfFreedom { startSource() }
+        if sourceKind != wantedSourceKind { startSource() }
         let frame = source.latestFrame
         let measuredLag = presentLagMs.value
         let predictTo = targetTimestamp + (measuredLag + Double(settings.extraPredictionMs)) / 1000 + HeadSmoother.lead(percent: settings.headSmoothing)
@@ -890,7 +901,7 @@ final class Renderer {
             uniforms.captureVideoRange = frame.videoRange ? 1 : 0
         }
         uniforms.time = Float(t2 - launchTime)
-        uniforms.floorHeight = (source as? ARController)?.room.floorHeight ?? floorHeight
+        uniforms.floorHeight = source.room?.floorHeight ?? floorHeight
         uniforms.gridColor = gridColor
         uniforms.floorScroll = floorScroll
         if case .place(let kind) = environment { uniforms.environment = Int32(kind) } else { uniforms.environment = 0 }
@@ -1194,7 +1205,7 @@ final class Renderer {
                 (!w.barHidden && w.titleBar.pane.hit(origin: origin, direction: forward) != nil) || w.pane.hit(origin: origin, direction: forward) != nil
             } ?? false
             let onDock = (toolbar?.dockShown ?? false) && (toolbar?.panel.pane.hit(origin: origin, direction: forward) != nil || toolbar?.tray.pane.hit(origin: origin, direction: forward) != nil)
-            let room = (source as? ARController)?.room
+            let room = source.room
             var context = GameContext(head: headInWorld, hands: tracked, floorHeight: room?.floorHeight ?? floorHeight,
                                       surfaces: room?.all ?? [], time: t2, dt: frameDt, select: gameSelect, meshes: games.meshes)
             context.pointerOnInterface = onWindow || onDock || summaryHit
@@ -1228,7 +1239,7 @@ final class Renderer {
             toolbar.riding = ridingNow
             if ridingNow { toolbar.hideDock() }
             let rideUp: SIMD3<Float>? = ridingNow ? (rideTransform * SIMD4<Float>(0, 1, 0, 0)).xyz : nil
-            toolbar.placeFeet(head: headInWorld, floor: (source as? ARController)?.room.floorHeight ?? floorHeight, rideUp: rideUp)
+            toolbar.placeFeet(head: headInWorld, floor: source.room?.floorHeight ?? floorHeight, rideUp: rideUp)
             var hit: (ScenePanel, SIMD2<Float>)?
             if toolbar.dockShown, let h = toolbar.panel.pane.hit(origin: origin, direction: forward) { hit = (toolbar.panel, h.uv) }
             else if toolbar.trayShown, let h = toolbar.tray.pane.hit(origin: origin, direction: forward) { hit = (toolbar.tray, h.uv) }
@@ -1275,8 +1286,8 @@ final class Renderer {
                 overlay.addSquare(at - forward * 0.01, size: 0.012, eye: origin, color: HandOverlay.pinchColor)
             }
         }
-        if let ar = source as? ARController { ar.setScanning(settings.surfaces) }
-        let room = (source as? ARController)?.room
+        source.setScanning(settings.surfaces)
+        let room = source.room
         surfacesAppear += (settings.surfaces ? 1 : -1) * frameDt / 0.6
         surfacesAppear = min(max(surfacesAppear, 0), 1)
         var surfaceBuffer: MTLBuffer?
@@ -1373,8 +1384,8 @@ final class Renderer {
             if doubleTapPending && select { doubleTapPending = false }
             let gaze = browser.frame(head: pointerHead, hands: tracked, select: pageSelect || (select && browser.isImmersive), plainSelect: plainSelect, time: predictTo,
                                      deltaTime: frameDt,
-                                     eyeAboveFloor: (source as? ARController)?.room.floorHeight.map { pointerHead.columns.3.y - $0 },
-                                     room: (source as? ARController)?.room)
+                                     eyeAboveFloor: source.room?.floorHeight.map { pointerHead.columns.3.y - $0 },
+                                     room: source.room)
             if !browser.isImmersive {
                 chrome.update(browser: browser)
                 chrome.render(typing: !browser.typed.isEmpty)
