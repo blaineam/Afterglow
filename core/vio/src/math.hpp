@@ -1,5 +1,6 @@
-// Small fixed-size maths for the core. Eigen arrives with the filter (stage 3); stage 1 needs
-// only vectors and quaternions, so the core has no dependency yet.
+// Small fixed-size maths for the core: 3-vectors, quaternions and 3x3 matrices. The rotation
+// filter (stage 2) needs nothing larger than a 10-state covariance, which it carries as a plain
+// array, so the core still has no dependency.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <cmath>
@@ -64,6 +65,58 @@ inline Quat between(Vec3 a, Vec3 b) {
     }
     Vec3 c = cross(a, b);
     return normalized({c.x, c.y, c.z, 1.0 + d});
+}
+
+inline Quat conj(Quat q) { return {-q.x, -q.y, -q.z, q.w}; }
+// Quaternion to rotation vector (angle in [0, pi]).
+inline Vec3 logq(Quat q) {
+    if (q.w < 0) q = {-q.x, -q.y, -q.z, -q.w};
+    double s = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z);
+    if (s < 1e-12) return {2 * q.x, 2 * q.y, 2 * q.z};
+    double a = 2 * std::atan2(s, q.w) / s;
+    return {q.x * a, q.y * a, q.z * a};
+}
+
+// Row-major 3x3.
+struct Mat3 {
+    double m[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+};
+inline Mat3 toMat(Quat q) {
+    double xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z, xy = q.x * q.y, xz = q.x * q.z, yz = q.y * q.z;
+    double wx = q.w * q.x, wy = q.w * q.y, wz = q.w * q.z;
+    Mat3 r;
+    r.m[0] = 1 - 2 * (yy + zz); r.m[1] = 2 * (xy - wz); r.m[2] = 2 * (xz + wy);
+    r.m[3] = 2 * (xy + wz); r.m[4] = 1 - 2 * (xx + zz); r.m[5] = 2 * (yz - wx);
+    r.m[6] = 2 * (xz - wy); r.m[7] = 2 * (yz + wx); r.m[8] = 1 - 2 * (xx + yy);
+    return r;
+}
+inline Vec3 operator*(const Mat3 &a, Vec3 v) {
+    return {a.m[0] * v.x + a.m[1] * v.y + a.m[2] * v.z, a.m[3] * v.x + a.m[4] * v.y + a.m[5] * v.z,
+            a.m[6] * v.x + a.m[7] * v.y + a.m[8] * v.z};
+}
+inline Mat3 operator*(const Mat3 &a, const Mat3 &b) {
+    Mat3 r;
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+            r.m[i * 3 + j] = a.m[i * 3] * b.m[j] + a.m[i * 3 + 1] * b.m[3 + j] + a.m[i * 3 + 2] * b.m[6 + j];
+    return r;
+}
+inline Mat3 transpose(const Mat3 &a) {
+    Mat3 r;
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) r.m[i * 3 + j] = a.m[j * 3 + i];
+    return r;
+}
+// Inverse of a symmetric positive definite 3x3; false if it is not.
+inline bool invertSpd3(const double a[9], double out[9]) {
+    double c00 = a[4] * a[8] - a[5] * a[7], c01 = a[5] * a[6] - a[3] * a[8], c02 = a[3] * a[7] - a[4] * a[6];
+    double det = a[0] * c00 + a[1] * c01 + a[2] * c02;
+    if (!(det > 0) || !std::isfinite(det)) return false;
+    double d = 1.0 / det;
+    out[0] = c00 * d; out[1] = (a[2] * a[7] - a[1] * a[8]) * d; out[2] = (a[1] * a[5] - a[2] * a[4]) * d;
+    out[3] = c01 * d; out[4] = (a[0] * a[8] - a[2] * a[6]) * d; out[5] = (a[2] * a[3] - a[0] * a[5]) * d;
+    out[6] = c02 * d; out[7] = (a[1] * a[6] - a[0] * a[7]) * d; out[8] = (a[0] * a[4] - a[1] * a[3]) * d;
+    return true;
 }
 
 }  // namespace ag

@@ -2,16 +2,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "ag_vio.h"
 
+#include <algorithm>
 #include <cmath>
 #include <new>
 
 #include "budget.hpp"
 #include "dead_reckoning.hpp"
 #include "rate_estimator.hpp"
+#include "rotation_filter.hpp"
 
 struct ag_vio {
     ag_config config;
     ag::DeadReckoning tracker;
+    ag::RotationFilter rotation;
+    int64_t frames = 0;
     ag::RateEstimator imuRate, frameRate;
     ag::BudgetController budget;
     int64_t lastFrameT = 0;
@@ -32,7 +36,7 @@ bool cameraOk(const ag_camera &c) {
 
 bool configOk(const ag_config &c) {
     if (c.struct_size != sizeof(ag_config)) return false;
-    if (c.tracker != AG_TRACKER_DEAD_RECKONING) return false;
+    if (c.tracker != AG_TRACKER_DEAD_RECKONING && c.tracker != AG_TRACKER_ROTATION) return false;
     if (!cameraOk(c.camera)) return false;
     double n = 0;
     for (double q : c.imu_from_camera.q) { if (!std::isfinite(q)) return false; n += q * q; }
@@ -45,6 +49,9 @@ bool configOk(const ag_config &c) {
 
 void resetState(ag_vio *h) {
     h->tracker.reset();
+    const ag_transform &e = h->config.imu_from_camera;
+    h->rotation.configure(h->config.camera, ag::Quat{e.q[0], e.q[1], e.q[2], e.q[3]}, h->config.td_guess_s);
+    h->frames = 0;
     h->imuRate.reset();
     h->frameRate.reset();
     int thermal = h->budget.thermal();
@@ -105,7 +112,8 @@ int ag_push_imu(ag_vio *h, int64_t t_ns, const double gyro[3], const double acce
     if (!h || !gyro || !accel) return AG_ERR_ARGUMENT;
     ag::Vec3 g{gyro[0], gyro[1], gyro[2]}, a{accel[0], accel[1], accel[2]};
     if (!ag::finite(g) || !ag::finite(a)) { ++h->rejected; return AG_ERR_VALUE; }
-    if (!h->tracker.pushImu(t_ns, g, a)) { ++h->rejected; return AG_ERR_TIME; }
+    bool ok = h->config.tracker == AG_TRACKER_ROTATION ? h->rotation.pushImu(t_ns, g, a) : h->tracker.pushImu(t_ns, g, a);
+    if (!ok) { ++h->rejected; return AG_ERR_TIME; }
     h->imuRate.push(t_ns);
     return AG_OK;
 }
@@ -115,8 +123,12 @@ int ag_push_features(ag_vio *h, int64_t t_ns, int64_t exposure_ns, int32_t count
     for (int32_t i = 0; i < count; ++i) {
         if (!std::isfinite(features[i].u) || !std::isfinite(features[i].v)) { ++h->rejected; return AG_ERR_VALUE; }
     }
-    // The dead-reckoning tracker learns the frame timing from the stamps and ignores the tracks.
-    return pushFrameTime(h, t_ns, exposure_ns);
+    // Both trackers learn the frame timing from the stamps; dead reckoning ignores the tracks.
+    int rc = pushFrameTime(h, t_ns, exposure_ns);
+    if (rc != AG_OK || h->config.tracker != AG_TRACKER_ROTATION) return rc;
+    // The budget controller decides how many features are used and on which frames.
+    if (h->frames++ % std::max(1, h->budget.divisor()) == 0) h->rotation.pushFrame(t_ns, count, features, h->budget.features());
+    return AG_OK;
 }
 
 int ag_push_image(ag_vio *h, int64_t, int64_t, int32_t, int32_t, int32_t, const uint8_t *) {
@@ -139,7 +151,7 @@ int ag_report_frame_cost(ag_vio *h, int64_t cost_ns) {
 
 int ag_pose_at(const ag_vio *h, int64_t t_ns, ag_pose *out) {
     if (!h || !out) return AG_ERR_ARGUMENT;
-    h->tracker.poseAt(t_ns, out);
+    if (h->config.tracker == AG_TRACKER_ROTATION) h->rotation.poseAt(t_ns, out); else h->tracker.poseAt(t_ns, out);
     return AG_OK;
 }
 
@@ -150,8 +162,8 @@ int ag_get_calibration(const ag_vio *h, ag_calibration *out) {
     out->frame_rate_hz = h->frameRate.rateHz();
     out->frame_drop_fraction = h->frameRate.dropFraction();
     out->frame_jitter_s = h->frameRate.jitterS();
-    // Nothing below is estimated by the dead-reckoning tracker: the guesses are passed back
-    // with the valid flags down, so no caller mistakes them for estimates.
+    // The guesses are passed back with the valid flags down, so no caller mistakes them for
+    // estimates; the rotation tracker then fills in what it has estimated.
     out->td_s = h->config.td_guess_s;
     out->camera = h->config.camera;
     out->imu_from_camera = h->config.imu_from_camera;
@@ -159,6 +171,24 @@ int ag_get_calibration(const ag_vio *h, ag_calibration *out) {
     out->update_divisor = h->budget.divisor();
     out->thermal = h->budget.thermal();
     out->rejected_samples = h->rejected;
+    if (h->config.tracker == AG_TRACKER_ROTATION) {
+        const ag::RotationFilter &r = h->rotation;
+        out->td_s = r.tdS();
+        out->td_valid = r.tdValid() ? 1 : 0;
+        out->td_sigma_s = r.tdSigmaS();
+        ag::Vec3 b = r.gyroBias();
+        out->gyro_bias[0] = b.x; out->gyro_bias[1] = b.y; out->gyro_bias[2] = b.z;
+        out->gyro_bias_valid = r.gyroBiasValid() ? 1 : 0;
+        // Only the rotation of the extrinsic is estimated; the lever arm is the configured one.
+        ag::Quat q = r.imuFromCamera();
+        out->imu_from_camera.q[0] = q.x; out->imu_from_camera.q[1] = q.y; out->imu_from_camera.q[2] = q.z; out->imu_from_camera.q[3] = q.w;
+        out->extrinsic_valid = r.extrinsicValid() ? 1 : 0;
+        out->visual_scale = r.visualScale();
+        out->keyframes = r.keyframes();
+        out->visual_updates = r.visualUpdates();
+        out->loop_closures = r.loopClosures();
+        out->relocalisations = r.relocalisations();
+    }
     return AG_OK;
 }
 

@@ -11,7 +11,7 @@ final class CoreTests: XCTestCase {
     @discardableResult func imu(_ h: OpaquePointer, _ t: Int64, _ g: [Double], _ a: [Double]) -> Int32 { ag_push_imu(h, t, g, a) }
 
     func testAbiVersionAndConfigValidation() {
-        XCTAssertEqual(ag_abi_version(), 1)
+        XCTAssertEqual(ag_abi_version(), 2)
         var c = ag_default_config()
         let h = ag_create(&c)
         XCTAssertNotNil(h)
@@ -275,7 +275,7 @@ final class CoreTests: XCTestCase {
     func testCoreIncludesNoPlatformHeaders() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let allowed: Set<String> = ["<stdint.h>", "<cmath>", "<algorithm>", "<array>", "<cstdint>", "<new>",
-                                    "\"ag_vio.h\"", "\"math.hpp\"", "\"budget.hpp\"", "\"dead_reckoning.hpp\"", "\"rate_estimator.hpp\""]
+                                    "\"ag_vio.h\"", "\"math.hpp\"", "\"budget.hpp\"", "\"dead_reckoning.hpp\"", "\"rate_estimator.hpp\"", "\"relative_rotation.hpp\"", "\"rotation_filter.hpp\"", "\"small_linalg.hpp\""]
         var seen = 0
         for dir in ["include", "src"] {
             for name in try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(dir).path).sorted() {

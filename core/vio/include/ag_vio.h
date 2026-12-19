@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define AG_ABI_VERSION 1u
+#define AG_ABI_VERSION 2u
 
 typedef struct ag_vio ag_vio;
 
@@ -46,7 +46,11 @@ typedef struct ag_transform {
     double p[3];
 } ag_transform;
 
-enum { AG_TRACKER_DEAD_RECKONING = 0 };
+// AG_TRACKER_DEAD_RECKONING: gyro and accelerometer integration, no camera (a floor to beat).
+// AG_TRACKER_ROTATION: orientation only (3DoF). Gyro, kept from drifting by the camera's feature
+//   tracks; estimates gyro bias, the time offset and the camera-to-IMU rotation online. Position
+//   is reported as the origin with a very large variance.
+enum { AG_TRACKER_DEAD_RECKONING = 0, AG_TRACKER_ROTATION = 1 };
 
 typedef struct ag_config {
     uint32_t struct_size;        // sizeof(ag_config), for forward compatibility
@@ -79,7 +83,8 @@ typedef struct ag_pose {
 enum { AG_THERMAL_NOMINAL = 0, AG_THERMAL_FAIR = 1, AG_THERMAL_SERIOUS = 2, AG_THERMAL_CRITICAL = 3 };
 
 // Everything the core has learned about this device so far. *_valid is 0 until the core has an
-// estimate of its own (the dead-reckoning tracker never estimates td, intrinsics or extrinsic).
+// estimate of its own (the dead-reckoning tracker never estimates td, intrinsics or extrinsic;
+// the rotation tracker estimates td, the gyro bias and the rotation part of the extrinsic).
 typedef struct ag_calibration {
     double imu_rate_hz;          // from IMU timestamps; 0 until known
     double frame_rate_hz;        // from frame timestamps (the camera's nominal rate, robust to drops); 0 until known
@@ -97,6 +102,19 @@ typedef struct ag_calibration {
     int32_t update_divisor;      // the filter updates on every Nth frame
     int32_t thermal;
     int32_t rejected_samples;    // inputs refused so far (bad time or value)
+    // Since ABI 2.
+    double td_sigma_s;           // one-sigma uncertainty of td_s; 0 when there is no estimate
+    double gyro_bias[3];         // rad/s, IMU frame
+    int32_t gyro_bias_valid;
+    int32_t keyframes;           // remembered views the rotation tracker can re-find
+    int64_t visual_updates;      // frames whose camera measurement was accepted
+    int64_t loop_closures;       // times a remembered view was re-found after its tracks had gone
+    int32_t relocalisations;     // times the tracker gave up its heading and started over
+    int32_t reserved2;
+    // Rotation tracker: the rotation the camera sees over the rotation the gyro measures, minus
+    // one. It absorbs the error of the reported focal length AND the parallax of a camera on a
+    // lever arm from the neck, so it follows scene depth and is not an intrinsic.
+    double visual_scale;
 } ag_calibration;
 
 uint32_t ag_abi_version(void);

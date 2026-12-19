@@ -5,7 +5,10 @@ import Foundation
 
 public enum TrackerKind: String, Sendable, CaseIterable {
     case deadReckoning = "dead-reckoning"
-    var abi: Int32 { Int32(AG_TRACKER_DEAD_RECKONING) }
+    /// Orientation only: gyro held by the camera (plan M2). Position is not estimated.
+    case rotation = "rotation"
+    var abi: Int32 { self == .rotation ? Int32(AG_TRACKER_ROTATION) : Int32(AG_TRACKER_DEAD_RECKONING) }
+    public var estimatesPosition: Bool { self != .rotation }
 }
 
 public final class Tracker {
@@ -67,6 +70,13 @@ public final class Tracker {
         e.imuRateHz = c.imu_rate_hz; e.frameRateHz = c.frame_rate_hz
         e.frameDropFraction = c.frame_drop_fraction; e.frameJitterS = c.frame_jitter_s
         if c.td_valid != 0 { e.tdS = c.td_s }
+        if kind == .rotation {
+            e.tdRawS = c.td_s; e.tdSigmaS = c.td_sigma_s
+            e.gyroBias = V3(c.gyro_bias.0, c.gyro_bias.1, c.gyro_bias.2); e.gyroBiasValid = c.gyro_bias_valid != 0
+            e.visualScale = c.visual_scale
+            e.keyframes = Int(c.keyframes); e.visualUpdates = Int(c.visual_updates)
+            e.loopClosures = Int(c.loop_closures); e.relocalisations = Int(c.relocalisations)
+        }
         if c.camera_valid != 0 {
             let d = withUnsafeBytes(of: c.camera.dist) { Array($0.bindMemory(to: Double.self)) }
             e.camera = CameraIntrinsics(model: c.camera.model == Int32(AG_CAMERA_RADTAN) ? .radtan : .kannalaBrandt, width: Int(c.camera.width), height: Int(c.camera.height),
@@ -99,7 +109,13 @@ public struct ReplayResult: Equatable, Sendable {
             out += "{\"type\":\"pose\",\"t\":\(p.t),\"health\":\(p.health.rawValue),\"p\":\(arr(p.p)),\"q\":\(arr(p.q)),\"v\":\(arr(p.v))}\n"
         }
         let c = calibration
-        out += "{\"type\":\"calibration\",\"imuHz\":\(num(c.imuRateHz)),\"frameHz\":\(num(c.frameRateHz)),\"frameDrop\":\(num(c.frameDropFraction)),\"frameJitter\":\(num(c.frameJitterS)),\"td\":\(c.tdS.map(num) ?? "null"),\"featureBudget\":\(c.featureBudget),\"updateDivisor\":\(c.updateDivisor),\"thermal\":\(c.thermal),\"rejected\":\(c.rejectedSamples)}\n"
+        // What only the rotation tracker estimates is appended for it alone, so the output of
+        // the dead-reckoning tracker keeps its form.
+        var extra = ""
+        if tracker == .rotation, let b = c.gyroBias {
+            extra = ",\"tdRaw\":\(num(c.tdRawS ?? 0)),\"tdSigma\":\(num(c.tdSigmaS ?? 0)),\"gyroBias\":\(arr(b)),\"gyroBiasValid\":\(c.gyroBiasValid),\"visualScale\":\(num(c.visualScale ?? 0)),\"extrinsicQ\":\(c.imuFromCamera.map { arr($0.q) } ?? "null"),\"keyframes\":\(c.keyframes),\"visualUpdates\":\(c.visualUpdates),\"loopClosures\":\(c.loopClosures),\"relocalisations\":\(c.relocalisations)"
+        }
+        out += "{\"type\":\"calibration\",\"imuHz\":\(num(c.imuRateHz)),\"frameHz\":\(num(c.frameRateHz)),\"frameDrop\":\(num(c.frameDropFraction)),\"frameJitter\":\(num(c.frameJitterS)),\"td\":\(c.tdS.map(num) ?? "null"),\"featureBudget\":\(c.featureBudget),\"updateDivisor\":\(c.updateDivisor),\"thermal\":\(c.thermal),\"rejected\":\(c.rejectedSamples)\(extra)}\n"
         return out
     }
 }

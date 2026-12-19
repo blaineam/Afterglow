@@ -112,4 +112,11 @@ public struct CalibrationEstimate: Equatable, Sendable {
     public var camera: CameraIntrinsics? = nil
     public var imuFromCamera: RigidTransform? = nil
     public var featureBudget = 0, updateDivisor = 1, thermal = 0, rejectedSamples = 0
+    // Rotation tracker only.
+    public var tdRawS: Double? = nil            // the running estimate, valid or not yet
+    public var tdSigmaS: Double? = nil
+    public var gyroBias: V3? = nil
+    public var gyroBiasValid = false
+    public var visualScale: Double? = nil       // see ag_calibration.visual_scale
+    public var keyframes = 0, visualUpdates = 0, loopClosures = 0, relocalisations = 0
 }
