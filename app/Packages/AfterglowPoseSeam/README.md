@@ -1,0 +1,42 @@
+# AfterglowPoseSeam
+
+The app side of the pose-source seam of the own 6DoF tracker (plan `docs/plans/own-6dof-tracker.md`, milestone M1). Foundation and simd only, with time passed in, so it all runs under `swift test` on the host with no Simulator. The capture code that feeds it is in `app/Afterglow/Tracking` (`VIOController`, `ImuCapture`, `VioTraceRecorder`). The portable core is `core/vio` (C++ behind a C ABI, no Apple APIs); this package is the Apple-side adapter and is not part of the core.
+
+```
+zsh Tools/test_pose_seam.sh     # 28 tests, about 2.5 s (about 13 s with a clean build)
+```
+
+## What is here
+
+| Type | What it does |
+|---|---|
+| `PoseSourceKind` | Which source gives the head pose. ARKit is the default; the DoF setting picks ARKit (6) or the ultra-wide (3) exactly as before; only the hidden launch option `poseSource 2` picks the own tracker, and then the app's forced 6DoF/3DoF swaps do not restart it. |
+| `TrackerCamera` | The widest back camera the device lists: ultra-wide, else wide. |
+| `PoseExtrapolator` | The arithmetic of the app's `PosePredictor`, lifted out unchanged so it can be pinned by tests. |
+| `FloorChoice` | RoomModel's floor rule, lifted out unchanged. |
+| `PixelLayout` | 8-bit or 10-bit, video or full range, from the pixel format. |
+| `ImuPairer`, `PlatformConvention` | Raw gyro and accelerometer (separate streams, any rates) paired into the core's samples; CoreMotion's units and clock to the core's. |
+| `VioBridge`, `Frames`, `ReportedCamera` | The core's C ABI for the app; the platform's report as the starting guess; poses in the app's conventions (y-up world, ARKit camera axes). |
+| `VioDisplay`, `PoseHandover` | The core's pose is shown only while its health is good, else the motion sensors' attitude (3DoF); a change is handed over without a jump. |
+| `VioTraceLines`, `LumaExport` | afterglow-trace/1 vio lines from a phone (the simulator's reader reads them back bit for bit); optional luma images. |
+
+## Conventions (axis definitions, not measurements)
+
+- Device axes are CoreMotion's (x along the short side, y along the long side towards the top, z out of the screen). The app's existing convention for an image in the sensor's landscape orientation is ARKit camera x = -device y, y = device x, z = device z. The core's camera is x right, y down, z forward. So the core starts from imu-from-camera = 180 degrees about (1, -1, 0) and no lever arm, and estimates the real mounting online.
+- The app's world is y up; the core's is z up: app (x, y, z) = core (x, z, -y).
+- CoreMotion's accelerometer reads g with gravity pulling down (screen-up at rest: z = -1); the core takes specific force in m/s^2 (+9.80665 up at rest).
+- Frame stamps are converted to the host clock that CoreMotion's stamps use; any remaining offset is the core's to estimate.
+
+## Tests
+
+`PosePredictorCharacterizationTests` pins today's prediction (rotation cap 0.15 s, position cap 0.1 s, velocity above 3 m/s ignored, mean of the last three rates, axis mapping, scoring, history bound, 3DoF start heading). `FloorChoiceTests` pins the floor preference order. `SourceChoiceTests` pins the default and the launch option. `ImuPairerTests`, `PixelLayoutTests`, `PoseHandoverTests` and `FramesTests` cover the rest. `VioBridgeTests` drives the bridge from a 30 s simulated seated trace through the C ABI with no camera: its poses equal the simulator's own replay bit for bit, twice, and it is in good health for most of the run; with no feature tracks (the phone today) the core still finds the IMU and frame rates within 1% and never claims a good pose. `VioTraceLinesTests` reads a phone-format trace back through the simulator's strict reader.
+
+App-side tests in `app/AfterglowTests/PoseSourceSettingsTests.swift` (launch options, injected motion source) compile with the app's build-for-testing but need a Simulator to run, so they have not been run.
+
+## Not done
+
+- No pixel front-end: on a phone the core gets frame stamps and motion samples but no feature tracks, so it never reaches good health and the shown pose is the 3DoF attitude. Nothing has run on a phone.
+- The neutral depth type (`HandImage.sceneDepth` as a `DepthFrame`) is not done: it changes the hand tracker, which another team owns right now.
+- `room` on `CameraSource` is the concrete `RoomModel` (optional), not a `RoomProviding` protocol; a protocol waits for a second room implementation (plan M6).
+- `CMBatchedSensorManager` is not used; the raw `CMMotionManager` streams are.
+- Exposure per frame is the device's current exposure duration when the frame arrives, not a per-frame value from the frame's metadata.

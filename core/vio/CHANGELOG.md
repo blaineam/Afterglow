@@ -1,5 +1,9 @@
 # Changelog: core/vio
 
+## 2026-12-18, stage 4 (app seam; branch tracker-seam)
+
+- `Package.swift` also exports `VioSim` as a library product, only so the app seam's host tests (`app/Packages/AfterglowPoseSeam`) can read a phone trace back with the simulator's reader. The app links `AGVio` alone. No core source changed; the three gates are unchanged (57 tests and all gates pass, 82 s).
+
 ## 2026-12-18, stage 3 (mono-inertial 6DoF filter, simulation side)
 
 - `AG_TRACKER_VIO`: one EKF over attitude, position, velocity, both IMU biases, metric scale, time offset, camera-to-IMU rotation and lever arm, focal, centre and distortion (bounded around the report), and up to 48 anchored inverse-depth landmarks. Start-up from camera and gyro, then a linear fit for scale, tilt and accelerometer bias. Landmarks on probation, zero-velocity updates when still, pixel noise from residuals, loss and restart (including a 3 m/s divergence check). Fixed arrays, no allocation after `ag_create`.
