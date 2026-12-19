@@ -1,5 +1,11 @@
 # Changelog: AfterglowPoseSeam
 
+## 2026-12-18, own-tracker switch and image front-end (branch camtrack)
+
+- `PoseSourceKind.resolve` takes `ownTracker` (default false): the app's new Settings switch (saved, off by default, captioned experimental) selects the own tracker like `poseSource 2` does; off, every existing choice is unchanged (tested over both DoF values and launch options).
+- `VioBridge.pushImage` documents the core's front-end (it returned `AG_ERR_UNSUPPORTED` before), counts refused images, and `frontEndStats` plus the status line report the front-end. The bridge test now expects a 4x4 image to be refused as too small. The app's `VIOController` sends the luma (whole-factor reduction to at most 640 wide) instead of empty feature frames.
+- 31 tests, `zsh Tools/test_pose_seam.sh`, exit 0. The app builds for testing for the generic iOS Simulator (`xcodebuild build-for-testing`, signing off), exit 0; its tests were not run (no Simulator).
+
 ## 2026-12-18, review fixes
 
 - `ImuPairer` keeps the last accelerometer readings (64) and pairs a gyro reading delivered after a later accelerometer reading against them. Before, every such reading was dropped without a count (with the accelerometer delivered one reading ahead, all of them). New counters `droppedLate` and `pairedLate`; `ImuCapture` and the `[VIO]` status line report them.

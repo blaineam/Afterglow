@@ -1,6 +1,6 @@
 # core/vio: the 6DoF tracker core, its simulator and its scorer
 
-Plan: `docs/plans/own-6dof-tracker.md`. Stage 1 (the plan's M0) built the foundation: the core's ABI, a simulator, a trace format and a scorer. Stage 2 (M2, simulation side) adds the **rotation-only filter**: orientation from the gyro, held by the camera, with the gyro bias and the camera-to-IMU time offset estimated online. Stage 3 (M3, simulation side) adds the **mono-inertial 6DoF filter** (`AG_TRACKER_VIO`): position, orientation and velocity in metres, with the device's calibration estimated online. It consumes feature tracks; there is no pixel front-end yet. The dead-reckoning baseline (gyro and accelerometer integration, tens of metres of drift in 20 s) exists only so the loop runs end to end and gives a first number to beat. Everything is measured on a simulator; nothing has run on a phone, and the 6DoF filter **does not meet the plan's M3 scale target** (see below).
+Plan: `docs/plans/own-6dof-tracker.md`. Stage 1 (the plan's M0) built the foundation: the core's ABI, a simulator, a trace format and a scorer. Stage 2 (M2, simulation side) adds the **rotation-only filter**: orientation from the gyro, held by the camera, with the gyro bias and the camera-to-IMU time offset estimated online. Stage 3 (M3, simulation side) adds the **mono-inertial 6DoF filter** (`AG_TRACKER_VIO`): position, orientation and velocity in metres, with the device's calibration estimated online. Stage 5 adds the **image front-end** behind `ag_push_image` (ABI 4) and an image renderer in the simulator, so the 6DoF filter can be run from rendered pixels. The dead-reckoning baseline (gyro and accelerometer integration, tens of metres of drift in 20 s) exists only so the loop runs end to end and gives a first number to beat. Everything is measured on a simulator; nothing has run on a phone, and the 6DoF filter **does not meet the plan's M3 scale target** (see below).
 
 Owner requirement: the tracker must work on any iPhone a user has. No per-model tables, no constants measured on one phone. So nothing here is told a frame rate, an IMU rate or a time offset: the core learns rates and drops from timestamps, the simulator draws a different device for every run, and the trace header carries only what a platform reports (a starting guess for intrinsics and extrinsic).
 
@@ -10,19 +10,23 @@ Owner requirement: the tracker must work on any iPhone a user has. No per-model 
 |---|---|
 | `include/ag_vio.h` | The flat C ABI: config, IMU samples, feature frames (or images), thermal level, frame cost in; pose with covariance and health, and the online calibration estimate out. Time is int64 nanoseconds on one clock. |
 | `src/` | The portable C++17 core: no platform headers, no I/O, no clock, no threads, no exceptions, no global state (a test enforces the include list). `camera.cpp` (pinhole with radial-tangential distortion; Kannala-Brandt fisheye; project and unproject), `rate_estimator.hpp` (rate, jitter and drops from timestamps alone), `relative_rotation.cpp` (robust rotation between two views with the head's translation as a nuisance), `rotation_filter.cpp` (the rotation filter; its design notes are at the top of `rotation_filter.hpp`), `vio_filter.cpp` (the 6DoF filter; design notes at the top of `vio_filter.hpp`), `small_linalg.hpp`, `budget.hpp` (feature count and update rate from the measured frame cost, the estimated frame interval and the thermal level), `dead_reckoning.*` (the baseline), `ag_vio.cpp` (the ABI). |
+| `src/frontend.*` | The image front-end (stage 5): pyramid, noise from the image, gyro-predicted pyramidal Lucas-Kanade with forward-backward and correlation checks, rotation-corrected two-point RANSAC, grid detection; design notes at the top of `frontend.hpp`. |
 | `CMakeLists.txt` | Builds the core alone, as Linux and the Android NDK would. |
 | `Package.swift` | SwiftPM: target `AGVio` (the same C++ sources), `VioSim`, `vioeval`, tests. |
-| `swift/VioSim/` | Host tooling, never linked into the app: Swift mirrors of the ABI types, the simulator, the trace format, replay, metrics, the suite and gate. |
+| `swift/VioSim/` | Host tooling, never linked into the app: Swift mirrors of the ABI types, the simulator, the trace format, replay, metrics, the suite and gate; `Render.swift` (image settings per seed, scene to primitives), `ImageTrace.swift` (PGM images beside a trace, the phone recorder's layout), `FrontEndMetrics.swift`. |
+| `swift/VioRender/` | The image renderer (C++, host only): textured surfaces, both lens models, noise, exposure, blur, rolling shutter, hands. |
+| `Tests/FrontEndProbe/` | A host-only C shim over the front-end's internal pieces, for the unit tests. |
 | `swift/vioeval/` | The command line. |
-| `Tests/VioSimTests/` | 57 tests; `Resources/` holds a small golden trace and its expected replay output. |
+| `Tests/VioSimTests/` | 73 tests; `Resources/` holds a small golden trace and its expected replay output. |
 | `Baselines/vio-baseline.json` | The committed baseline of the dead-reckoning tracker (14 short scenarios). |
 | `Baselines/vio-rotation-baseline.json` | The committed baseline of the rotation filter (11 five-minute scenarios). |
 | `Baselines/vio-6dof-baseline.json` | The committed baseline of the 6DoF filter (12 one-minute scenarios). |
+| `Baselines/vio-image-baseline.json` | The committed baseline of the image suite from rendered pixels (7 scenarios x seeds 1 to 3 x 30 s). |
 
 ## Commands
 
 ```
-zsh Tools/test_vio_core.sh            # swift test (warnings are errors) + the three gates; add --cmake to also build the core with CMake
+zsh Tools/test_vio_core.sh            # swift test (warnings are errors) + the four gates; add --cmake to also build the core with CMake
 zsh Tools/vio_score.sh                # the table: median (worst) over 5 seeds for 14 scenarios
 zsh Tools/vio_score.sh check          # exit 1 if a gated metric is over 5% worse than the baseline
 zsh Tools/vio_score.sh baseline       # rewrite the baseline (commit it with the reason)
@@ -41,6 +45,13 @@ zsh Tools/vio_score.sh check --tracker vio --jobs 4
 zsh Tools/vio_score.sh inspect vio_room_seated --tracker vio --seed 3                     # ATE, scale, calibration over time
 zsh Tools/vio_score.sh inspect vio_room_seated --tracker vio --seed 3 --ideal             # the same motion on an error-free device
 zsh Tools/vio_score.sh inspect vio_room_seated --tracker vio --seed 3 --keep td,mount     # an ideal device with only the named error sources of this seed's device
+# The image suite: rendered pixels through the front-end (or, with --features, the simulator's tracks for the same runs)
+zsh Tools/vio_score.sh run --tracker vio --images --runs --jobs 4 [--features] [--heldout | --fresh]
+zsh Tools/vio_score.sh check --tracker vio --images --seeds 1,2,3 --jobs 4      # the image gate
+zsh Tools/vio_score.sh render img_room_seated /tmp/f.pgm --seed 2 --frame 200   # one rendered image
+zsh Tools/vio_score.sh tracks img_room_seated /tmp/t.pgm --seed 2 --frame 200   # the same with the front-end's tracks drawn
+zsh Tools/vio_score.sh export img_room_seated /tmp/s.jsonl --images             # a trace and its PGM folder (s-cam0/)
+zsh Tools/vio_score.sh replay /tmp/s.jsonl --images --score                     # replayed from the PGM images
 ```
 
 `vioeval` exit codes: 0 ok, 1 regression or non-deterministic replay, 2 usage, 3 unreadable input.
@@ -56,7 +67,7 @@ One seed gives one run: a device, a scene, a head trajectory, and the IMU and fe
 - **Ground truth**: the IMU's pose at each frame stamp, exactly; plus the true time offset, lens, mounting and rates in the header's `truth` object. Replay never passes ground truth to the tracker (a test compares replay with and without it).
 - **Conventions**: world z up; pose is world-from-IMU; camera x right, y down, z forward; a frame stamped `t` was captured at `t - td` on the IMU clock. A test checks the raw observations against the landmarks under exactly this convention, to 1/64 px.
 
-Not modelled, and each makes the numbers below optimistic: timestamp error of any kind (IMU stamps are exact, every frame stamp is exactly capture time plus one constant offset; exposure, which varies 0.8 to 1.2 times per frame, only drives blur and never moves the stamp against the middle of the exposure); front-end realism (pixel noise is white and independent per frame with no drift along a track; an outlier lands anywhere on the image for one frame and the track then returns to the true point, so it is easy to reject; data association is otherwise perfect); focus changes (focal length is constant through a run); delivery latency (events are merged strictly by stamp; a test covers IMU delivered 120 ms late); sensor biases near the edges a phone's raw stream may have (gyro bias at most 0.01 rad/s and accelerometer bias at most 0.08 m/s^2 per axis, below the start-up fit's clamp of 0.2 m/s^2 per axis); image sizes over 960 wide (the app may deliver up to 1920); pixels (frames are feature tracks; `ag_push_image` returns `AG_ERR_UNSUPPORTED`), motion blur beyond a simple noise and track-loss increase with rotation rate times exposure, occlusion by furniture or hands (hands exist only as moving feature points, in the scenarios that say so), lighting, IMU scale and axis misalignment errors, temperature drift of biases, magnetometer.
+Not modelled, and each makes the numbers below optimistic: timestamp error of any kind (IMU stamps are exact, every frame stamp is exactly capture time plus one constant offset; exposure, which varies 0.8 to 1.2 times per frame, only drives blur and never moves the stamp against the middle of the exposure); front-end realism in the feature-track scenarios (the image suite runs a real front-end on rendered images: pixel noise is white and independent per frame with no drift along a track; an outlier lands anywhere on the image for one frame and the track then returns to the true point, so it is easy to reject; data association is otherwise perfect); focus changes (focal length is constant through a run); delivery latency (events are merged strictly by stamp; a test covers IMU delivered 120 ms late); sensor biases near the edges a phone's raw stream may have (gyro bias at most 0.01 rad/s and accelerometer bias at most 0.08 m/s^2 per axis, below the start-up fit's clamp of 0.2 m/s^2 per axis); image sizes over 960 wide (the app may deliver up to 1920); in the feature-track scenarios, pixels (the image suite below renders them), motion blur beyond a simple noise and track-loss increase with rotation rate times exposure, occlusion by furniture or hands (hands exist only as moving feature points there), lighting, IMU scale and axis misalignment errors, temperature drift of biases, magnetometer.
 
 ## Trace format: `afterglow-trace/1`, slice `vio`
 
@@ -171,16 +182,60 @@ What breaks it, as measured:
 
 Tried and not kept: re-finding remembered landmarks by geometry (seated median ATE 1.9 to 3.1 cm, RPE doubled: off); a 6 or 10 s start-up window (more runs never initialised, scale no better); a 3% start-up threshold (worse); holding the lever arm and lens until scale is sharp, or the lever arm always (diverged); holding tilt until start-up (one held-out divergence, no clear gain).
 
+## The image front-end (stage 5), measured
+
+`ag_push_image` takes 8-bit luma of any size from 32 pixels (a whole-factor downscale of the configured camera or any other size; positions are scaled back to the configured camera's pixels), tracks features in it and hands them to the filter exactly as `ag_push_features` would. Window size, pyramid levels, detection grid and every distance scale with the image width; the feature count and, under pressure, one level and one window step follow the budget controller; every photometric threshold is a multiple of the noise measured on the image. The gyro's rotation between the two capture times (with the filter's current time offset, gyro bias and mounting) predicts each track, so a fast turn need not be found by the image search. `ag_get_frontend_stats` and `ag_get_tracks` report it (ABI 4, appended).
+
+**The renderer** (`swift/VioRender`, host only) draws the simulator's own scenes as 8-bit luma, seeded and bit-reproducible: procedural surface textures of varied scale and contrast (value noise and cell patterns; faint walls in the low-texture scene), both lens models with the run's true lens, vignetting, a brightness that walks and sometimes steps (auto-exposure), shot and read noise, motion blur from the true motion over the exposure, rolling shutter when the run has it, and hands as textured ellipsoids that hide what is behind them. Image width is drawn per seed, 320 to 1280 pixels. It draws from two new seeded streams only, so every feature-track run is unchanged bit for bit (the three earlier baselines did not move; a test checks it). Its ground truth for the front-end metrics is the surface point under each track's first position, projected through the true lens and checked for occlusion.
+
+**The image suite** is 7 scenarios x 30 s (seated, standing, fast turns, walk, low texture, far, seated with hands). Each run can be fed rendered pixels through the front-end or, with `--features`, the simulator's own feature tracks, so the two can be compared on the same motion and device. Front-end metrics: features per image, track length, pixel error of tracks against the rendered truth (median and 90th percentile), outliers (over 3 px at 640 wide, or occluded), tracks lost after turns over 150 deg/s, RANSAC rejections, the noise estimate against the renderer's, and front-end time per image. The gate (`Tools/test_vio_core.sh`) runs seeds 1 to 3 and holds the end-to-end metrics and the front-end's error, outlier, loss and fast-turn-loss numbers within 5% of `Baselines/vio-image-baseline.json`.
+
+Tuning was done on seeds 1 to 5 only; seeds 101 to 105 and 201 to 210 were run once at the end, with no change after. All numbers are synthetic, from the macOS host (2026-12-18). Median ATE over the family's runs; a run that never initialised counts as infinite, so "not initialised" means more than half did not; losses are summed.
+
+| family (scenarios) | seeds | features: ATE cm | losses | no init | pixels: ATE cm | losses | no init |
+|---|---|---|---|---|---|---|---|
+| seated (seated, seated with hands) | tuning 1-5 | 1.80 | 0 | 3 of 10 | 2.80 | 3 | 3 of 10 |
+| | held-out 101-105 | 1.88 | 1 | 3 of 10 | 1.64 | 4 | 2 of 10 |
+| | fresh 201-210 | 1.56 | 0 | 6 of 20 | 4.14 | 11 | 6 of 20 |
+| standing | tuning | 1.21 | 0 | 0 of 5 | 1.18 | 0 | 0 of 5 |
+| | held-out | 2.20 | 0 | 0 of 5 | 1.21 | 0 | 0 of 5 |
+| | fresh | 1.58 | 0 | 0 of 10 | 1.82 | 13 | 0 of 10 |
+| fast turns (150-300 deg/s) | tuning | not initialised | 0 | 3 of 5 | 2.27 | 1 | 0 of 5 |
+| | held-out | 1.59 | 0 | 2 of 5 | 2.39 | 0 | 1 of 5 |
+| | fresh | 2.03 | 0 | 4 of 10 | 428 (diverged) | 2 | 3 of 10 |
+| walk | tuning | 3.94 | 0 | 0 of 5 | 16.24 | 1 | 0 of 5 |
+| | held-out | 6.51 | 0 | 0 of 5 | 14.15 | 13 | 0 of 5 |
+| | fresh | 5.56 | 0 | 0 of 10 | 8.86 | 11 | 0 of 10 |
+| low texture | tuning | not initialised | 0 | 4 of 5 | 1.60 | 6 | 1 of 5 |
+| | held-out | 4.52 | 1 | 1 of 5 | 2.53 | 0 | 1 of 5 |
+| | fresh | 934 (diverged) | 1 | 4 of 10 | 1.65 | 0 | 1 of 10 |
+| far | tuning | 1.05 | 1 | 0 of 5 | 7.05 | 0 | 1 of 5 |
+| | held-out | 0.99 | 0 | 1 of 5 | not initialised | 0 | 3 of 5 |
+| | fresh | 1.72 | 1 | 1 of 10 | 3.96 | 0 | 3 of 10 |
+
+What the table says:
+
+- Front-end accuracy against the rendered truth is good and steady across all three seed sets: median track error 0.31 to 0.57 px and 90th percentile 0.75 to 1.9 px per scenario, outliers under 4% at the median, the noise estimate within 24% of the renderer's in every run (usually within 10%). The KLT unit tests recover known shifts to under 0.1 px median.
+- Fast turns: the gyro prediction keeps tracks through 150 to 300 deg/s; 11 to 13% of tracks are lost across such a turn (median per scenario; worst run 22%). From pixels, fast-turn runs initialise more often than from the simulator's tracks on tuning and held-out seeds, but on the fresh seeds two runs diverged (4.3 and 4.6 m) and three never initialised, so the median is a diverged run; the other five are 1.2 to 5.4 cm.
+- Low texture: the front-end finds the faint wall texture as well as the patch, so pixel runs initialise where feature-track runs mostly do not. This says more about the simulator's sparse landmark set than about the front-end.
+- Worse from pixels: walking (9 to 16 cm against 4 to 7 cm; many losses), far scenes (2 of 3 seed sets worse; short tracks, median 8 to 17 images, as the facades' texture fades with distance), and loss counts on the fresh seeds (seated 11, standing 13). Seated with hands keeps tracks for only 3 to 10 images at the median. The filter was tuned on the simulator's tracks, whose errors are white and independent; real tracks drift and correlate, and the filter has not been retuned for them.
+- Neither input meets the plan's targets reliably. The seated median is under 2 cm from the simulator's tracks on all three seed sets, from pixels only on the held-out set (1.64 cm; 2.80 and 4.14 cm on the others).
+
+**Cost on the host** (Apple silicon, release build, wall clock with 4 runs in parallel, so higher than one run alone): 0.7 to 2.9 ms per image at the median per scenario, worst 3.9 ms, growing with image size (322 to 1272 px wide). Detection runs on the finest pyramid level under 640 wide, so its cost stops growing past that. No phone was measured.
+
 ## Measured, stage 1 timing and now
 
-61 tests run in about 39 s (2026-12-18 after the review fixes; debug test build; the C++ core is compiled -O2 in every configuration; the rotation and 6DoF tests are most of it). `Tools/test_vio_core.sh` (tests and the three gates) took 87 s, exit 0, on a loaded host; the CMake build of the core (Release, Ninja) also exit 0.
+73 tests run in about 46 s (2026-12-18, stage 5; debug test build; the C++ core and renderer are compiled -O2 in every configuration; the 12 front-end tests take 11 s). `Tools/test_vio_core.sh --cmake` (tests, the four gates and the CMake build of the core, Release, Ninja) took 4 min 22 s, exit 0; the image gate is about 3 min of it.
 
 ## Not done
 
 - The 6DoF filter misses the plan's scale target (above), and it still diverges in some low-texture, rolling-shutter, far-scene and seated runs (most are reported as a loss, but late: seated thermal seed 4 drifts to 12 m with one loss, and 66% of its scored poses say "good").
 - Open from the 2026-12-18 review, not done: first-estimate Jacobians or another observability constraint, and landmark anchors that carry the pose's along-ray uncertainty (the likely cause of the optimistic scale and yaw sigmas; not isolated); the start-up fit's sigma correction is a lag-one approximation, not a proper model of the correlated rows; the exposure time is still ignored (needs a capture-time-within-exposure state, or phone data on where the stamp sits); the per-frame intrinsic matrix (focus) is not passed in after start; the accelerometer bias prior (0.1 m/s^2) and clamp are unchecked against a raw phone stream; the rotation filter still counts strikes in frames; the simulator gaps listed under "Not modelled".
 - With a tight budget (12 landmarks, every second or third frame) one seated run diverges at some shares and not others, before and after the fixes (seed 3: share 0.03, 0.05, 0.2 give ATE 3.1 m, 3.5 m and 6.6 cm now; the old core 2.3 m, under 5 cm and 13.9 m). The stage-3 test that showed "tracking goes on" passed at one share only; it now asserts the budget, not the tracking.
-- Neither filter is wired into the app, has seen a phone, or has a pixel front-end: they consume feature tracks, which only the simulator produces so far. The front-end interface is documented in `ag_vio.h` (`ag_feature`); `ag_push_image` still returns `AG_ERR_UNSUPPORTED`.
+- The image front-end has seen rendered images only, never a phone image or a public dataset. The renderer is mine and the front-end was tuned against it: its textures, noise model, blur, auto-exposure steps and hands are guesses at what a phone sees, and the front-end may be fitted to them. Not rendered: specular highlights, real lighting changes and shadows, defocus, lens flare, compression, the phone's own image processing (sharpening, noise reduction, tone mapping), moving objects other than hands.
+- From pixels the 6DoF filter is worse than from the simulator's tracks in walking and far scenes and loses more often on fresh seeds (table above); the filter has not been retuned for real track errors (correlated along a track, drifting). Fast-turn track loss is 11 to 13%, not zero.
+- The front-end has no relocalisation of its own (a lost track is gone; the filter's landmarks are re-found only by geometry), no descriptor matching, no exposure compensation beyond the normalised patches, and no use of the rolling-shutter time per row.
+- The app (`VIOController`) now sends the luma, reduced by a whole factor to at most 640 wide; the Settings switch that selects the own tracker is off by default. Neither has run on a phone.
 - The 6DoF filter does not model rolling shutter; no EuRoC or ARKit pseudo-ground-truth runs (the plan's other M3 exits): tests are hermetic and no dataset is downloaded.
 - The ATE and scale metrics use the IMU's position, as the ABI reports it; the lever-arm error shows up there in full.
 - The rotation filter does not refine intrinsics (the 6DoF filter does). The rotation filter's camera-to-IMU rotation is not scored.

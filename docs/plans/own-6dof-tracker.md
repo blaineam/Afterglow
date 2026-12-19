@@ -1,6 +1,6 @@
 # Own 6DoF tracker (visual-inertial odometry) on the ultra-wide camera
 
-Status: plan, 2026-12-16; revised 2026-12-18 for the any-iPhone requirement (section 1a) and stages 1 and 2 (section 5a) built on branch `tracker`. Sections 2 to 4 and 6 onward describe intent, not built code, unless section 5a says otherwise. Afterglow XR stays open source (AGPL-3.0-or-later) and free; this plan has no monetization design. No third-party site is named anywhere in this plan or in what it produces.
+Status: plan, 2026-12-16; revised 2026-12-18 for the any-iPhone requirement (section 1a) and stages 1 and 2 (section 5a) built on branch `tracker`; stage 5 (image front-end and the app's own-tracker switch) on branch `camtrack`. Sections 2 to 4 and 6 onward describe intent, not built code, unless section 5a says otherwise. Afterglow XR stays open source (AGPL-3.0-or-later) and free; this plan has no monetization design. No third-party site is named anywhere in this plan or in what it produces.
 
 ## 1. Goal
 
@@ -176,6 +176,39 @@ Not done in stage 3: the scale target; EuRoC and ARKit pseudo-ground-truth exits
 - Found while pinning: the 3DoF attitude's start-heading correction doubled the first heading instead of zeroing it, against its comment. Fixed on this branch after the 2026-12-18 review (the shipped 3DoF mode on `main` still has it). Review fixes on this branch: IMU pairing no longer drops gyro readings delivered after a later accelerometer reading (now paired against a short accelerometer history, and anything still dropped is counted); the debug VIO trace folder is excluded from backups and capped (1 GB a recording, 3 GB the folder). Not done from that review: ARKit as a fallback when the own tracker is poor, focus lock or per-frame intrinsics, one shared motion manager, the hand recorder's camera label (hands team's file).
 
 Not done in stage 4: the app tests (`PoseSourceSettingsTests` and the existing suite) were compiled but not run, since they need a Simulator; the neutral depth type (it changes `HandTracker`, owned by the hands effort right now); a `RoomProviding` protocol (`room` is the concrete `RoomModel`); `CMBatchedSensorManager`; per-frame exposure from frame metadata; "ARKit behaviour unchanged on replayed metrics" (no replayed ARKit session exists to compare); the M1 core-skeleton items were already met in stages 1 to 3. On a phone the own tracker today shows only the 3DoF attitude, because there is no pixel front-end.
+
+**Stage 5 (image front-end, simulation side; app switch), 2026-12-18: built on branch `camtrack`.** All numbers are synthetic, from rendered images on the macOS host; nothing has run on a phone. Details and the full table: `core/vio/README.md`.
+
+- Core (ABI 4): `ag_push_image` runs an image front-end and feeds the filter: noise measured from each image, gyro-predicted pyramidal Lucas-Kanade on normalised patches with forward-backward and correlation checks scaled by the measured noise, rotation-corrected two-point RANSAC, grid detection with per-cell caps. Window, levels, grid and distances scale with the image width; feature count and pressure steps follow the budget controller. No per-device value, rate or resolution is assumed.
+- Simulator: a seeded, bit-reproducible luma renderer of the existing scenes (both lens models, textures of varied scale, noise, exposure steps, motion blur, rolling shutter, textured hands; width 320 to 1280 per seed); pixel-free runs unchanged bit for bit. PGM image traces in the phone recorder's layout.
+- Scorer: front-end metrics against the rendered truth and a 7-scenario image suite, run from pixels or from the simulator's tracks; gate on seeds 1 to 3 (`Tools/test_vio_core.sh`, 4 gates, exit 0). 73 core tests.
+- App: the Settings window has an "Own tracker" switch, off by default and saved, captioned as experimental; off leaves ARKit and the DoF setting unchanged; on, the renderer swaps sources as for the DoF switch. `poseSource 2` stays as a developer override. `VIOController` sends luma (at most 640 wide) to the core. Strings in all 8 languages (`Tools/check_l10n.py` passes). The app builds for testing for the generic iOS Simulator; app tests not run (no Simulator).
+- Measured: track error 0.3 to 0.6 px median and 0.8 to 1.9 px at the 90th percentile against the rendered truth; 11 to 13% of tracks lost across 150 to 300 deg/s turns (median per scenario); 0.7 to 2.9 ms per image on the host. End to end (tuning seeds 1 to 5; held-out 101 to 105 and fresh 201 to 210 run once at the end, no tuning on them):
+
+| family (scenarios) | seeds | features: ATE cm | losses | no init | pixels: ATE cm | losses | no init |
+|---|---|---|---|---|---|---|---|
+| seated (seated, seated with hands) | tuning 1-5 | 1.80 | 0 | 3 of 10 | 2.80 | 3 | 3 of 10 |
+| | held-out 101-105 | 1.88 | 1 | 3 of 10 | 1.64 | 4 | 2 of 10 |
+| | fresh 201-210 | 1.56 | 0 | 6 of 20 | 4.14 | 11 | 6 of 20 |
+| standing | tuning | 1.21 | 0 | 0 of 5 | 1.18 | 0 | 0 of 5 |
+| | held-out | 2.20 | 0 | 0 of 5 | 1.21 | 0 | 0 of 5 |
+| | fresh | 1.58 | 0 | 0 of 10 | 1.82 | 13 | 0 of 10 |
+| fast turns (150-300 deg/s) | tuning | not initialised | 0 | 3 of 5 | 2.27 | 1 | 0 of 5 |
+| | held-out | 1.59 | 0 | 2 of 5 | 2.39 | 0 | 1 of 5 |
+| | fresh | 2.03 | 0 | 4 of 10 | 428 (diverged) | 2 | 3 of 10 |
+| walk | tuning | 3.94 | 0 | 0 of 5 | 16.24 | 1 | 0 of 5 |
+| | held-out | 6.51 | 0 | 0 of 5 | 14.15 | 13 | 0 of 5 |
+| | fresh | 5.56 | 0 | 0 of 10 | 8.86 | 11 | 0 of 10 |
+| low texture | tuning | not initialised | 0 | 4 of 5 | 1.60 | 6 | 1 of 5 |
+| | held-out | 4.52 | 1 | 1 of 5 | 2.53 | 0 | 1 of 5 |
+| | fresh | 934 (diverged) | 1 | 4 of 10 | 1.65 | 0 | 1 of 10 |
+| far | tuning | 1.05 | 1 | 0 of 5 | 7.05 | 0 | 1 of 5 |
+| | held-out | 0.99 | 0 | 1 of 5 | not initialised | 0 | 3 of 5 |
+| | fresh | 1.72 | 1 | 1 of 10 | 3.96 | 0 | 3 of 10 |
+
+- Read: from pixels the filter initialises in low texture and fast turns more often than from the simulator's tracks, and is worse in walking and far scenes, with more losses on fresh seeds. The seated 2 cm target is met from pixels on one of three seed sets. The filter has not been retuned for real (correlated, drifting) track errors.
+
+Not done in stage 5: any phone image or public dataset (the renderer and its noise models are my guesses, and the front-end was tuned against them); retuning the filter for the front-end's errors; descriptor-based re-finding of lost tracks; per-row rolling-shutter times in the front-end; cost on a phone; the swap between ARKit and the own tracker on a phone; app tests run in a Simulator.
 
 ## 6. Automated test strategy
 
