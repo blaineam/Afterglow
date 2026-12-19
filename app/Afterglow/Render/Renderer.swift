@@ -54,6 +54,8 @@ final class Renderer {
     private var settingsWindow: SettingsWindow?
     /// Hand-trace recording: the switch, the badge and the label inputs (nil with hands off).
     private(set) var handRecording: HandRecording?
+    /// The own tracker's health pill (made the first time the own tracker runs).
+    private var trackerBadge: TrackerBadge?
     private var music: MusicApp?
     private(set) var lock: AppLock?
     private var pinchHeldFrames = 0
@@ -1414,6 +1416,13 @@ final class Renderer {
             handRecording.tick(now: t2, head: headInWorld)
             if let t = handRecording.badgeTexture { toolbarQuads.append((t, 29)) }
         }
+        // The own tracker's health pill, only while it is the pose source (never for ARKit).
+        if sourceKind == .vio, let vio = source as? VIOController {
+            let badge = trackerBadge ?? TrackerBadge(device: device)
+            trackerBadge = badge
+            badge.tick(state: TrackerBadgeState.from(health: vio.health), head: headInWorld)
+            if let t = badge.texture { toolbarQuads.append((t, 30)) }
+        }
         for (texture, slot) in toolbarQuads { quads.append((nil, texture, SIMD4(1, 1, 1, 1), slot)) }
         if !quads.isEmpty {
             // Five quads' vertices in one buffer: the window, the chrome, the keyboard, the toolbar, the menu.
@@ -1441,6 +1450,7 @@ final class Renderer {
             vertices += games?.summaryPanel.pane.quad ?? BrowserWindow().quad   // 27
             vertices += toolbar?.tray.pane.quad ?? BrowserWindow().quad         // 28
             vertices += handRecording?.badge.pane.quad ?? BrowserWindow().quad  // 29
+            vertices += trackerBadge?.panel.pane.quad ?? BrowserWindow().quad  // 30
             while quadBuffers.count < 3 { quadBuffers.append(device.makeBuffer(length: 65536, options: .storageModeShared)!) }
             quadBufferIndex = (quadBufferIndex + 1) % quadBuffers.count
             let buffer = quadBuffers[quadBufferIndex]

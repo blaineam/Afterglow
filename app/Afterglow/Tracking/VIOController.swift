@@ -16,9 +16,10 @@ import simd
 /// stamps the platform gave them: the core finds the rates, the camera-to-IMU time offset and
 /// the calibration from the data, and its budget follows the measured cost and the thermal state.
 ///
-/// Each frame's luma (the Y plane, box-reduced by a whole factor to at most `trackerMaxWidth`)
+/// Each frame's luma (the Y plane, 8-bit, as delivered: its own size and row padding, no copy)
 /// goes to the core's own image front-end (ag_push_image), which tracks features in it for the
-/// filter. While the core's health is below good the head pose shown is the motion sensors'
+/// filter. The core reduces the image itself (by a power of two) only when its budget controller
+/// finds from the measured frame cost that the full image does not fit; no size is assumed here. While the core's health is below good the head pose shown is the motion sensors'
 /// attitude (3DoF), the fallback for poor quality; when it reports good health its 6DoF pose is
 /// shown instead, handed over without a jump (PoseHandover). The front-end and filter are
 /// measured on rendered images only: nothing of this has run on a phone yet.
@@ -48,6 +49,10 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private var cameraDrops = 0
     private var imuSamples = 0
     private var lastLog: Double = 0
+    // Front-end counters over the log interval (capture queue only).
+    private var feImages = 0, feFeatures = 0, feTracked = 0, fePrevFeatures = 0, feLastFeatures = 0
+    private var feCostNs: Int64 = 0, feCostMaxNs: Int64 = 0
+    private var unsupportedFormatLogged = false
     private var fieldOfView: Float = 0
     private weak var camera: AVCaptureDevice?
     private let deviceName: String
@@ -75,9 +80,15 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     func setScanning(_ on: Bool) {}
 
     var trackingState: String {
+        guard let health else { return "notAvailable" }
+        return Self.trackingName(health)
+    }
+
+    /// The core's health at the last frame; nil before the first frame (no camera yet).
+    var health: TrackerHealth? {
         lock.lock(); defer { lock.unlock() }
-        guard let bridge else { return "notAvailable" }
-        return Self.trackingName(bridge.pose(at: lastFrameNsLocked).health)
+        guard let bridge else { return nil }
+        return bridge.pose(at: lastFrameNsLocked).health
     }
     private var lastFrameNsLocked: Int64 = 0
 
@@ -103,11 +114,6 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
         predictor.stop()
     }
-
-    /// The widest luma the front-end is given: the frame is reduced by the smallest whole factor
-    /// that brings it there (the same reduction the trace recorder writes). A cost choice over
-    /// the size the device reports, not a property of any phone; the core's budget does the rest.
-    static let trackerMaxWidth = VioTraceRecorder.pixelMaxWidth
 
     // MARK: Inputs (capture queue)
 
@@ -138,8 +144,20 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let reported = ReportedCamera(width: width, height: height, intrinsics: k)
         let exposureNs = camera.map { PlatformConvention.nanoseconds($0.exposureDuration.seconds) } ?? 0
 
+        let format = CVPixelBufferGetPixelFormatType(buffer)
+        // 8-bit 4:2:0 only (what the session asks for); the luma plane is read in place.
+        let eightBit = format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        if !eightBit && !unsupportedFormatLogged {
+            unsupportedFormatLogged = true
+            log("[VIO] Camera delivers \(PixelLayout.name(format)), not 8-bit 4:2:0: the front-end gets no image")
+        }
+        if eightBit { CVPixelBufferLockBaseAddress(buffer, .readOnly) }
+        defer { if eightBit { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) } }
+        let plane = eightBit ? CVPixelBufferGetBaseAddressOfPlane(buffer, 0) : nil
+        let planeWidth = CVPixelBufferGetWidthOfPlane(buffer, 0), planeHeight = CVPixelBufferGetHeightOfPlane(buffer, 0)
+        let planeStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+
         let began = DispatchTime.now().uptimeNanoseconds
-        let small = trackerLuma(buffer)
         lock.lock()
         if bridge == nil || bridgeCamera?.width != width || bridgeCamera?.height != height {
             // The first frame (or a new image size): the core starts from what the platform reports now.
@@ -150,11 +168,12 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let level = ProcessInfo.processInfo.thermalState.rawValue
         let thermalChanged = level != thermalLevel
         if thermalChanged { bridge?.setThermal(platformLevel: level) }
-        // The image to the core's front-end; a frame with no readable luma still teaches the timing.
-        if let small {
-            small.pixels.withUnsafeBufferPointer { p in
-                _ = bridge?.pushImage(tNs: tNs, exposureNs: exposureNs, width: small.width, height: small.height, stride: small.width, luma: p.baseAddress!)
-            }
+        // The luma plane itself (its own size and row padding) to the core's front-end; a frame
+        // with no readable luma still teaches the timing.
+        var pushedImage = false
+        if let plane, planeWidth >= 32, planeHeight >= 32, planeStride >= planeWidth {
+            pushedImage = bridge?.pushImage(tNs: tNs, exposureNs: exposureNs, width: planeWidth, height: planeHeight, stride: planeStride,
+                                            luma: plane.assumingMemoryBound(to: UInt8.self)) == VioBridge.ok
         } else {
             bridge?.pushFrame(tNs: tNs, exposureNs: exposureNs, points: [])
         }
@@ -162,6 +181,15 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let cost = Int64(DispatchTime.now().uptimeNanoseconds - began)
         bridge?.reportFrameCost(ns: cost)
         let health = bridge?.pose(at: tNs).health ?? .initialising
+        if pushedImage, let s = bridge?.frontEndStats {
+            feImages += 1
+            feFeatures += Int(s.features)
+            feTracked += Int(s.tracked)
+            fePrevFeatures += feLastFeatures
+            feLastFeatures = Int(s.features)
+            feCostNs += cost
+            feCostMaxNs = max(feCostMaxNs, cost)
+        }
         let cameraTransform = shownTransformLocked(at: timestamp) ?? matrix_identity_float4x4
         lock.unlock()
 
@@ -170,7 +198,13 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             if thermalChanged { recorder.thermal(tNs: tNs, level: level) }
             recorder.frame(tNs: tNs, exposureNs: exposureNs, points: [])
             recorder.cost(tNs: tNs, ns: cost)
-            if recorder.pixels, let small { recorder.luma(tNs: tNs, width: small.width, height: small.height, bytes: small.pixels) }
+            // Pixels only when asked for: a copy reduced for the file (the tracker reads the plane in place).
+            if recorder.pixels, let plane {
+                let bytes = UnsafeBufferPointer(start: plane.assumingMemoryBound(to: UInt8.self), count: planeStride * planeHeight)
+                let small = LumaExport.downscale(bytes, width: planeWidth, height: planeHeight, stride: planeStride,
+                                                 factor: LumaExport.factor(width: planeWidth, maxWidth: VioTraceRecorder.pixelMaxWidth))
+                recorder.luma(tNs: tNs, width: small.width, height: small.height, bytes: small.pixels)
+            }
         }
         thermalLevel = level
 
@@ -288,35 +322,30 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         return simd_float3x3(columns: (SIMD3(fx, 0, 0), SIMD3(0, fx, 0), SIMD3(Float(width) / 2, Float(height) / 2, 1)))
     }
 
-    /// Debug pixels (only with `vioTracePixels 1`): the luma plane reduced to the working size.
-    /// The frame's luma at the front-end's working size, or nil when the frame is not 8-bit 4:2:0.
-    private func trackerLuma(_ buffer: CVPixelBuffer) -> (width: Int, height: Int, pixels: [UInt8])? {
-        guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange else { return nil }
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return nil }
-        let width = CVPixelBufferGetWidthOfPlane(buffer, 0), height = CVPixelBufferGetHeightOfPlane(buffer, 0)
-        let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
-        let plane = UnsafeBufferPointer(start: base.assumingMemoryBound(to: UInt8.self), count: stride * height)
-        let small = LumaExport.downscale(plane, width: width, height: height, stride: stride,
-                                         factor: LumaExport.factor(width: width, maxWidth: Self.trackerMaxWidth))
-        return small.width >= 32 && small.height >= 32 ? small : nil
-    }
-
+    /// Every 5 s (rate-limited on the frames' own clock): the camera and IMU counters, then one
+    /// [VIO] line for the tracker: features per image, how many of the last image's tracks were
+    /// followed into the next (survival), the tracker's cost per image (front-end and filter
+    /// together, measured here around the core call), the working image size and the health.
     private func logStatus(now: Double, tNs: Int64) {
         guard now - lastLog >= 5 else { return }
         let elapsed = lastLog == 0 ? 0 : now - lastLog
         lastLog = now
         lock.lock()
         let status = bridge?.status(at: tNs) ?? "no core"
+        let health = bridge.map { "\($0.pose(at: tNs).health)" } ?? "no core"
+        let fe = bridge?.frontEndStats
         let display = shown == .core6DoF ? "6DoF from the tracker" : "3DoF attitude"
         lock.unlock()
         let d = imu.dropped
         log(String(format: "[VIO] %@ camera %.1f fps, %d IMU samples (dropped %d out of order, %d overflow, %d before the accelerometer, %d late; %d paired late), %d camera drops, %d frames out of order; showing %@; core: %@",
                    cameraName, elapsed > 0 ? Double(frames) / elapsed : 0, imuSamples, d.outOfOrder, d.overflow, d.beforeAccel, d.late, d.pairedLate, cameraDrops, outOfOrderFrames, display, status))
+        log(TrackerLogLine.text(images: feImages, features: feFeatures, tracked: feTracked, previousFeatures: fePrevFeatures,
+                                costNs: feCostNs, worstCostNs: feCostMaxNs, workingWidth: Int(fe?.image_width ?? 0),
+                                workingHeight: Int(fe?.image_height ?? 0), reduction: Int(fe?.reduction ?? 1), health: health))
         frames = 0
         imuSamples = 0
         cameraDrops = 0
+        feImages = 0; feFeatures = 0; feTracked = 0; fePrevFeatures = 0; feCostNs = 0; feCostMaxNs = 0
     }
 
     private static func machine() -> String {

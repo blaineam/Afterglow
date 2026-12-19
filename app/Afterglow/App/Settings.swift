@@ -1,5 +1,6 @@
-import Foundation
+import AfterglowPoseSeam
 import Combine
+import Foundation
 
 /// What the app runs with, from three places in order: a launch option (the environment variable
 /// `AFTERGLOW_<name>`, which `Tools/native_build_and_run.sh --ei name value` sets, as the Unity
@@ -80,7 +81,8 @@ final class Settings: ObservableObject {
     /// The own visual-inertial tracker (docs/plans/own-6dof-tracker.md) instead of ARKit: the
     /// Settings window's switch, off by default, saved. Experimental. Switching while running
     /// stops one source and starts the other (the renderer's swap, as for the DoF switch).
-    @Published var ownTracker: Bool { didSet { save("ownTracker", ownTracker ? 1 : 0) } }
+    /// The rule and the saved key are OwnTrackerSetting's (tested in the seam package).
+    @Published var ownTracker: Bool { didSet { if !loading && persists { OwnTrackerSetting.write(ownTracker, defaults: .standard) } } }
     /// The same as a hidden developer launch option (`poseSource 2`), whatever the switch says;
     /// nil leaves it to the switch and the DoF setting (ARKit for 6, the ultra-wide for 3). Never saved.
     let poseSourceOption: Int?
@@ -137,7 +139,7 @@ final class Settings: ObservableObject {
         trackRecording = ((options["TRACKREC"] ?? options["trackRec"]).flatMap(Int.init) ?? 0) != 0
         demo = (options["demo"].flatMap(Int.init) ?? 0) != 0
         tapAtPoint = (options["tapAtPoint"].flatMap(Int.init) ?? 0) != 0
-        ownTracker = Self.read("ownTracker", options: options, default: 0, saved: persist) != 0
+        ownTracker = OwnTrackerSetting.read(launchOptions: options, defaults: .standard, persisted: persist)
         poseSourceOption = options["poseSource"].flatMap(Int.init)
         vioTrace = (options["vioTrace"].flatMap(Int.init) ?? 0) != 0
         vioTracePixels = vioTrace && (options["vioTracePixels"].flatMap(Int.init) ?? 0) != 0

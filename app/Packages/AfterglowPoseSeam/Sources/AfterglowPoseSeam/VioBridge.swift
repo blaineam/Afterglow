@@ -137,6 +137,8 @@ public final class VioBridge {
     deinit { ag_destroy(handle) }
 
     public static var abiVersion: UInt32 { ag_abi_version() }
+    /// AG_OK, for callers that do not import the core's header.
+    public static let ok = Int32(AG_OK)
 
     public func reset() { ag_reset(handle) }
 
@@ -223,6 +225,6 @@ public final class VioBridge {
         guard s.images > 0 else { return "" }
         func f(_ x: Double, _ digits: Int) -> String { x.formatted(.number.precision(.fractionLength(digits)).grouping(.never)) }
         return ", images \(s.images) at \(s.image_width)x\(s.image_height), \(s.features) features (\(s.tracked) tracked, \(s.detected) new), "
-            + "noise \(f(s.noise_sigma, 1)), \(s.levels) levels r \(s.patch_radius)"
+            + "noise \(f(s.noise_sigma, 1)), \(s.levels) levels r \(s.patch_radius), reduction 1/\(max(s.reduction, 1))"
     }
 }

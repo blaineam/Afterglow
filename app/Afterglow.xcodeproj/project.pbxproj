@@ -84,6 +84,7 @@
 		C028E40140B5E682ED04B0EE /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 3697417D4E459E87FD52EAC2 /* PrivacyInfo.xcprivacy */; };
 		C41DAACF85D3845C8E068C10 /* WebTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9D14AF0F2015E62D345D07C /* WebTab.swift */; };
 		C61785CDCD7A825AC739933F /* start.html in Resources */ = {isa = PBXBuildFile; fileRef = 59B24A5435D6E0888F87049B /* start.html */; };
+		C6886F46CFD7F024C3B573A9 /* TrackerBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4177E2101D271497D1E5B5C8 /* TrackerBadge.swift */; };
 		C803CA1BEC03B79551EFB51B /* UltraWideProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6E228A4BDCA0F8FA306C667 /* UltraWideProbe.swift */; };
 		C98279B37E7AA0E328071EA7 /* MusicApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E2DC482C4113CBF72B365D3 /* MusicApp.swift */; };
 		CA5DD10BCE59171AD69681CF /* GamesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F985A23AB158BB227036EFC0 /* GamesTests.swift */; };
@@ -186,6 +187,7 @@
 		407B733E5D15B248CD512A98 /* BrowserWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserWindow.swift; sourceTree = "<group>"; };
 		409FE7FB8B013D4751674CA7 /* storybook-coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "storybook-coast.jpg"; sourceTree = "<group>"; };
 		416F0417A354167B94636B5F /* AfterglowTrackingCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AfterglowTrackingCore; path = Packages/AfterglowTrackingCore; sourceTree = SOURCE_ROOT; };
+		4177E2101D271497D1E5B5C8 /* TrackerBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerBadge.swift; sourceTree = "<group>"; };
 		4402EC68CCA81B671B468EE8 /* LensDistortion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LensDistortion.swift; sourceTree = "<group>"; };
 		44A831ACB0D368CC926A366F /* WindowManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowManager.swift; sourceTree = "<group>"; };
 		45D18B331C2B01FABE57BF49 /* SkyboxGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyboxGenerator.swift; sourceTree = "<group>"; };
@@ -351,6 +353,7 @@
 				93FF80591784545974B83FB2 /* HeadSmoother.swift */,
 				29ADC416C000924422575A6C /* ImuCapture.swift */,
 				C9966FF18394C15E0D6C282F /* PosePredictor.swift */,
+				4177E2101D271497D1E5B5C8 /* TrackerBadge.swift */,
 				F03EB15525A4EC358532B829 /* UltraWideController.swift */,
 				E6E228A4BDCA0F8FA306C667 /* UltraWideProbe.swift */,
 				3BCB22131355AA23376FAE23 /* VIOController.swift */,
@@ -851,6 +854,7 @@
 				88FCEC9B63B18B6513909B86 /* TextEdit.swift in Sources */,
 				D976EBA3580A60D1C9F2D0A2 /* ThermalLog.swift in Sources */,
 				77C5951CAE44BFA58BE8C46A /* Toolbar.swift in Sources */,
+				C6886F46CFD7F024C3B573A9 /* TrackerBadge.swift in Sources */,
 				91E95FC2F446BEEE1D5D8481 /* UltraWideController.swift in Sources */,
 				C803CA1BEC03B79551EFB51B /* UltraWideProbe.swift in Sources */,
 				5B6B2E3775DE45FEB74B1502 /* VIOController.swift in Sources */,
