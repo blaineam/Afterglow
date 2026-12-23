@@ -93,6 +93,7 @@
 		D151E7F53F6F570BD5827F0C /* evening-meadow.jpg in Resources */ = {isa = PBXBuildFile; fileRef = E430EDBD572B0C5A3B147DBA /* evening-meadow.jpg */; };
 		D2DE0CDB6F3606934460CD65 /* HandSilhouetteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FF03E1B459E1D5836DA6B32 /* HandSilhouetteTests.swift */; };
 		D2DF1EF2F8AE43E483DE4DA9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1DF1BAF17D795352DAC505E /* Assets.xcassets */; };
+		8DA440741EAA88D307473A50 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 5FE78DF57BF579B7AEDF1B5E /* AppIcon.icon */; };
 		D3E556F704DAFE5891FA18ED /* WatchLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E14D1E5241D66D35D1F7E856 /* WatchLinkTests.swift */; };
 		D976EBA3580A60D1C9F2D0A2 /* ThermalLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57E2AA1E88E12E4FB80DBD66 /* ThermalLog.swift */; };
 		D9D3FFB7F662E475F947FD3C /* EyeRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCEC5C5D9ABB975443C7DE91 /* EyeRecorder.swift */; };
@@ -224,6 +225,7 @@
 		AB1DC4E70B80488B9E5CCA30 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B1BE27FFB5F7BF0CBB5D4956 /* SettingsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
 		B1DF1BAF17D795352DAC505E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5FE78DF57BF579B7AEDF1B5E /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		B231E30F358ACE88A50B67AE /* HeadSmootherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadSmootherTests.swift; sourceTree = "<group>"; };
 		B2A07A7A60E0764F6995F5B5 /* AfterglowApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AfterglowApp.swift; sourceTree = "<group>"; };
 		B2EA5635963BE80E0B2E6C0B /* grand-library.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "grand-library.jpg"; sourceTree = "<group>"; };
@@ -450,6 +452,7 @@
 		9BFC2DC2C15F790660B215F4 /* Afterglow */ = {
 			isa = PBXGroup;
 			children = (
+				5FE78DF57BF579B7AEDF1B5E /* AppIcon.icon */,
 				B1DF1BAF17D795352DAC505E /* Assets.xcassets */,
 				937E65EAEBF6C26F50ED3B34 /* Info.plist */,
 				2163DE711B058E29725B2454 /* InfoPlist.xcstrings */,
@@ -712,6 +715,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8DA440741EAA88D307473A50 /* AppIcon.icon in Resources */,
 				D2DF1EF2F8AE43E483DE4DA9 /* Assets.xcassets in Resources */,
 				AB550E17D32F12616F1B7D09 /* InfoPlist.xcstrings in Resources */,
 				EF5C731C036E356F9261CD31 /* Localizable.xcstrings in Resources */,
