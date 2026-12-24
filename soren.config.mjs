@@ -10,9 +10,9 @@ export default {
     unit: {
       type: 'xcodebuild-test',
       project: 'app/Afterglow.xcodeproj', scheme: 'Afterglow',
-      // Its own Simulator: several share the plain name, and xcodebuild refuses an ambiguous one.
-      //   xcrun simctl create "Afterglow QA iPhone 18 Pro Max" com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro-Max com.apple.CoreSimulator.SimRuntime.iOS-27-2
-      destination: 'platform=iOS Simulator,name=Afterglow QA iPhone 18 Pro Max,OS=27.2',
+      // Its own Simulator. The "<App> UI <device type>" name is what lets Soren create it in the QA
+      // guest and run the tests there; any other custom name is skipped, never run on this Mac.
+      destination: 'platform=iOS Simulator,name=Afterglow UI iPhone 18 Pro Max,OS=27.2',
       derivedDataPath: dd('unit'),
       description: 'Game logic, the lock\'s spoken digits, speech and watch callbacks off the main actor',
       tags: ['regression'],
