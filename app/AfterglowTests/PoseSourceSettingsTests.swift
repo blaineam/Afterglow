@@ -81,6 +81,8 @@ final class PoseSourceSettingsTests: XCTestCase {
         window.press("toggle:status")
         XCTAssertTrue(s.showTrackerStatus)
         window.press("toggle:images")
+        XCTAssertFalse(s.recordTrackerImages, "the first press only asks: they can show the room and people")
+        window.press("toggle:images")
         XCTAssertTrue(s.recordTrackerImages)
         XCTAssertFalse(s.recordTrackerSession, "images alone record nothing")
         window.press("toggle:record")
