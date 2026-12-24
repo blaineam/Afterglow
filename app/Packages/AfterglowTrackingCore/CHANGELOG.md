@@ -7,6 +7,10 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **`HandStartGate`: no camera image goes to the hand tracker until ARKit first reports normal tracking, or 5 s have passed.** A
+  mitigation for the App Store abort in ARKit's semantic segmentation set-up, which in 9 of 13 logs ran alongside Vision loading
+  the hand-pose model. Not proven to be the cause; nothing here ran on a phone. The solver is unchanged.
+
 - **M2b D is held: WebXR again asks the extra start result of every close, as before it (owner's guard, 2026-11-07).** D let
   the tips in contact (under 1.5 cm) start a WebXR pinch at the native 0.1 s and kept the 0.15 s only for a close between 1.5
   and 2 cm. Review found that the sim has none of the page's hover-and-select noise the guard exists for, so the loss of

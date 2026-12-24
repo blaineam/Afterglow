@@ -260,6 +260,10 @@ that did not survive: first no plane detection (the floor then comes from the do
 a scan shows no surfaces), then no ARKit (the ultra-wide, 3DoF). An OS update tries everything
 again.
 
+Separately, no camera image goes to the hand tracker until ARKit first reports normal tracking, or
+5 s have passed (`HandStartGate`): in 9 of 13 abort logs Vision was loading the hand-pose model at
+the same moment. Without ARKit (the last step above) nothing holds the hands back.
+
 ### No ultra-wide with 6DoF on the iPhone 18 Pro Max
 
 ARKit's `supportedVideoFormats` on this phone lists 22 formats, every one from the wide camera

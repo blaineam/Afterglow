@@ -1,4 +1,5 @@
 import AfterglowPoseSeam
+import AfterglowTrackingCore
 import ARKit
 import Metal
 import CoreVideo
@@ -50,6 +51,8 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
     private let wantsDepth: Bool
     /// The hand tracker fed with every frame; nil with hands off.
     let hands: HandTracker?
+    /// Holds the hands back while ARKit starts; under `lock`.
+    private var handStart = HandStartGate()
     /// The surfaces found.
     let roomModel = RoomModel()
     var room: RoomModel? { roomModel }
@@ -115,6 +118,9 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
             firstFrameTime = nil
             if startUnproven { Self.startGuard.starting() }
         }
+        lock.lock()
+        handStart = HandStartGate()
+        lock.unlock()
         session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
         predictor.start()
         log("[AR] World tracking started, format \(chosenFormatText), \(cameraName) camera")
@@ -225,11 +231,14 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
         let trackingName = Self.trackingName(frame.camera.trackingState)
         lock.lock()
         latestTrackingState = trackingName
+        let handsMayStart = handStart.admits(trackingNormal: trackingName == "normal", timestamp: frame.timestamp)
         lock.unlock()
-        hands?.submit(HandImage(pixelBuffer: frame.capturedImage, timestamp: frame.timestamp, intrinsics: frame.camera.intrinsics,
-                                width: CVPixelBufferGetWidth(frame.capturedImage), height: CVPixelBufferGetHeight(frame.capturedImage),
-                                cameraTransform: frame.camera.transform, sceneDepth: frame.sceneDepth,
-                                trackingState: trackingName))
+        if handsMayStart {
+            hands?.submit(HandImage(pixelBuffer: frame.capturedImage, timestamp: frame.timestamp, intrinsics: frame.camera.intrinsics,
+                                    width: CVPixelBufferGetWidth(frame.capturedImage), height: CVPixelBufferGetHeight(frame.capturedImage),
+                                    cameraTransform: frame.camera.transform, sceneDepth: frame.sceneDepth,
+                                    trackingState: trackingName))
+        }
 
         // The iPhone 18 Pro Max delivers x420, 10-bit video-range samples left-justified in 16-bit
         // words, even for its non-HDR formats; read as 8-bit it was coloured static (2026-11-06).
