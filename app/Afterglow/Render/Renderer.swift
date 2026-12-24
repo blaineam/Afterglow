@@ -210,6 +210,11 @@ final class Renderer {
         case .vio:
             return VIOController(device: device, hands: hands)
         case .arkit:
+            // Where ARKit aborts however it is started, the camera without it (3DoF).
+            if ARController.startGuard.level == .noARKit {
+                log("[AR] ARKit did not survive starting on this OS; using the ultra-wide, 3DoF")
+                return UltraWideController(device: device, hands: hands)
+            }
             return ARController(device: device, preferUltraWide: settings.ultraWide, hands: hands, wantsDepth: settings.handDepth)
         }
     }

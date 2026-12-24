@@ -250,6 +250,16 @@ Unity's and is not fully covered. Not checked on the phone. The window on the qu
 
 ## The native port (`app/`, phase 1)
 
+### ARKit aborts while starting on some iOS 27.2 and 27.3 iPhones
+
+Crash reports from an iPhone 12 and an iPhone 13 (versions 1.0.3 and 1.0.4) show ARKit calling
+`abort()` in `-[ARSISemanticSegmentationTechnique _prepareOnce:]` a few seconds after launch. The
+app asks for no semantic frame semantics; the suspicion, unconfirmed and not reproduced, is that
+plane detection makes ARKit load that model. `ARStartGuard` steps down after two starts in a row
+that did not survive: first no plane detection (the floor then comes from the downward ray, and
+a scan shows no surfaces), then no ARKit (the ultra-wide, 3DoF). An OS update tries everything
+again.
+
 ### No ultra-wide with 6DoF on the iPhone 18 Pro Max
 
 ARKit's `supportedVideoFormats` on this phone lists 22 formats, every one from the wide camera

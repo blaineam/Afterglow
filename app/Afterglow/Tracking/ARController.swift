@@ -1,3 +1,4 @@
+import AfterglowPoseSeam
 import ARKit
 import Metal
 import CoreVideo
@@ -65,6 +66,14 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
     private(set) var chosenFormatText = "none"
     private(set) var cameraName = "wide"
 
+    /// Read once a launch: how much of ARKit this phone's OS has let the app start.
+    static let startGuard = ARStartGuard(defaults: .standard, system: ProcessInfo.processInfo.operatingSystemVersionString)
+    /// How long frames must flow before a start counts as survived.
+    private static let survivalSeconds: TimeInterval = 3
+    // The session's queue only, once it runs.
+    private var startUnproven = false
+    private var firstFrameTime: TimeInterval?
+
     init(device: MTLDevice, preferUltraWide: Bool, hands: HandTracker?, wantsDepth: Bool) {
         self.device = device
         self.preferUltraWide = preferUltraWide
@@ -86,8 +95,7 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
             return
         }
         let configuration = ARWorldTrackingConfiguration()
-        // Level planes always, for the floor the games and the dock stand on; walls with the scan.
-        configuration.planeDetection = scanning ? [.horizontal, .vertical] : [.horizontal]
+        configuration.planeDetection = planes(scanning: scanning)
         configuration.isLightEstimationEnabled = false
         configuration.environmentTexturing = .none
         configuration.worldAlignment = .gravity
@@ -101,12 +109,34 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
         }
         session.delegate = self
         session.delegateQueue = queue
+        // Without permission there are no frames to prove the start by.
+        queue.sync {
+            startUnproven = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+            firstFrameTime = nil
+            if startUnproven { Self.startGuard.starting() }
+        }
         session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
         predictor.start()
         log("[AR] World tracking started, format \(chosenFormatText), \(cameraName) camera")
     }
 
+    // Level planes always, for the floor the games and the dock stand on; walls with the scan.
+    // None where ARKit has aborted starting with them.
+    private func planes(scanning: Bool) -> ARWorldTrackingConfiguration.PlaneDetection {
+        if Self.startGuard.level >= .noPlanes {
+            log("[AR] Plane detection off: ARKit did not survive starting on this OS")
+            return []
+        }
+        return scanning ? [.horizontal, .vertical] : [.horizontal]
+    }
+
+    private func abandonStart() {
+        if startUnproven { Self.startGuard.abandoned() }
+        startUnproven = false
+    }
+
     func stop() {
+        queue.sync { abandonStart() }
         session.pause()
         predictor.stop()
         log("[AR] World tracking stopped")
@@ -116,7 +146,7 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
     func setScanning(_ on: Bool) {
         guard on != scanning, let configuration = session.configuration as? ARWorldTrackingConfiguration else { scanning = on; return }
         scanning = on
-        configuration.planeDetection = on ? [.horizontal, .vertical] : [.horizontal]
+        configuration.planeDetection = planes(scanning: on)
         session.run(configuration)
         log("[Room] Scan \(on ? "started" : "ended")")
     }
@@ -182,6 +212,14 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        if startUnproven {
+            let first = firstFrameTime ?? frame.timestamp
+            firstFrameTime = first
+            if frame.timestamp - first >= Self.survivalSeconds {
+                startUnproven = false
+                Self.startGuard.survived()
+            }
+        }
         let pose = PoseSample(timestamp: frame.timestamp, transform: frame.camera.transform)
         predictor.arrived(pose)
         let trackingName = Self.trackingName(frame.camera.trackingState)
@@ -255,10 +293,14 @@ final class ARController: NSObject, ARSessionDelegate, CameraSource, @unchecked 
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
+        abandonStart()
         SessionLog.shared.error("[AR] Session failed: \(error.localizedDescription)")
     }
 
-    func sessionWasInterrupted(_ session: ARSession) { log("[AR] Session interrupted") }
+    func sessionWasInterrupted(_ session: ARSession) {
+        abandonStart()
+        log("[AR] Session interrupted")
+    }
     func sessionInterruptionEnded(_ session: ARSession) { log("[AR] Session interruption ended") }
 
     private static func describe(_ state: ARCamera.TrackingState) -> String {
