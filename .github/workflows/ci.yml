@@ -35,3 +35,36 @@ jobs:
         run: |
           for script in Tools/*.sh; do zsh -n "$script"; done
           python3 -m py_compile Tools/*.py
+
+  streamer:
+    name: Streamer (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: streamer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Test
+        env:
+          RUSTFLAGS: -D warnings
+        run: |
+          cargo test --locked --release --features software-encoder --lib --test session -- --test-threads 4
+          cargo build --locked --release --features software-encoder --bins --examples
+      - name: The iPhone player against it
+        if: runner.os == 'macOS'
+        working-directory: app/Packages/AfterglowStream
+        run: STREAMER="$GITHUB_WORKSPACE/streamer/target/release/afterglow-streamer" swift test 2>&1 | tail -60
+      # What a hosted machine's screen gives says little about a real one, so this only reports.
+      - name: This machine's own screen
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          (sleep 60 | ./target/release/afterglow-streamer --text --folder "$RUNNER_TEMP/s" --port 47900 > "$RUNNER_TEMP/s.log" 2>&1) &
+          sleep 3
+          ./target/release/examples/probe "$(grep afterglow-pc "$RUNNER_TEMP/s.log" | tr -d '\r')" 12 20000 move || true
+          grep -v '[█▀▄]' "$RUNNER_TEMP/s.log" | grep -v afterglow-pc | grep .
