@@ -109,6 +109,21 @@ jobs:
           name: afterglow-streamer-${{ runner.os }}
           path: streamer/out
           retention-days: 14
+      # For `soren run Afterglow stream-windows`: the released program, the two checks that try it on
+      # a real desktop, and the window one of them looks at. Named by the sources they were built from.
+      - name: Keep the desktop checks
+        id: desktop
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
+        run: |
+          cargo build --locked --release --features software-encoder --example keys_check
+          mkdir -p desktop && cp out/*.exe target/release/examples/keys_check.exe examples/scene.ps1 desktop/
+          echo "sources=$(git rev-parse HEAD:streamer)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.desktop.outcome == 'success'
+        with:
+          name: afterglow-desktop-${{ steps.desktop.outputs.sources }}
+          path: streamer/desktop
+          retention-days: 30
 
   # Started by hand: the app in the Simulator showing the streamer's test picture, as pictures.
   stream:

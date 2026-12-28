@@ -64,6 +64,17 @@ export default {
       description: 'A watch Select and crown scroll reach the phone\'s frame loop over paired Simulators',
       tags: ['regression'],
     },
+    // The released Windows streamer in a throwaway VM on the NAS, and the app in the QA guest's
+    // Simulator against it. See Tools/stream_vm.mjs. Needs SOREN_VM_DOCKER_HOST, and the branch
+    // pushed (CI builds the Windows programs).
+    'stream-windows': {
+      type: 'cmd', cmd: 'node',
+      args: ['Tools/stream_vm.mjs'],
+      description: 'The released streamer on Windows 11 (NAS VM): pairing, picture, sound, controller as keys, '
+        + 'keyboard, mouse and button-to-picture time, then the app in the Simulator against it (software '
+        + 'encoder, virtual sound card, relayed network)',
+      tags: ['regression', 'streaming'],
+    },
   },
   release: { requireGreen: ['unit', 'l10n', 'languages', 'watch-link'] },
 };
