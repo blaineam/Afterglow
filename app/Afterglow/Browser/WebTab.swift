@@ -21,6 +21,8 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let device: MTLDevice
     /// Called when the page's URL or title changes.
     var onChange: ((WebTab) -> Void)?
+    /// Called when a new page takes the place of the last.
+    var onArrival: ((WebTab) -> Void)?
 
     static func configuration(private isPrivate: Bool, userScripts: [WKUserScript], handler: WKScriptMessageHandler?, handlerNames: [String]) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
@@ -198,6 +200,7 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         url = webView.url
         title = ""
+        onArrival?(self)
         onChange?(self)
     }
 

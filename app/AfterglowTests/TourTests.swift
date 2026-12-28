@@ -186,7 +186,7 @@ final class TourTests: Tour {
         // A busy machine can drop a load that comes while WebKit is still starting; it is asked again.
         for _ in 0..<6 {
             view.loadHTMLString(html, baseURL: address)
-            let up = try await wait(12) { await self.number("window.pageLog ? 1 : 0", in: view) == 1 && view.url == address }
+            let up = try await wait(12) { await self.number("window.pageLog && location.href === '\(address.absoluteString)' ? 1 : 0", in: view) == 1 }
             if up { return view }
         }
         let state = await number("['loading','interactive','complete'].indexOf(document.readyState)", in: view)

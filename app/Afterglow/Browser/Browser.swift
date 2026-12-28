@@ -287,6 +287,8 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         tab.wantsHeadset = { [weak self] url in self?.catalog.catalog?.entry(for: url)?.headset == true }
         tab.setTextScale(percent: textScalePercent)
         tab.onChange = { [weak self] tab in self?.tabChanged(tab) }
+        // A question about the hands goes with the page that asked it.
+        tab.onArrival = { [weak self] tab in if let self, tab === self.current, case .hands? = self.prompt { self.prompt = nil } }
         tabs.append(tab)
         switchTab(tabs.count - 1)
         if let url { tab.load(url) } else { loadStartPage(in: tab) }
@@ -652,9 +654,10 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     private var zoomHeldForSession = false
     private var handsAllowed = false
 
-    /// The page a session belongs to, as WebKit has it now: a page may ask long before it has
-    /// finished loading, when the tab still shows the address of the one before.
-    private var sessionPage: (url: URL?, title: String) { (current?.webView.url ?? current?.url, current?.webView.title ?? "") }
+    /// The page that asked for a session: the asking document's own address. The tab's can be the
+    /// page before (one asks long before it has finished loading) or already the next.
+    private var askingPage: URL?
+    private var sessionPage: (url: URL?, title: String) { (askingPage ?? current?.webView.url, current?.webView.title ?? "") }
 
     /// A page asked for a session. It waits (a held request has no time limit) while the wearer
     /// says whether it may have their hands, unless the site already has an answer.
@@ -784,6 +787,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             // A session belongs to the page in the window, not to a frame in it or to another tab.
             if event.hasPrefix("session") {
                 guard message.frameInfo.isMainFrame, message.webView === self.current?.webView else { return }
+                self.askingPage = message.frameInfo.request.url.flatMap { $0.scheme?.hasPrefix("http") == true ? $0 : nil }
             }
             // Only the tab in the window is snapshotted and can show a notice.
             if event == "videomirror" || event == "videoprotected" {
