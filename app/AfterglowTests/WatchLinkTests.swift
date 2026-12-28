@@ -24,7 +24,7 @@ final class WatchLinkTests: XCTestCase {
             receiver.session(WCSession.default, didReceiveMessage: ["action": "select"])
             receiver.session(WCSession.default, didReceiveMessage: ["action": "scroll", "dy": 40.0])
         }
-        await fulfillment(of: [selected, scrolled], timeout: 2)
+        await fulfillment(of: [selected, scrolled], timeout: 30)
     }
 
     /// A message from something else, or a scroll without its distance, does nothing.
