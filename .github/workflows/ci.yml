@@ -99,6 +99,7 @@ jobs:
         with:
           name: afterglow-streamer-${{ runner.os }}
           path: streamer/out
+          retention-days: 14
       # For `soren run Afterglow stream-windows`: the released program, the two checks that try it on
       # a real desktop, and the window one of them looks at. Named by the sources they were built from.
       - name: Keep the desktop checks
@@ -114,7 +115,6 @@ jobs:
           name: afterglow-desktop-${{ steps.desktop.outputs.sources }}
           path: streamer/desktop
           retention-days: 30
-          retention-days: 14
 
   # Started by hand: the app in the Simulator showing the streamer's test picture, as pictures.
   stream:
