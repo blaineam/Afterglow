@@ -1,7 +1,7 @@
-# What `checkup` puts on the screen: four coloured quarters, a small moving mark, and a log of every
+# What `keys_check` puts on the screen: four coloured quarters, a small moving mark, and a log of every
 # key and mouse message that reaches the window. Space turns the red quarter white while it is held.
-# With -Tone it also plays a tone through the speakers. Windows PowerShell 5.1.
-param([Parameter(Mandatory)][string]$Log, [switch]$Tone)
+# Windows PowerShell 5.1.
+param([Parameter(Mandatory)][string]$Log)
 Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
 using System;
 using System.Drawing;
@@ -71,17 +71,4 @@ public class Scene : Form, IMessageFilter {
     }
 }
 '@
-if ($Tone) {
-    # One second of a 440 Hz tone, looped.
-    $rate = 48000
-    $wav = New-Object IO.MemoryStream
-    $b = New-Object IO.BinaryWriter($wav)
-    $b.Write([char[]]'RIFF'); $b.Write([int](36 + $rate * 2)); $b.Write([char[]]'WAVEfmt '); $b.Write([int]16)
-    $b.Write([int16]1); $b.Write([int16]1); $b.Write([int]$rate); $b.Write([int]($rate * 2)); $b.Write([int16]2); $b.Write([int16]16)
-    $b.Write([char[]]'data'); $b.Write([int]($rate * 2))
-    for ($i = 0; $i -lt $rate; $i++) { $b.Write([int16](3000 * [Math]::Sin(2 * [Math]::PI * 440 * $i / $rate))) }
-    $wav.Position = 0
-    $player = New-Object Media.SoundPlayer($wav)
-    try { $player.PlayLooping() } catch { }
-}
 [Scene]::Run($Log)

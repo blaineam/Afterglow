@@ -5,11 +5,10 @@ name: CI
 on:
   workflow_dispatch:   # also started by dependabot-automerge.yml after it merges
     inputs:
-      only:
-        description: "streamer: build and test the computer programs, and nothing else"
-        type: choice
-        options: [everything, streamer]
-        default: everything
+      streamer_only:
+        description: Only the computer's program, not the app
+        type: boolean
+        default: false
   push:
     branches: [main]
   pull_request:
@@ -20,7 +19,7 @@ permissions:
 jobs:
   native:
     name: Native app (Simulator build and tests)
-    if: inputs.only != 'streamer'
+    if: ${{ !inputs.streamer_only }}
     # The project needs Xcode 27, which macos-latest does not carry: its older compiler gives up on
     # a few expressions. The pipe into tail hid that, and the job passed without a build.
     runs-on: xcode-27
@@ -67,51 +66,60 @@ jobs:
           RUSTFLAGS: -D warnings
         run: |
           cargo test --locked --release --features software-encoder --lib --test session -- --test-threads 4
-          cargo build --locked --release --features software-encoder --bins --examples
+          cargo build --locked --release --features software-encoder --bins
       - name: The iPhone player against it
         if: runner.os == 'macOS'
         working-directory: app/Packages/AfterglowStream
         run: STREAMER="$GITHUB_WORKSPACE/streamer/target/release/afterglow-streamer" swift test
-      # What a hosted machine's screen gives says little about a real one, so this only reports.
+      # What a hosted machine's screen gives says little about a real one. Windows' has been steady
+      # enough to hold it to something; the Mac's only reports.
       - name: This machine's own screen
-        if: ${{ !cancelled() }}
-        continue-on-error: true
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        continue-on-error: ${{ runner.os != 'Windows' }}
         timeout-minutes: 4
-        run: |
-          (sleep 60 | ./target/release/afterglow-streamer --text --folder "$RUNNER_TEMP/s" --port 47900 > "$RUNNER_TEMP/s.log" 2>&1) &
-          sleep 3
-          ./target/release/examples/probe "$(grep afterglow-pc "$RUNNER_TEMP/s.log" | tr -d '\r')" 12 20000 move || true
-          grep -v '[█▀▄]' "$RUNNER_TEMP/s.log" | grep -v afterglow-pc | grep .
+        run: ./target/release/afterglow-check --least 10 --most 120
+      - name: The test picture, by the same check
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: ./target/release/afterglow-check --pattern --tone
+      # The way the gaming PC and the test machine run it, from a session with no screen of its own.
+      - name: The Windows script
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: pwsh
+        timeout-minutes: 5
+        run: ../Tools/test_streamer_windows.ps1 -Folder target/release -ViaTask -Json "$env:RUNNER_TEMP/check.json" --least 10 --most 120 --seconds 8; $code = $LASTEXITCODE; Get-Content "$env:RUNNER_TEMP/check.json"; exit $code
       # To try on a real computer. Not signed: Windows and macOS will say so.
       - name: Keep the program
         if: github.event_name == 'workflow_dispatch' && runner.os != 'Linux'
-        run: cargo build --locked --release && mkdir -p out && cp target/release/afterglow-streamer* out/ && rm -f out/*.d
+        run: |
+          mkdir -p out && cp target/release/afterglow-check* out/
+          cargo build --locked --release && cp target/release/afterglow-streamer* out/ && rm -f out/*.d out/*.pdb
+          [ "$RUNNER_OS" != Windows ] || cp ../Tools/test_streamer_windows.ps1 out/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch' && runner.os != 'Linux'
         with:
           name: afterglow-streamer-${{ runner.os }}
           path: streamer/out
-      # For `soren run Afterglow stream-windows`: the released program, the check that drives it on a
-      # real desktop, and the window it looks at. Named by the sources they were built from.
-      - name: Keep the desktop check
-        id: check
+      # For `soren run Afterglow stream-windows`: the released program, the two checks that try it on
+      # a real desktop, and the window one of them looks at. Named by the sources they were built from.
+      - name: Keep the desktop checks
+        id: desktop
         if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
         run: |
-          cargo build --locked --release --features software-encoder --example checkup
-          mkdir -p check && cp out/afterglow-streamer.exe target/release/examples/checkup.exe examples/scene.ps1 check/
+          cargo build --locked --release --features software-encoder --example keys_check
+          mkdir -p desktop && cp out/*.exe target/release/examples/keys_check.exe examples/scene.ps1 desktop/
           echo "sources=$(git rev-parse HEAD:streamer)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.check.outcome == 'success'
+        if: steps.desktop.outcome == 'success'
         with:
-          name: afterglow-checkup-${{ steps.check.outputs.sources }}
-          path: streamer/check
+          name: afterglow-desktop-${{ steps.desktop.outputs.sources }}
+          path: streamer/desktop
           retention-days: 30
           retention-days: 14
 
   # Started by hand: the app in the Simulator showing the streamer's test picture, as pictures.
   stream:
     name: Computer window, end to end
-    if: github.event_name == 'workflow_dispatch' && inputs.only != 'streamer'
+    if: github.event_name == 'workflow_dispatch' && !inputs.streamer_only
     runs-on: xcode-27
     timeout-minutes: 45
     steps:

@@ -72,9 +72,14 @@ export default {
       type: 'nas-desktop',
       desktop: 'windows11',
       prepare: 'zsh Tools/fetch_stream_check.sh',
-      put: ['afterglow-streamer.exe', 'checkup.exe', 'scene.ps1']
+      put: ['afterglow-streamer.exe', 'afterglow-check.exe', 'keys_check.exe', 'scene.ps1']
         .map((f) => ({ from: `${streamCheck}/${f}`, to: `C:/Users/qa/afterglow/${f}` })),
-      run: 'C:\\Users\\qa\\afterglow\\checkup.exe',
+      run: [
+        // Pairing, picture, delay, mouse and the used code. No sound card here and no ViGEmBus.
+        'C:\\Users\\qa\\afterglow\\afterglow-check.exe --least 10 --most 120',
+        // The controller as keys and mouse, the keyboard, the colours and button-to-picture time.
+        'C:\\Users\\qa\\afterglow\\keys_check.exe',
+      ],
       timeoutMs: 10 * 60_000,
       screenshot: 'failure',
       description: 'The released streamer on Windows 11: pairing, the screen\'s picture, the controller as keys '

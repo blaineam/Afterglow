@@ -1,8 +1,9 @@
-//! The released streamer on a real Windows desktop, tried from the same machine: pairing, the
-//! screen's picture, sound, the controller as keys and mouse, the keyboard, and the time from a
-//! button to the changed picture. It takes over the screen, keyboard and mouse for half a minute.
+//! What `afterglow-check` leaves out on a Windows computer with no ViGEmBus: the phone's controller
+//! and keyboard as the keys and mouse a window really receives, the picture's colours, and the time
+//! from a button to the changed picture. It takes over the screen, keyboard and mouse for half a
+//! minute.
 //!
-//!   checkup [STREAMER.exe] [--keep-picture FILE.bmp]
+//!   keys_check [STREAMER.exe] [--keep-picture FILE.bmp]
 //!
 //! `scene.ps1` must be beside this program. Needs `--features software-encoder`, to decode.
 #[cfg(not(feature = "software-encoder"))]
@@ -204,7 +205,7 @@ mod check {
         });
 
         let mut scene = Command::new("powershell");
-        scene.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(beside("scene.ps1")).arg("-Log").arg(&log).arg("-Tone");
+        scene.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(beside("scene.ps1")).arg("-Log").arg(&log);
         let _scene = Ended(scene.stdin(Stdio::null()).stdout(Stdio::inherit()).stderr(Stdio::inherit()).spawn().expect("powershell"));
         let started = Instant::now();
         while !lines_of(&log).iter().any(|l| l.starts_with("ready")) && started.elapsed() < Duration::from_secs(60) {
@@ -224,8 +225,6 @@ mod check {
         let address: SocketAddr = ([127, 0, 0, 1], PORT).into();
         let hello = Hello { time: 0, width: 1920, height: 1080, fps: 60, hevc: false, max_kbps: 30_000, name: "Checkup".into() };
         let phone = Keys::new();
-        let stranger = Keys::new();
-        r.say(Client::join(&stranger, &code.host, &[address], None, &hello).is_err(), "a phone without the code is not answered", "");
         let client = match Client::join(&phone, &code.host, &[address], Some(&code.secret), &hello) {
             Ok(c) => c,
             Err(e) => {
@@ -234,7 +233,6 @@ mod check {
             }
         };
         r.say(true, "pairing", format!("joined {}", client.host_name));
-        r.say(Client::join(&stranger, &code.host, &[address], Some(&code.secret), &hello).is_err(), "the code works once", "");
 
         let mut p = Player {
             client, decoder: openh264::decoder::Decoder::new().unwrap(), seen: Default::default(), frames: 0, undecoded: 0,
@@ -263,14 +261,6 @@ mod check {
             if let Err(e) = save_bmp(path, &p.seen) {
                 println!("     picture not kept: {e}");
             }
-        }
-
-        // Sound: what the speakers play must arrive.
-        let no_sound = said.lock().unwrap().iter().find(|l| l.starts_with("No sound")).cloned();
-        match no_sound {
-            Some(why) => println!("SKIP sound: {why}"),
-            None => r.say(p.client.numbers.audio > 200 && p.client.numbers.loudest > 500, "sound",
-                format!("{} packets, loudest sample {}", p.client.numbers.audio, p.client.numbers.loudest)),
         }
 
         // The controller, played as keys: what the window receives. Windows names both Shifts 16
@@ -369,11 +359,6 @@ mod check {
         println!("     {n:?}");
 
         p.client.send(&[wire::BYE]);
-        std::thread::sleep(Duration::from_millis(500));
-        r.say(Client::join(&phone, &code.host, &[address], None, &hello).is_ok_and(|c| {
-            c.send(&[wire::BYE]);
-            true
-        }), "a paired phone joins again without the code", "");
 
         println!("\nThe streamer said:");
         for l in said.lock().unwrap().iter().filter(|l| !l.contains(['█', '▀', '▄']) && !l.contains("afterglow-pc:") && !l.trim().is_empty()) {
