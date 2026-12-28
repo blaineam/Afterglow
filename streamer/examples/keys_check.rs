@@ -251,8 +251,9 @@ mod check {
             received: vec![], decoded: vec![], pad: Default::default(), sent_pad: Instant::now(), next_event: 0, keep_picture: false,
         };
         p.wait(2000);
-        // A click in the white quarter gives the window the keyboard, as a person would.
-        p.events(&[Event::Move { x: 49152, y: 49152 }, Event::Button { button: 0, down: true }, Event::Button { button: 0, down: false }]);
+        // A click in the white quarter gives the window the keyboard, as a person would. Away from the
+        // middles of the quarters: the picture is read there, and the pointer is part of the picture.
+        p.events(&[Event::Move { x: 58000, y: 58000 }, Event::Button { button: 0, down: true }, Event::Button { button: 0, down: false }]);
         p.wait(500);
 
         // The picture: BT.709 video range, red, green, blue and white in their places.
@@ -347,7 +348,8 @@ mod check {
         r.say(has("wheel 120"), "mouse wheel", "one notch");
         r.say(placed.is_some_and(|(x, y)| (x - w / 4).abs() <= 3 && (y - h / 4).abs() <= 3), "mouse goes where it is put", format!("{placed:?} on {w}x{h}"));
 
-        // A button to the changed picture: A turns the red quarter white.
+        // A button to the changed picture: A turns the red quarter white. The pointer off its middle.
+        p.events(&[Event::Move { x: 58000, y: 58000 }]);
         p.wait(500);
         let mut times = vec![];
         let mut missed = 0;
