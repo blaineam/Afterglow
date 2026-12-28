@@ -53,7 +53,7 @@ try {
         "copy /y `"%TEMP%\$Name.json`" result.json > nul 2>&1"
         "copy /y `"%TEMP%\$Name.txt`" said.txt > nul 2>&1"
         "del `"%TEMP%\$Name.json`" `"%TEMP%\$Name.txt`" > nul 2>&1"
-        'echo %code%> code.tmp'
+        '> code.tmp echo %code%' # not 'echo 0> file', where the 0 would be the file's handle
         'ren code.tmp code.txt'
     )
     $Task = @{
@@ -75,7 +75,9 @@ try {
     if (Test-Path $Said) { Get-Content -Encoding utf8 $Said }
     $Result = Join-Path $Place 'result.json'
     if ($Json -and (Test-Path $Result)) { Copy-Item -Force $Result $Json }
-    exit [int](Get-Content $Code | Select-Object -First 1).Trim()
+    $Number = "$(Get-Content $Code | Select-Object -First 1)".Trim()
+    if ($Number -notmatch '^\d+$') { Stop-Untried 'the check ended without an answer' }
+    exit [int]$Number
 } finally {
     Stop-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $Name -Confirm:$false -ErrorAction SilentlyContinue
