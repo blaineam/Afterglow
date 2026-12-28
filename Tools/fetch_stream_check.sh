@@ -21,7 +21,12 @@ if [[ -z $RUN ]]; then
   gh workflow run ci.yml -R $REPO --ref $BRANCH -f streamer_only=true
   sleep 15
   ID=$(gh run list -R $REPO --workflow ci.yml --branch $BRANCH --event workflow_dispatch -L1 --json databaseId -q '.[0].databaseId')
-  gh run watch $ID -R $REPO --interval 30 > /dev/null || true
+  # Only the Windows job matters, and the Mac's may queue for a long time: go as soon as it is kept.
+  for i in {1..120}; do
+    RUN=$(run_of)
+    [[ -n $RUN || $(gh run view $ID -R $REPO --json status -q .status) == completed ]] && break
+    sleep 30
+  done
   RUN=$(run_of)
   [[ -n $RUN ]] || { echo "CI run $ID kept no Windows build"; exit 1; }
 fi
