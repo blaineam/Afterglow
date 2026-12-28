@@ -16,6 +16,27 @@ This file is the plan and the honest state. Where it says *done* there is code; 
 *verified* that code has run on the phone and the session log says so. The two are not the same,
 and the gap between them is most of the work.
 
+## Standing scope
+
+These standing decisions bound the plan below. Users see the same limits in
+[README.md](README.md); contributors see them in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+- **Original games.** Afterglow XR will not copy other games' IP or make clones of popular game
+  titles. New bundled games stay original.
+- **Pull requests.** The project is open source and accepts pull requests regardless of how they
+  were built, as long as a human has properly tested and verified that the change is reliable
+  before merge.
+- **Languages.** The app ships in nine languages: English, German, Spanish, French, Italian,
+  Japanese, Korean, Brazilian Portuguese and Simplified Chinese. There are no plans to expand
+  beyond these or to add right-to-left (RTL) language support.
+- **Content through WebXR.** Afterglow has a full WebXR browser capable of loading any web-based
+  WebXR experience. New content and experiences can be built and distributed through WebXR
+  without a pull request or App Store review.
+- **No SteamVR or game streaming.** There are no 6DoF controllers that can pair to an iPhone,
+  which most VR experiences require, and Moonlight and similar solutions are proprietary. There
+  are no plans for SteamVR or similar game streaming apps beyond what the browser may already
+  support. Gamepad support for Afterglow's own games stays on the list below.
+
 ---
 
 ## Where it stands (2026-11-05)
@@ -379,10 +400,10 @@ generator the owner likes is chosen.
 - Gamepad support for the games — started 2026-11-08: A selects in every game, and the left stick
   steers the drive and moves the pong paddle. Still to come: a controller's aim as a pointer in
   the games that want a hand (paint, golf, the blaster's punch).
-- ~~SteamVR streaming as an ALVR client~~ — **decided against 2026-12-14.** It needs lockstep with
-  Valve's and the streaming projects' protocols forever, and a phone viewer has no tracked
-  controllers, so most VR games would not be playable. Switch 2 controllers did not pair with the
-  phone at all. Gamepad support for Afterglow's own games stays on the list above.
+- ~~SteamVR streaming as an ALVR client~~ — **decided against 2026-12-14.** Switch 2 controllers
+  did not pair with the phone at all. The standing decision is broader: no SteamVR or similar
+  game streaming apps, for the reasons in [Standing scope](#standing-scope). Gamepad support for
+  Afterglow's own games stays on the list above.
 - HDMI capture is **not possible on iPhone** (no UVC); a network encoder to the flat screen is the
   route.
 
