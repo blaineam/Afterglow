@@ -37,10 +37,17 @@ Stabilizzazione della testa regolabile, modalità 3DoF con la fotocamera ultra-g
 COSA TI SERVE
 Un visore per telefono in cui inserire il tuo iPhone e un iPhone con scanner LiDAR. Per un'esperienza ottimale, usa iPhone 17 Pro Max o iPhone 18 Pro Max. Può funzionare anche qualsiasi altro iPhone Pro con scanner LiDAR, come iPhone 15 Pro. Puoi stampare il visore in autonomia con i progetti pubblicati. Non hai un visore sottomano? La vista telefono ti fa usare tutto tenendolo in mano.
 
+AFTERGLOW PLUS, SE VUOI DI PIÙ
+Quasi tutto Afterglow è gratuito. Plus è facoltativo, mensile, annuale o per sempre, e aggiunge: tutte le esperienze WebXR che vuoi (tre diverse a settimana sono gratuite), tutti i luoghi e le tue foto a 360 gradi come luoghi, i tuoi file e le tue cartelle, gli accessi salvati, il blocco con codice e il 6DoF sperimentale con la fotocamera ultra-grandangolare. Nel visore non vedi mai un prezzo: si acquista sull'iPhone, dopo averlo tolto. Player Won e Miller Ultimate includono Plus.
+
 Senza account e senza pubblicità. È open source e non raccoglie i tuoi dati: la fotocamera, le mani e la voce restano sul tuo iPhone.
 
 ## whats_new
-Questo aggiornamento può aiutare con un arresto che su alcuni iPhone avveniva pochi secondi dopo l'apertura dell'app. Non siamo riusciti a riprodurlo, quindi non possiamo dire con certezza che sia risolto. Se il tracciamento continua a non avviarsi, ora l'app gli chiede meno: prima senza le superfici della stanza, poi una modalità più semplice che segue solo la rotazione della testa.
+Arriva Afterglow Plus, ed è facoltativo. Se avevi già Afterglow, conservi tutto quello che avevi.
+
+Il browser ora si apre su un catalogo di esperienze WebXR da provare, che cresce senza aggiornare l'app.
+
+Le pagine che chiedono il visore ora si avviano in modo più affidabile.
 
 ## keywords
 vr,realtà virtuale,visore,webxr,ar,passthrough,360,spaziale,panorama,tracciamento mani,lidar

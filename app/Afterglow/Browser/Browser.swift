@@ -1,3 +1,4 @@
+import AfterglowPlus
 import AfterglowTrackingCore
 @preconcurrency import WebKit
 import Metal
@@ -71,6 +72,30 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     /// seconds, a pinch on it, or when the page that caused it is left. It takes no room of its own.
     var notice: String? { CACurrentMediaTime() < noticeUntil && noticePage == pageKey(current) ? noticeText : nil }
     func dismissNotice() { noticeUntil = 0 }
+    private(set) var noticeIcon = "lock.fill"
+    /// The feature a notice speaks of, when it is about Plus: pressing it opens Plus's window there.
+    private var noticeFeature: PlusFeature?
+    func pressNotice() {
+        dismissNotice()
+        if let noticeFeature { onLocked?(noticeFeature) }
+    }
+
+    /// Says something on the tabs' row for a few seconds.
+    func tell(_ text: String, icon: String = "info.circle.fill", feature: PlusFeature? = nil) {
+        noticeText = text
+        noticeIcon = icon
+        noticeFeature = feature
+        noticeUntil = CACurrentMediaTime() + 6
+        noticePage = pageKey(current)
+    }
+
+    /// Something that needs Plus was asked for without it.
+    var onLocked: ((PlusFeature) -> Void)?
+    /// Who has what; tests give their own.
+    var plus: Plus = .shared
+    private var toldPasswords = false
+    private var toldLogins: Set<String> = []
+    private var lastRefusal = -Double.infinity
 
     /// A tab and the address it is at: what a page's reports and notices are held against, so
     /// one page's cannot be counted or shown for the next.
@@ -259,8 +284,11 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         let configuration = WebTab.configuration(private: isPrivate, userScripts: WebBridge.userScripts(config: config), handler: self,
                                                  handlerNames: [WebBridge.handlerName])
         let tab = WebTab(device: device, isPrivate: isPrivate, configuration: configuration, pageSize: pageSize)
+        tab.wantsHeadset = { [weak self] url in self?.catalog.catalog?.entry(for: url)?.headset == true }
         tab.setTextScale(percent: textScalePercent)
         tab.onChange = { [weak self] tab in self?.tabChanged(tab) }
+        // A question about the hands goes with the page that asked it.
+        tab.onArrival = { [weak self] tab in if let self, tab === self.current, case .hands? = self.prompt { self.prompt = nil } }
         tabs.append(tab)
         switchTab(tabs.count - 1)
         if let url { tab.load(url) } else { loadStartPage(in: tab) }
@@ -626,11 +654,26 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     private var zoomHeldForSession = false
     private var handsAllowed = false
 
+    /// The page that asked for a session: the asking document's own address. The tab's can be the
+    /// page before (one asks long before it has finished loading) or already the next.
+    private var askingPage: URL?
+    private var sessionPage: (url: URL?, title: String) { (askingPage ?? current?.webView.url, current?.webView.title ?? "") }
+
     /// A page asked for a session. It waits (a held request has no time limit) while the wearer
     /// says whether it may have their hands, unless the site already has an answer.
     private func sessionRequested(ar: Bool) {
         run(WebBridge.sessionHold)
-        let host = current?.url?.host ?? String(localized: "This page")
+        // Without Plus a week holds three different experiences. The page is told no, as when a wearer
+        // declines, and goes on as it was; the window that opens can swap one of the three for it.
+        guard plus.mayStartExperience(at: sessionPage.url, title: sessionPage.title, isPrivate: current?.isPrivate == true) else {
+            run(WebBridge.sessionRefuse)
+            let now = CACurrentMediaTime()
+            // A page that asks again and again doesn't bring the window back each time.
+            if now - lastRefusal > 3 { onLocked?(.unlimitedExperiences) }
+            lastRefusal = now
+            return
+        }
+        let host = sessionPage.url?.host ?? String(localized: "This page")
         switch current?.isPrivate == true ? HandAccess.ask : HandAccess.policy(for: host) {
         case .always: handsAllowed = true; startPreparedSession(ar: ar)
         case .never: handsAllowed = false; startPreparedSession(ar: ar)
@@ -666,6 +709,13 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
 
     private func beginSession(ar: Bool) {
         guard !isImmersive else { return }
+        // A page can say it started without having asked; the week's limit holds all the same.
+        guard plus.mayStartExperience(at: sessionPage.url, title: sessionPage.title, isPrivate: current?.isPrivate == true) else {
+            run(WebBridge.endSession)
+            onLocked?(.unlimitedExperiences)
+            return
+        }
+        plus.countExperience(at: sessionPage.url, title: sessionPage.title, isPrivate: current?.isPrivate == true)
         isAR = ar
         sessionEyeHeight = nil
         lastPlanesSent = 0
@@ -729,6 +779,16 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
                 guard message.frameInfo.isMainFrame, let host = Self.loginHost(of: message.frameInfo.request.url) else { return }
                 body["host"] = host
             }
+            // The lists hold where the wearer has been: only the app's own start page gets them.
+            // The frame's own address: the view's is already the next page's while this one is still up.
+            if event == "startpage" || event == "clearhistory" {
+                guard message.frameInfo.isMainFrame, message.webView === self.current?.webView, message.frameInfo.request.url?.isFileURL == true else { return }
+            }
+            // A session belongs to the page in the window, not to a frame in it or to another tab.
+            if event.hasPrefix("session") {
+                guard message.frameInfo.isMainFrame, message.webView === self.current?.webView else { return }
+                self.askingPage = message.frameInfo.request.url.flatMap { $0.scheme?.hasPrefix("http") == true ? $0 : nil }
+            }
             // Only the tab in the window is snapshotted and can show a notice.
             if event == "videomirror" || event == "videoprotected" {
                 guard message.webView === self.current?.webView else { return }
@@ -757,7 +817,10 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
                 log(String(format: "[WebXR] The session averaged %.1f frames a second", fps))
             }
             sessionEnded(why: (body["why"] as? String).map { String($0.prefix(120)) } ?? "the page ended it")
-        case "startpage": sendLists()
+        case "clearhistory": clearHistory()
+        case "startpage":
+            sendLists()
+            refreshCatalog()
         case "videofill":
             onTheater?(body["on"] as? Bool ?? false)
         case "videofullscreen":
@@ -771,9 +834,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             let now = CACurrentMediaTime()
             let page = pageKey(current)
             guard noticeGate.allow(page: page, now: now) else { return }
-            noticeText = String(localized: "This video is protected and can't be shown here")
-            noticeUntil = now + 6
-            noticePage = page
+            tell(String(localized: "This video is protected and can't be shown here"), icon: "lock.fill")
             log("[WebXR] Video mirror: a protected video, notice shown")
         case "console":
             let level = String((body["level"] as? String ?? "log").prefix(12))
@@ -783,14 +844,25 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             guard let host = body["host"] as? String, let pass = body["pass"] as? String, !pass.isEmpty else { return }
             let user = body["user"] as? String ?? ""
             let credential = Credential(host: host, username: user, password: pass)
+            guard plus.allows(.savedPasswords) else {
+                // Said once a launch, and never held against the page: the login itself goes ahead.
+                if !toldPasswords { toldPasswords = true; tell(String(localized: "Saving passwords is part of Afterglow Plus"), icon: "key.fill", feature: .savedPasswords) }
+                return
+            }
             if !CredentialStore.credentials(for: host).contains(credential) {
                 prompt = .save(credential)
                 log("[WebXR] Offering to save the password for \(host)")
             }
         case "login":
             guard let host = body["host"] as? String, !announcedHosts.contains(host) else { return }
-            announcedHosts.insert(host)
             let saved = CredentialStore.credentials(for: host)
+            if !saved.isEmpty, !plus.allows(.savedPasswords) {
+                // A login saved while the wearer had Plus is kept for when they have it again. Said once for each site.
+                guard toldLogins.insert(host).inserted else { return }
+                tell(String(localized: "Filling in your saved login is part of Afterglow Plus"), icon: "key.fill", feature: .savedPasswords)
+                return
+            }
+            announcedHosts.insert(host)
             if !saved.isEmpty {
                 prompt = .fill(host: host, credentials: saved)
                 log("[WebXR] Offering the saved login for \(host)")
@@ -906,14 +978,13 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     }
 
     private func tabChanged(_ tab: WebTab) {
-        if let url = tab.url?.absoluteString, url.hasPrefix("afterglow://") {
-            if url == "afterglow://clear-history" { clearHistory() }
-        }
         persistSoon()
     }
 
     private func noteVisit(_ tab: WebTab) {
         guard !tab.isPrivate, let url = tab.url?.absoluteString, url.hasPrefix("http") else { return }
+        // Written down once it has its name, or has loaded without one.
+        guard !tab.title.isEmpty || !tab.webView.isLoading else { return }
         if let last = state.history.first, last.url == url, Date().timeIntervalSince(last.date) < 60 { return }
         BrowserStore.visited(BrowserRecord(url: url, title: tab.title), in: &state)
         persistSoon()
@@ -929,8 +1000,27 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         var lists: [String: Any] = ["bookmarks": items(state.bookmarks), "history": items(state.history)]
         let fps = UserDefaults.standard.float(forKey: "webxr.lastFps")
         if fps.isFinite, fps > 0, fps < 1000 { lists["webxrFps"] = Int(fps.rounded()) }
+        let limited = !plus.allows(.unlimitedExperiences)
+        let held = plus.heldExperiences
+        lists["catalog"] = catalog.startPageLists(held: Set(held.map(\.id)), limited: limited)
+        if limited {
+            lists["limit"] = held.isEmpty ? String(localized: "\(ExperienceAllowance.freePerWeek) different experiences a week are free.")
+                : String(localized: "This week: \(held.map(\.title).joined(separator: ", ")). \(held.count) of \(ExperienceAllowance.freePerWeek).")
+        }
         if let data = try? JSONSerialization.data(withJSONObject: lists), let json = String(data: data, encoding: .utf8) {
             run(WebBridge.lists(json))
+        }
+    }
+
+    /// The WebXR catalog the start page shows; tests give their own.
+    var catalog: ExperienceCatalogStore = .shared
+    /// Looks for a newer catalog, once a day, and draws it if the start page is still up.
+    private func refreshCatalog() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let before = self.catalog.catalog
+            await self.catalog.refreshIfDue()
+            if self.catalog.catalog != before, self.current?.url?.isFileURL == true { self.sendLists() }
         }
     }
 

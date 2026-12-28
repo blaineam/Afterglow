@@ -37,10 +37,17 @@ Lissage des mouvements de la tête ajustable, mode 3DoF avec la caméra ultra gr
 CE QU'IL VOUS FAUT
 Une visionneuse pouvant accueillir votre iPhone, et un iPhone équipé d'un scanner LiDAR. Pour une expérience optimale, utilisez un iPhone 17 Pro Max ou un iPhone 18 Pro Max. Tout autre iPhone Pro doté d'un scanner LiDAR, comme l'iPhone 15 Pro, peut également convenir. Vous pouvez imprimer vous-même une visionneuse à partir des plans publiés. Pas de visionneuse sous la main ? Le mode Téléphone vous permet de tout utiliser en tenant simplement votre iPhone.
 
+AFTERGLOW PLUS, POUR ALLER PLUS LOIN
+L'essentiel d'Afterglow est gratuit. Plus est facultatif, au mois, à l'année ou à vie, et ajoute : autant d'expériences WebXR que vous voulez (trois différentes par semaine sont gratuites), tous les lieux et vos photos 360 comme lieux, vos fichiers et dossiers, les identifiants enregistrés, le verrouillage par code et le 6DoF expérimental avec l'ultra grand-angle. Jamais de prix dans la visionneuse : l'achat se fait sur l'iPhone, une fois sorti. Player Won et Miller Ultimate incluent Plus.
+
 Sans compte et sans publicité. L'app est open source et ne collecte aucune donnée : votre caméra, vos mains et votre voix restent sur votre iPhone.
 
 ## whats_new
-Cette mise à jour peut aider en cas de fermeture inattendue sur certains iPhone, quelques secondes après l'ouverture de l'app. Nous n'avons pas pu la reproduire et ne pouvons donc pas affirmer qu'elle est corrigée. Si le suivi ne démarre toujours pas, l'app lui en demande désormais moins : d'abord sans les surfaces de la pièce, puis un mode plus simple qui suit seulement la rotation de la tête.
+Afterglow Plus arrive, et il est facultatif. Si vous aviez déjà Afterglow, vous gardez tout ce que vous aviez.
+
+Le navigateur s'ouvre désormais sur un catalogue d'expériences WebXR à essayer, qui s'enrichit sans mise à jour de l'app.
+
+Les pages qui demandent la visionneuse démarrent plus sûrement.
 
 ## keywords
 vr,réalité virtuelle,casque,webxr,ar,passthrough,360,spatial,panorama,suivi mains,lidar,visionneuse

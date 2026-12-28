@@ -592,6 +592,7 @@ final class MediaApp {
                 await player.open(item: item, stereo: item.kind == .spatialVideo)
             } else {
                 let loaded = await library.picture(for: item)
+                guard current?.id == item.id else { return }
                 picture = loaded.texture
                 eyes = loaded.eyes
             }

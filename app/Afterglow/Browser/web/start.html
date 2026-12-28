@@ -23,6 +23,16 @@
   .favicon { width: 48px; height: 48px; border-radius: 14px; background: rgba(255,255,255,0.12); display: grid; place-items: center; font-size: 24px; font-weight: 700; color: var(--accent); flex: none; text-transform: uppercase; }
   .label { font-weight: 600; font-size: 24px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .host { color: var(--dim); font-size: 19px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .grid.wide { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .chips { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0 18px; }
+  .chips button { font: inherit; font-weight: 600; color: var(--text); background: var(--glass); border: 1.5px solid var(--rim); border-radius: 999px; padding: 12px 24px; }
+  .chips button[aria-pressed="true"] { background: rgba(255,77,191,0.35); border-color: var(--pink); }
+  .card { display: block; padding: 20px 22px; border-radius: 24px; background: linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.05)); border: 1.5px solid var(--rim); text-decoration: none; color: var(--text); }
+  .card:active { background: rgba(255,77,191,0.35); }
+  .card.held { border-color: var(--accent); }
+  .card .about { color: var(--dim); font-size: 21px; margin: 6px 0 12px; }
+  .card .by { color: var(--dim); font-size: 18px; margin-bottom: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tag { display: inline-block; font-size: 17px; padding: 4px 12px; margin: 0 6px 6px 0; border-radius: 999px; background: rgba(255,255,255,0.1); color: var(--dim); }
   .empty { color: var(--dim); padding: 22px; border-radius: 24px; border: 1.5px dashed var(--rim); }
   .tips { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
   .tip { padding: 18px 20px; border-radius: 24px; background: var(--glass); border: 1.5px solid var(--rim); color: var(--dim); font-size: 21px; }
@@ -37,6 +47,12 @@
     <div class="hint">Pinch the <b>address pill</b> above and type, or pick a page below.</div>
   </div>
 </header>
+<section id="catalog" hidden>
+<h2>WebXR to try</h2>
+<div id="catalog-limit" class="hint" hidden></div>
+<div id="catalog-tabs" class="chips"></div>
+<div id="catalog-items" class="grid wide"></div>
+</section>
 <h2>Bookmarks</h2>
 <div id="bookmarks" class="grid"><div class="empty">Pages you star appear here.</div></div>
 <h2>History <button id="clear" style="display:none">Clear</button></h2>
@@ -64,16 +80,41 @@
     if (afterglowLists.history.length) h.innerHTML = items(afterglowLists.history);
     document.getElementById('clear').style.display = afterglowLists.history.length ? '' : 'none';
   }
+  // The catalog, a category at a time: its page is long, and the gaze scrolls slowly.
+  var shownCategory = 0;
+  function drawCatalog() {
+    var catalog = (afterglowLists && afterglowLists.catalog) || [];
+    var section = document.getElementById('catalog');
+    section.hidden = !catalog.length;
+    if (!catalog.length) return;
+    if (shownCategory >= catalog.length) shownCategory = 0;
+    var limit = document.getElementById('catalog-limit');
+    limit.textContent = afterglowLists.limit || '';
+    limit.hidden = !afterglowLists.limit;
+    document.getElementById('catalog-tabs').innerHTML = catalog.map(function (c, i) {
+      return '<button data-category="' + i + '" aria-pressed="' + (i === shownCategory) + '">' + esc(c.title) + '</button>';
+    }).join('');
+    document.getElementById('catalog-items').innerHTML = catalog[shownCategory].items.filter(function (e) { return /^https:/i.test(String(e.url)); }).map(function (e) {
+      return '<a class="card' + (e.held ? ' held' : '') + '" href="' + esc(e.url) + '"><div class="label">' + esc(e.title) + '</div>' +
+        (e.author ? '<div class="by">' + esc(e.author) + '</div>' : '') + '<div class="about">' + esc(e.summary) + '</div>' +
+        (e.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</a>';
+    }).join('');
+  }
   window.__afterglowLists = function (lists) {
     afterglowLists = lists;
     draw();
+    drawCatalog();
     // What to expect: the rate this phone actually drew the last WebXR session at.
     var rate = document.getElementById('webxr-rate');
     if (rate && lists.webxrFps) { rate.textContent = 'Your last WebXR session ran at ' + lists.webxrFps + ' frames a second. Pages with heavy scenes run slower, and a hot phone slower still.'; rate.hidden = false; }
   };
   document.addEventListener('DOMContentLoaded', function () {
     // The app clears the history on this address, and sends the lists when told the page is up.
-    document.getElementById('clear').addEventListener('click', function () { location.href = 'afterglow://clear-history'; });
+    document.getElementById('clear').addEventListener('click', function () { window.webkit.messageHandlers.afterglow.postMessage({ event: 'clearhistory' }); });
+    document.getElementById('catalog-tabs').addEventListener('click', function (e) {
+      var button = e.target.closest ? e.target.closest('button') : null;
+      if (button) { shownCategory = Number(button.getAttribute('data-category')) || 0; drawCatalog(); }
+    });
     try { window.webkit.messageHandlers.afterglow.postMessage({ event: 'startpage' }); } catch (e) { /* not in the app */ }
   });
 </script>

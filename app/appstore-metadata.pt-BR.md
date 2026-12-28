@@ -37,10 +37,17 @@ Suavização da cabeça ajustável, modo 3DoF na câmera ultra-angular, além de
 O QUE VOCÊ PRECISA TER
 Um visor em que caiba o seu iPhone e um iPhone com scanner LiDAR. Para a melhor experiência, use o iPhone 17 Pro Max ou o iPhone 18 Pro Max. Qualquer outro iPhone Pro com scanner LiDAR, como o iPhone 15 Pro, também pode funcionar. Você pode imprimir seu próprio visor com os projetos publicados. Está sem visor? A visualização no celular roda tudo na sua mão.
 
+AFTERGLOW PLUS, SE VOCÊ QUISER MAIS
+Quase tudo no Afterglow é grátis. O Plus é opcional, mensal, anual ou vitalício, e acrescenta: quantas experiências WebXR você quiser (três diferentes por semana são grátis), todos os lugares e suas fotos 360 como lugares, seus arquivos e pastas, logins salvos, o bloqueio por código e 6DoF experimental com a câmera ultra-angular. Você nunca vê um preço dentro do visor: a compra é feita no iPhone, depois de tirá-lo. O Player Won e o Miller Ultimate incluem o Plus.
+
 Sem conta e sem anúncios. É de código aberto e não coleta seus dados: sua câmera, suas mãos e sua voz ficam no seu iPhone.
 
 ## whats_new
-Esta atualização pode ajudar com um encerramento que acontecia em alguns iPhones poucos segundos depois de abrir o app. Não conseguimos reproduzi-lo, então não podemos garantir que esteja resolvido. Se o rastreamento continuar sem iniciar, o app agora exige menos dele: primeiro sem as superfícies do ambiente e depois um modo mais simples que acompanha apenas os giros da cabeça.
+O Afterglow Plus chegou, e é opcional. Se você já tinha o Afterglow, continua com tudo o que tinha.
+
+O navegador agora abre com um catálogo de experiências WebXR para experimentar, que cresce sem atualizar o app.
+
+As páginas que pedem o visor agora começam com mais segurança.
 
 ## keywords
 vr,realidade virtual,óculos,webxr,ar,ra,passthrough,360,espacial,panorama,visualizador,lidar,mãos

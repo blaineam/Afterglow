@@ -37,10 +37,17 @@ Einstellbare Kopfglättung, ein 3DoF-Modus mit der Ultraweitwinkelkamera sowie a
 DAS BRAUCHST DU
 Eine Smartphone-Brille, in die dein iPhone passt, und ein iPhone mit LiDAR-Scanner. Am besten läuft die App auf dem iPhone 17 Pro Max oder iPhone 18 Pro Max. Auch andere iPhone Pro-Modelle mit LiDAR-Scanner, etwa das iPhone 15 Pro, können funktionieren. Eine Brille kannst du dir auch selbst drucken: Die Pläne sind veröffentlicht. Keine Brille zur Hand? In der Telefonansicht läuft alles direkt in deiner Hand.
 
+AFTERGLOW PLUS, WENN DU MEHR WILLST
+Das meiste in Afterglow ist gratis. Plus ist freiwillig, monatlich, jährlich oder einmalig für immer, und bringt: beliebig viele WebXR-Erlebnisse (drei verschiedene pro Woche sind gratis), alle Orte und deine 360-Grad-Fotos als Orte, deine eigenen Dateien und Ordner, gesicherte Anmeldungen, die Codesperre und experimentelles 6DoF mit der Ultraweitwinkelkamera. In der Brille siehst du nie einen Preis: Gekauft wird auf dem iPhone, wenn du es herausgenommen hast. Player Won und Miller Ultimate enthalten Plus.
+
 Ohne Konto und ohne Werbung. Die App ist Open Source und sammelt deine Daten nicht: Deine Kamera, deine Hände und deine Stimme bleiben auf deinem iPhone.
 
 ## whats_new
-Dieses Update kann bei einem Absturz helfen, der auf manchen iPhones wenige Sekunden nach dem Öffnen auftrat. Wir konnten ihn nicht nachstellen und können daher nicht sicher sagen, dass er behoben ist. Startet das Tracking wiederholt nicht, verlangt die App jetzt weniger davon: zuerst ohne Raumflächen, dann in einem einfacheren Modus, der nur deinen Kopfdrehungen folgt.
+Afterglow Plus ist da, und es ist freiwillig. Wenn du Afterglow schon hattest, behältst du alles, was du hattest.
+
+Der Browser zeigt jetzt einen Katalog mit WebXR-Erlebnissen zum Ausprobieren. Er wächst auch ohne App-Update.
+
+Seiten, die in die Brille wollen, starten jetzt zuverlässiger.
 
 ## keywords
 VR,virtuelle Realität,VR-Brille,WebXR,AR,Passthrough,360,Panorama,Handtracking,Betrachter,LiDAR

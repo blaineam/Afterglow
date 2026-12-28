@@ -1,3 +1,4 @@
+import AfterglowPlus
 import AfterglowPoseSeam
 import AfterglowTrackingCore
 @preconcurrency import Metal
@@ -50,8 +51,11 @@ final class Renderer {
     private let controllers = Controllers()
     private let watch = WatchReceiver()
     private(set) var windows: WindowManager?
-    private var home: HomeMenu?
-    private var settingsWindow: SettingsWindow?
+    private(set) var home: HomeMenu?
+    private(set) var settingsWindow: SettingsWindow?
+    private(set) var plusWindow: PlusWindow?
+    /// Gravity along the phone's long side, for telling when it is held upright, out of the viewer.
+    private var phoneGravity: Double?
     /// Hand-trace recording: the switch, the badge and the label inputs (nil with hands off).
     private(set) var handRecording: HandRecording?
     /// The own tracker's health pill (made the first time the own tracker runs).
@@ -250,6 +254,7 @@ final class Renderer {
             self?.settings.passthrough = (choice == .room)
             if case .room = choice { self?.settings.surfaces = true }
         }
+        p.onLocked = { [weak self] feature in self?.showPlus(for: feature) }
         p.onWantPrompt = { [weak self] in self?.promptingForPlace = true; self?.placeEdit = TextEdit() }
         places = p
         return p
@@ -277,7 +282,9 @@ final class Renderer {
         self.lock = lock
         let settingsWindow = SettingsWindow(device: device, settings: settings)
         settingsWindow.hasPasscode = { [weak self] in self?.lock?.isSet ?? false }
-        settingsWindow.onSetPasscode = { [weak self] in self?.lock?.beginSettingNew() }
+        // A passcode set before stays, and can always be taken off; setting one is part of Plus.
+        settingsWindow.onSetPasscode = { [weak self] in if Plus.shared.allows(.passcodeLock) { self?.lock?.beginSettingNew() } else { self?.showPlus(for: .passcodeLock) } }
+        settingsWindow.onLocked = { [weak self] feature in self?.showPlus(for: feature) }
         settingsWindow.onRemovePasscode = { [weak self] in self?.lock?.removePasscode() }
         settingsWindow.recording = handRecording
         settingsWindow.onShareTraces = { [weak self] in self?.shareTraces() ?? .unavailable }
@@ -293,6 +300,11 @@ final class Renderer {
             TrackerRecordingSender.sweepScratch()
         }
         self.settingsWindow = settingsWindow
+        let plusWindow = PlusWindow(device: device)
+        plusWindow.onClose = { [weak self] in self?.windows?.close(.plus) }
+        plusWindow.phoneView = { [weak self] in self?.settings.phoneView ?? false }
+        plusWindow.onSwapped = { [weak self] _ in self?.browser?.tell(String(localized: "Swapped. Press the page's VR button again.")) }
+        self.plusWindow = plusWindow
         wireSource()
         let toolbar = Toolbar(device: device, settings: settings)
         toolbar.onLaunch = { [weak self] app in self?.launch(app) }
@@ -329,6 +341,7 @@ final class Renderer {
             self.launch(WindowKind.media)
             self.media?.playStream(url, title: title, hint: hint)
         }
+        browser.onLocked = { [weak self] feature in self?.showPlus(for: feature) }
         browser.onTheater = { [weak self] on in
             guard let self, let w = self.windows?.window(WindowKind.browser) else { return }
             if on {
@@ -355,6 +368,8 @@ final class Renderer {
     /// Opens an app as a window (several can be open at once).
     func launch(_ kind: WindowKind) {
         guard let windows else { return }
+        if kind == .files, !Plus.shared.allows(.filesPlayer) { showPlus(for: .filesPlayer); return }
+        if kind == .plus, windows.window(.plus) == nil { plusWindow?.show(nil) }
         let aspect: Float
         switch kind {
         case .browser: aspect = 1280.0 / 800.0
@@ -363,6 +378,7 @@ final class Renderer {
         case .gameControls: aspect = 1600.0 / 300.0
         case .places: aspect = 1600.0 / 900.0
         case .settings: aspect = SettingsWindow.aspect
+        case .plus: aspect = PlusWindow.aspect
         case .music: aspect = 1400.0 / 760.0
         case .home: aspect = 1600.0 / 900.0
         }
@@ -423,7 +439,7 @@ final class Renderer {
         case .music:
             if music == nil { music = MusicApp(device: device) }
             games?.music = music
-        case .settings, .home, .gameControls:
+        case .settings, .home, .gameControls, .plus:
             break
         }
         log("[Home] Opened \(kind.rawValue)")
@@ -436,7 +452,7 @@ final class Renderer {
         case .games: games = nil; gridColor = SIMD4(0, 0, 0, 0)
         case .places: places = nil
         case .music: music = nil
-        case .settings, .home: break
+        case .settings, .home, .plus: break
         case .gameControls: games?.press("stop")   // closing a game's controls ends the game
         }
     }
@@ -452,10 +468,19 @@ final class Renderer {
         }
         }
 
+    /// The one way a locked feature answers inside the viewer: Plus's window opens at that feature,
+    /// beside what is running, which goes on. Nothing is sold in here (PlansHandoff).
+    func showPlus(for feature: PlusFeature?) {
+        // A window that is already up moves in front of the wearer.
+        if windows?.window(.plus) != nil { windows?.close(.plus) }
+        launch(WindowKind.plus)
+        plusWindow?.show(feature)
+    }
+
     var isPromptingForPlace: Bool { promptingForPlace }
     func endPlacePrompt() { promptingForPlace = false }
-    func appBackgrounded() { lock?.backgrounded(); handRecording?.appBackgrounded() }
-    func appForegrounded() { lock?.foregrounded() }
+    func appBackgrounded() { lock?.backgrounded(); handRecording?.appBackgrounded(); Plus.shared.leftApp() }
+    func appForegrounded() { lock?.foregrounded(); Plus.shared.returnedToApp() }
 
     /// Settings > Share traces: the system share sheet with every hand trace on the phone (AirDrop, Files, Mail). Nothing leaves the
     /// phone unless the owner picks where here; the app itself never uploads. The sheet shows on the phone's screen, so take the
@@ -546,13 +571,23 @@ final class Renderer {
     }
 
     private var lastHead = matrix_identity_float4x4
+    private lazy var script = settings.actions
     private var actionIndex = 0
     private var actionWaitUntil: Double = 0
 
+    #if DEBUG
+    /// Runs a script now, in the same steps as the `actions` launch option (the tour in the app's tests).
+    func play(_ steps: [String]) { script = steps; actionIndex = 0; actionWaitUntil = 0 }
+    /// Where a script has got to, for a test that waited too long: its step, and the frames drawn so far.
+    var scriptState: (step: String, frames: Int) { (actionIndex > 0 && actionIndex <= script.count ? script[actionIndex - 1] : "none", framesSubmitted) }
+    private var framesSubmitted = 0
+    var scriptDone: Bool { actionIndex >= script.count && CACurrentMediaTime() >= actionWaitUntil && shotName == nil }
+    #endif
+
     /// Runs the next step of the `actions` script when its time has come (the Simulator harness).
     private func runActions(now: Double) {
-        guard actionIndex < settings.actions.count, now >= actionWaitUntil else { return }
-        let step = settings.actions[actionIndex]
+        guard actionIndex < script.count, now >= actionWaitUntil else { return }
+        let step = script[actionIndex]
         actionIndex += 1
         let parts = step.split(separator: " ", maxSplits: 1).map(String.init)
         let verb = parts.first ?? ""
@@ -579,6 +614,7 @@ final class Renderer {
                         || games.summaryPanel.buttons.contains(where: { $0.id == argument }) { games.press(argument) }
             else if let home, windows?.window(.home)?.minimized == false, home.panel.buttons.contains(where: { $0.id == argument }) { if home.press(argument) { windows?.close(.home) } }
             else if let settingsWindow, windows?.window(.settings)?.minimized == false, settingsWindow.panel.buttons.contains(where: { $0.id == argument }) { settingsWindow.press(argument) }
+            else if let plusWindow, windows?.window(.plus)?.minimized == false, plusWindow.panel.buttons.contains(where: { $0.id == argument }) { plusWindow.press(argument) }
             else if let music, music.panel.buttons.contains(where: { $0.id == argument }) { music.press(argument) }
             else if let lock, lock.locked, lock.panel.buttons.contains(where: { $0.id == argument }) { lock.press(argument) }
             else if argument.hasPrefix("win:"), let windows {
@@ -653,7 +689,10 @@ final class Renderer {
     /// WebXR session could not be ended, 2026-11-07).
     private func wireSource() {
         source.predictor.onMotion = { [weak self] gravity, rate, time in
-            Task { @MainActor in self?.lock?.motion(gravity: gravity, rotationRate: rate, time: time) }
+            Task { @MainActor in
+                self?.phoneGravity = gravity.y
+                self?.lock?.motion(gravity: gravity, rotationRate: rate, time: time)
+            }
         }
     }
 
@@ -1072,6 +1111,11 @@ final class Renderer {
             placeDock(headInWorld)
             if let games, games.current?.summary != nil { games.placeSummary(head: headInWorld) }
         }
+        // Plus ended while the ultra-wide tracker was on: back to the usual tracking.
+        if settings.ownTracker, !Plus.shared.allows(.ultraWideTracking) { settings.ownTracker = false; log("[Plus] The ultra-wide tracker is part of Plus: off") }
+        // The plans that were asked for in here open once the phone is out of the viewer.
+        Plus.shared.tick(.init(immersive: browser?.isImmersive ?? false, locked: lockedNow, playing: games?.current != nil,
+                               phoneView: settings.phoneView, gravityAlongPhone: phoneGravity), now: t2)
         // The windows: title bars, drags, sizes; the app panes follow their windows.
         var pinchHeld = tracked.contains { $0.pinched }
         if fakeHand?.pinched == true { pinchHeld = true }
@@ -1105,6 +1149,8 @@ final class Renderer {
                     if let music { music.panel.pane = w.pane }
                 case .home:
                     if let home { home.panel.pane = w.pane }
+                case .plus:
+                    if let plusWindow { plusWindow.panel.pane = w.pane }
                 }
                 // A media viewer with its controls hidden hides its bar too.
                 let barHidden = (w.kind == .media || w.kind == .files) && (media?.controlsHidden ?? false) && media?.screen == .viewing
@@ -1128,6 +1174,14 @@ final class Renderer {
                 settingsWindow.layout()
                 settingsWindow.render()
                 if let t = settingsWindow.panel.texture { toolbarQuads.append((t, 21)) }
+            }
+            if windows.window(.plus)?.minimized == false, let plusWindow {
+                let hit = plusWindow.panel.pane.hit(origin: origin, direction: forward)
+                _ = plusWindow.panel.hover(hit?.uv)
+                if select, hit != nil, let id = plusWindow.panel.hovered { plusWindow.press(id); select = false }
+                plusWindow.layout()
+                plusWindow.render()
+                if let t = plusWindow.panel.texture { toolbarQuads.append((t, 32)) }
             }
             if windows.window(.music)?.minimized == false, let music {
                 let hit = music.panel.pane.hit(origin: origin, direction: forward)
@@ -1492,6 +1546,7 @@ final class Renderer {
             vertices += handRecording?.badge.pane.quad ?? BrowserWindow().quad  // 29
             vertices += trackerBadge?.panel.pane.quad ?? BrowserWindow().quad  // 30
             vertices += trackerRecordPill?.panel.pane.quad ?? BrowserWindow().quad  // 31
+            vertices += plusWindow?.panel.pane.quad ?? BrowserWindow().quad  // 32
             while quadBuffers.count < 3 { quadBuffers.append(device.makeBuffer(length: 65536, options: .storageModeShared)!) }
             quadBufferIndex = (quadBufferIndex + 1) % quadBuffers.count
             let buffer = quadBuffers[quadBufferIndex]
@@ -1742,6 +1797,9 @@ final class Renderer {
             ultraProbe = UltraWideProbe()
             ultraProbe?.start()
         }
+        #if DEBUG
+        framesSubmitted += 1
+        #endif
         runActions(now: t2)
         if dumpNext && !dumped {
             dumpNext = false
@@ -1822,7 +1880,7 @@ extension Renderer {
         case "handsAlways": browser.allowHandsAlways()
         case "handsite": browser.cycleHandAccess()
         case "no": browser.answerPrompt(yes: false)
-        case "notice": browser.dismissNotice()
+        case "notice": browser.pressNotice()
         default:
             if id.hasPrefix("tab:"), let i = Int(id.dropFirst(4)) { browser.switchTab(i) }
         }

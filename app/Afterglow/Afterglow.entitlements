@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<!-- Player Won and Miller Ultimate, bought in another of the Suite's apps on this iPhone. The app's own group stays first: its passcode and saved logins are kept there. -->
+<key>keychain-access-groups</key><array>
+<string>$(AppIdentifierPrefix)com.wemiller.afterglow</string>
+<string>$(AppIdentifierPrefix)com.blainemiller.suite</string>
+<string>$(AppIdentifierPrefix)com.blainemiller.suite.entitlement</string>
+</array>
+<!-- The same purchase from the person's other devices, in their own private iCloud database. -->
+<key>com.apple.developer.icloud-services</key><array><string>CloudKit</string></array>
+<key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.com.blainemiller.suite</string></array>
+<!-- The Suite's code asks the system for this container before it uses it, and that question is answered only with this key. -->
+<key>com.apple.developer.ubiquity-container-identifiers</key><array><string>iCloud.com.blainemiller.suite</string></array>
+</dict></plist>

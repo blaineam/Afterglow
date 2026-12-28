@@ -1,3 +1,4 @@
+import AfterglowPlus
 import Metal
 import simd
 import SwiftUI
@@ -29,6 +30,10 @@ final class PlacesApp {
     private(set) var generating = false
     private(set) var generatorStatus = ""
     var onChoice: ((Choice) -> Void)?
+    /// A place that needs Plus was chosen without it.
+    var onLocked: ((PlusFeature) -> Void)?
+    /// Whether the wearer has a feature; tests answer for themselves.
+    var allows: (PlusFeature) -> Bool = { Plus.shared.allows($0) }
     /// Asks the host for a prompt (dictation or the keyboard); the host calls `generate`.
     var onWantPrompt: (() -> Void)?
     private var page = 0
@@ -144,18 +149,27 @@ final class PlacesApp {
         for (i, tile) in shown.enumerated() {
             let col = i % 4, row = i / 4
             b.append(.init(id: tile.id, rect: CGRect(x: 0.03 + CGFloat(col) * 0.2375, y: 0.19 + CGFloat(row) * 0.345, width: 0.2275, height: 0.33),
-                           label: tile.label, wide: true, style: .tile, accent: tile.on))
+                           label: tile.label, wide: true, icon: tile.locked ? "lock.fill" : nil, style: .tile, accent: tile.on))
         }
         let pages = max(1, (all.count + Self.perPage - 1) / Self.perPage)
         b.append(.init(id: "prevpage", rect: CGRect(x: 0.03, y: 0.885, width: 0.1, height: 0.1), label: String(localized: "Previous"), icon: "chevron.left", style: .round))
         b.append(.init(id: "pagelabel", rect: CGRect(x: 0.15, y: 0.885, width: 0.3, height: 0.1), label: String(localized: "\(page + 1) of \(pages)"), wide: true, style: .label))
         b.append(.init(id: "nextpage", rect: CGRect(x: 0.46, y: 0.885, width: 0.1, height: 0.1), label: String(localized: "Next"), icon: "chevron.right", style: .round))
         b.append(.init(id: "rescan", rect: CGRect(x: 0.75, y: 0.885, width: 0.22, height: 0.1), label: String(localized: "Rescan"), wide: true, icon: "arrow.clockwise", style: .pill))
-        panel.set(buttons: b, version: "places|\(choice)|\(night)|\(panoramas.count)|\(libraryItems.count)|\(page)|\(thumbnails.count)")
+        panel.set(buttons: b, version: "places|\(choice)|\(night)|\(panoramas.count)|\(libraryItems.count)|\(page)|\(thumbnails.count)|\(allows(.allPlaces))\(allows(.ownPlaces))")
     }
 
     static let perPage = 8
-    struct Tile { var id: String; var label: String; var on: Bool; var image: UIImage? }
+    struct Tile { var id: String; var label: String; var on: Bool; var image: UIImage?; var locked = false }
+
+    /// The feature a tile needs, or nil when it is free: the few bundled places anyone has.
+    static func needs(_ id: String) -> PlusFeature? {
+        if id.hasPrefix("lib:") { return .ownPlaces }
+        guard id.hasPrefix("pano:") else { return nil }
+        let url = URL(fileURLWithPath: String(id.dropFirst(5)))
+        return FreePlaces.needs(fileName: url.lastPathComponent, bundled: url.path.hasPrefix(Bundle.main.bundleURL.path))
+    }
+    private func isLocked(_ id: String) -> Bool { Self.needs(id).map { !allows($0) } ?? false }
     private var thumbnails: [String: UIImage] = [:]
     /// Every selectable picture, bundled first, then the user's files, then the library's.
     private var tiles: [Tile] {
@@ -166,13 +180,13 @@ final class PlacesApp {
             if case .panorama(let u) = choice, u.path == url.path { on = true }
             // A bundled place's name is in the catalog; a place of the wearer's own passes through as it is.
             let name = Bundle.main.localizedString(forKey: url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "-", with: " ").capitalized, value: nil, table: nil)
-            t.append(Tile(id: id, label: name, on: on, image: thumbnails[id]))
+            t.append(Tile(id: id, label: name, on: on, image: thumbnails[id], locked: isLocked(id)))
         }
         for item in libraryItems {
             let id = "lib:" + item.id
             var on = false
             if case .libraryPhoto(let itemId) = choice, itemId == item.id { on = true }
-            t.append(Tile(id: id, label: item.title, on: on, image: thumbnails[id]))
+            t.append(Tile(id: id, label: item.title, on: on, image: thumbnails[id], locked: isLocked(id)))
         }
         return t
     }
@@ -196,6 +210,7 @@ final class PlacesApp {
         }
     }
     private var loadingThumbnails = false
+    private var shownAccess: [Bool] = []
 
     nonisolated static func thumbnail(_ url: URL) async -> UIImage? {
         await Task.detached(priority: .utility) {
@@ -229,6 +244,12 @@ final class PlacesApp {
     }
 
     func press(_ id: String) -> Bool {
+        // A game passing through a place is not the wearer choosing it, so it needs nothing.
+        if saving, let feature = Self.needs(id), !allows(feature) {
+            // The place brought back at launch is kept for when it can be had again, without a word.
+            if restoring { log("[Places] The last place is part of Plus: the usual surroundings for now") } else { onLocked?(feature) }
+            return false
+        }
         switch id {
         case "synth": choice = .synthwave; panoramaTexture = nil; save("synth")
         case "room": choice = .room; panoramaTexture = nil; save("room")
@@ -244,8 +265,11 @@ final class PlacesApp {
                 save("file:" + url.lastPathComponent)
                 Task { @MainActor in
                     let item = await files.classify(url, date: nil)
+                    let picture = await library.picture(for: item)
+                    // Another place may have been chosen while this one was being decoded.
+                    guard choice == .panorama(url) else { return }
                     panoramaItem = item
-                    panoramaTexture = await library.picture(for: item).texture
+                    panoramaTexture = picture.texture
                     log("[Places] Surroundings: \(url.lastPathComponent) (\(item.kind.rawValue))")
                 }
             }
@@ -253,8 +277,10 @@ final class PlacesApp {
                 choice = .libraryPhoto(item.id)
                 save(id)
                 Task { @MainActor in
+                    let picture = await library.picture(for: item)
+                    guard choice == .libraryPhoto(item.id) else { return }
                     panoramaItem = item
-                    panoramaTexture = await library.picture(for: item).texture
+                    panoramaTexture = picture.texture
                     log("[Places] Surroundings: a 360 photo from the library (\(item.title))")
                 }
             }
@@ -268,6 +294,7 @@ final class PlacesApp {
     /// Generates a place from a prompt and makes it the surroundings when it lands.
     func generate(prompt: String) {
         guard !generating, !prompt.isEmpty else { return }
+        guard allows(.ownPlaces) else { onLocked?(.ownPlaces); return }
         generating = true
         generatorStatus = String(localized: "Asking…")
         layout()
@@ -290,6 +317,9 @@ final class PlacesApp {
     }
 
     func render() {
+        // The locks go the moment Plus comes.
+        let has = [allows(.allPlaces), allows(.ownPlaces)]
+        if has != shownAccess { shownAccess = has; layout() }
         loadThumbnails()
         let shown = Array(tiles.dropFirst(page * Self.perPage).prefix(Self.perPage))
         panel.render(PlacesView(size: CGSize(width: 1600, height: 900), buttons: panel.buttons, hovered: panel.hovered, tiles: shown))
@@ -320,6 +350,12 @@ struct PlacesView: View {
                             .strokeBorder(hovered == tile.id ? PanelStyle.pink : (tile.on ? PanelStyle.accent : Color.white.opacity(0.18)), lineWidth: hovered == tile.id || tile.on ? 6 : 2))
                         .overlay(alignment: .bottom) {
                             Text(tile.label).font(.system(size: 52, weight: .semibold, design: .rounded)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6).padding(.bottom, 18).padding(.horizontal, 12)
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if tile.locked {
+                                Image(systemName: "lock.fill").font(.system(size: 44, weight: .semibold)).foregroundStyle(.white)
+                                    .padding(16).background(Color.black.opacity(0.55), in: Circle()).padding(14)
+                            }
                         }
                         .position(x: r.midX, y: r.midY)
                 }

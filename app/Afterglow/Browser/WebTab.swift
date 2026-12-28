@@ -21,6 +21,8 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let device: MTLDevice
     /// Called when the page's URL or title changes.
     var onChange: ((WebTab) -> Void)?
+    /// Called when a new page takes the place of the last.
+    var onArrival: ((WebTab) -> Void)?
 
     static func configuration(private isPrivate: Bool, userScripts: [WKUserScript], handler: WKScriptMessageHandler?, handlerNames: [String]) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
@@ -59,8 +61,14 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate {
         progressObservation = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] view, _ in
             MainActor.assumeIsolated { guard let self else { return }; self.progress = view.isLoading ? view.estimatedProgress : 1; self.onChange?(self) }
         }
-        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1 Afterglow"
+        webView.customUserAgent = Self.phoneAgent
     }
+
+    static let phoneAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1 Afterglow"
+    /// For the pages that offer VR only to a headset's browser (`headset` in the catalog).
+    static let headsetAgent = "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/36.0.0.0 Chrome/126.0.0.0 VR Safari/537.36 Afterglow"
+    /// Whether a page is one of those.
+    var wantsHeadset: ((URL) -> Bool)?
 
     func load(_ url: URL) {
         webView.load(URLRequest(url: url))
@@ -171,8 +179,28 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     // MARK: Navigation
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        guard navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url else { decisionHandler(.allow); return }
+        let agent = wantsHeadset?(url) == true ? Self.headsetAgent : Self.phoneAgent
+        guard webView.customUserAgent != agent else { decisionHandler(.allow); return }
+        // The name goes with the next request, so this one starts over with it.
+        webView.customUserAgent = agent
+        // Back and forward keep their place in the history, and a form keeps what it carries.
+        guard navigationAction.navigationType != .backForward, navigationAction.request.httpMethod ?? "GET" == "GET" else { decisionHandler(.allow); return }
+        decisionHandler(.cancel)
+        webView.load(navigationAction.request)
+    }
+
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         url = webView.url
+        onChange?(self)
+    }
+
+    // The page has arrived, by its final address if it was sent on; the rest of it may take a while.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        url = webView.url
+        title = ""
+        onArrival?(self)
         onChange?(self)
     }
 

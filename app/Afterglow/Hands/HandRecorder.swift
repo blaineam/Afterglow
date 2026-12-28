@@ -137,11 +137,13 @@ final class HandRecorder: @unchecked Sendable {
         let core = self.core
         core.finish {
             let s = core.stats
-            log("[TrackRec] Stopped: \(s.framesWritten) results, \(s.labelsWritten) labels, \(s.framesDropped) dropped, \(s.framesLost) lost, \(s.bytesWritten / 1024) KB in \(s.parts) file(s)"
-                + "; the hands queue paid \(String(format: "%.0f", avg)) us a result on average, \(String(format: "%.0f", worst)) us at most over \(count) results"
-                + (s.labelsDropped > 0 ? "; \(s.labelsDropped) label(s) never reached a file" : "")
-                + (s.trimmed.isEmpty ? "" : "; deleted \(s.trimmed.count) older file(s) to stay in the folder's cap")
-                + (s.failure.map { "; failed: \($0)" } ?? ""))
+            // Line by line: as one expression a busy machine's compiler gave up on its types.
+            var line = "[TrackRec] Stopped: \(s.framesWritten) results, \(s.labelsWritten) labels, \(s.framesDropped) dropped, \(s.framesLost) lost, \(s.bytesWritten / 1024) KB in \(s.parts) file(s)"
+            line += String(format: "; the hands queue paid %.0f us a result on average, %.0f us at most over %ld results", avg, worst, count)
+            if s.labelsDropped > 0 { line += "; \(s.labelsDropped) label(s) never reached a file" }
+            if !s.trimmed.isEmpty { line += "; deleted \(s.trimmed.count) older file(s) to stay in the folder's cap" }
+            if let failure = s.failure { line += "; failed: \(failure)" }
+            log(line)
             completion?()
         }
     }
