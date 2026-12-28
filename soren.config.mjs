@@ -74,6 +74,14 @@ export default {
       prepare: 'zsh Tools/fetch_stream_check.sh',
       put: ['afterglow-streamer.exe', 'afterglow-check.exe', 'keys_check.exe', 'scene.ps1']
         .map((f) => ({ from: `${streamCheck}/${f}`, to: `C:/Users/qa/afterglow/${f}` })),
+      // In the throwaway VM only. It has no network, so without a route the streamer finds no address
+      // to put in its code; and Windows' "allow this app?" question would cover the screen.
+      setup: [
+        'powershell -NoProfile -Command "Get-NetAdapter | Where-Object Status -eq Up | ForEach-Object { '
+          + 'New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceIndex $_.ifIndex -NextHop 10.0.2.2 -ErrorAction SilentlyContinue | Out-Null }"',
+        'powershell -NoProfile -Command "New-NetFirewallRule -DisplayName afterglow -Direction Inbound -Action Allow '
+          + '-Program C:\\Users\\qa\\afterglow\\afterglow-streamer.exe | Out-Null"',
+      ],
       run: [
         // Pairing, picture, delay, mouse and the used code. No sound card here and no ViGEmBus.
         'C:\\Users\\qa\\afterglow\\afterglow-check.exe --least 10 --most 120',
