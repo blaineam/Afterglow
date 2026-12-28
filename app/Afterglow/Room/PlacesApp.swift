@@ -265,8 +265,11 @@ final class PlacesApp {
                 save("file:" + url.lastPathComponent)
                 Task { @MainActor in
                     let item = await files.classify(url, date: nil)
+                    let picture = await library.picture(for: item)
+                    // Another place may have been chosen while this one was being decoded.
+                    guard choice == .panorama(url) else { return }
                     panoramaItem = item
-                    panoramaTexture = await library.picture(for: item).texture
+                    panoramaTexture = picture.texture
                     log("[Places] Surroundings: \(url.lastPathComponent) (\(item.kind.rawValue))")
                 }
             }
@@ -274,8 +277,10 @@ final class PlacesApp {
                 choice = .libraryPhoto(item.id)
                 save(id)
                 Task { @MainActor in
+                    let picture = await library.picture(for: item)
+                    guard choice == .libraryPhoto(item.id) else { return }
                     panoramaItem = item
-                    panoramaTexture = await library.picture(for: item).texture
+                    panoramaTexture = picture.texture
                     log("[Places] Surroundings: a 360 photo from the library (\(item.title))")
                 }
             }

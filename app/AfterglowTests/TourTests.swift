@@ -49,10 +49,11 @@ class Tour: XCTestCase {
 
     fileprivate func play(_ steps: [String], file: StaticString = #filePath, line: UInt = #line) async throws {
         renderer.play(steps)
+        let before = renderer.scriptState.frames
         let waits = steps.filter { $0.hasPrefix("wait ") }.compactMap { Double($0.dropFirst(5)) }.reduce(0, +)
         let end = Date().addingTimeInterval(waits * 2 + Double(steps.count) + 20)
         while !renderer.scriptDone {
-            guard Date() < end else { XCTFail("the script did not finish: no frames are being drawn", file: file, line: line); return }
+            guard Date() < end else { XCTFail("the script did not finish: \(renderer.scriptState.frames - before) frames drawn, last step \(renderer.scriptState.step)", file: file, line: line); return }
             try await Task.sleep(for: .milliseconds(50))
         }
     }

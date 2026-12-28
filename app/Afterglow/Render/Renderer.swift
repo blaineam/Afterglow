@@ -578,6 +578,9 @@ final class Renderer {
     #if DEBUG
     /// Runs a script now, in the same steps as the `actions` launch option (the tour in the app's tests).
     func play(_ steps: [String]) { script = steps; actionIndex = 0; actionWaitUntil = 0 }
+    /// Where a script has got to, for a test that waited too long: its step, and the frames drawn so far.
+    var scriptState: (step: String, frames: Int) { (actionIndex > 0 && actionIndex <= script.count ? script[actionIndex - 1] : "none", framesSubmitted) }
+    private var framesSubmitted = 0
     var scriptDone: Bool { actionIndex >= script.count && CACurrentMediaTime() >= actionWaitUntil && shotName == nil }
     #endif
 
@@ -1794,6 +1797,9 @@ final class Renderer {
             ultraProbe = UltraWideProbe()
             ultraProbe?.start()
         }
+        #if DEBUG
+        framesSubmitted += 1
+        #endif
         runActions(now: t2)
         if dumpNext && !dumped {
             dumpNext = false

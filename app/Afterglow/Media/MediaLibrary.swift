@@ -218,13 +218,23 @@ final class MediaLibrary {
         }
     }
 
+    /// A picture ready to draw. The textures are written before they are handed over and only read after.
+    struct Picture: @unchecked Sendable {
+        var texture: MTLTexture?
+        var eyes: MTLTexture?
+    }
+
     /// The whole picture as a texture; a spatial photo as a two-slice array (left, right).
-    func picture(for item: MediaItem) async -> (texture: MTLTexture?, eyes: MTLTexture?) {
+    /// Decoded off the main actor, which draws the viewer's frames: a big panorama held them up.
+    func picture(for item: MediaItem) async -> Picture {
+        let device = device
         if let fileURL = item.fileURL {
-            guard let source = CGImageSourceCreateWithURL(fileURL as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return (nil, nil) }
-            return decode(source, item: item)
+            return await Task.detached(priority: .userInitiated) {
+                guard let source = CGImageSourceCreateWithURL(fileURL as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return Picture() }
+                return Self.decode(source, item: item, device: device)
+            }.value
         }
-        guard let asset = item.asset else { return (nil, nil) }
+        guard let asset = item.asset else { return Picture() }
         let data: Data? = await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
             options.isNetworkAccessAllowed = true
@@ -232,29 +242,32 @@ final class MediaLibrary {
             options.version = .current
             imageManager.requestImageDataAndOrientation(for: asset, options: options) { @Sendable data, _, _, _ in continuation.resume(returning: data) }
         }
-        guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return (nil, nil) }
-        return decode(source, item: item)
+        guard let data else { return Picture() }
+        return await Task.detached(priority: .userInitiated) {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return Picture() }
+            return Self.decode(source, item: item, device: device)
+        }.value
     }
 
-    private func decode(_ source: CGImageSource, item: MediaItem) -> (texture: MTLTexture?, eyes: MTLTexture?) {
+    private nonisolated static func decode(_ source: CGImageSource, item: MediaItem, device: MTLDevice) -> Picture {
         // Any picture with a stereo pair in it is spatial, marked so or not (an imported HEIC is not).
         if CGImageSourceGetCount(source) >= 2, let pair = Self.stereoPair(in: source) {
             let left = Self.texture(from: pair.left, device: device, maxSide: 4096)
             let right = Self.texture(from: pair.right, device: device, maxSide: 4096)
             if let left, let right, let eyes = Self.array(left, right, device: device) {
                 log("[Photos] Spatial photo \(left.width)x\(left.height) per eye")
-                return (nil, eyes)
+                return Picture(eyes: eyes)
             }
         }
-        guard let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary) else { return (nil, nil) }
+        guard let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary) else { return Picture() }
         let oriented = Self.upright(image, source: source)
         let texture = Self.texture(from: oriented, device: device, maxSide: item.kind == .photo ? 4096 : 8192)
         if let texture { log("[Photos] Picture \(texture.width)x\(texture.height) (\(item.kind.rawValue))") }
-        return (texture, nil)
+        return Picture(texture: texture)
     }
 
     /// A HEIC's stereo pair (left and right images), from its image groups.
-    static func stereoPair(in source: CGImageSource) -> (left: CGImage, right: CGImage)? {
+    nonisolated static func stereoPair(in source: CGImageSource) -> (left: CGImage, right: CGImage)? {
         guard let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any],
               let groups = properties[kCGImagePropertyGroups] as? [[CFString: Any]] else { return nil }
         for group in groups {
@@ -273,7 +286,7 @@ final class MediaLibrary {
         return nil
     }
 
-    private static func upright(_ image: CGImage, source: CGImageSource) -> CGImage {
+    private nonisolated static func upright(_ image: CGImage, source: CGImageSource) -> CGImage {
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let orientation = properties[kCGImagePropertyOrientation] as? UInt32, orientation != 1,
               let cgOrientation = CGImagePropertyOrientation(rawValue: orientation) else { return image }
@@ -295,7 +308,7 @@ final class MediaLibrary {
     }
 
     /// A CGImage as a BGRA texture, downscaled to `maxSide` if larger.
-    static func texture(from image: CGImage, device: MTLDevice, maxSide: Int) -> MTLTexture? {
+    nonisolated static func texture(from image: CGImage, device: MTLDevice, maxSide: Int) -> MTLTexture? {
         let scale = min(1, CGFloat(maxSide) / CGFloat(max(image.width, image.height)))
         let width = max(1, Int(CGFloat(image.width) * scale)), height = max(1, Int(CGFloat(image.height) * scale))
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
@@ -315,7 +328,7 @@ final class MediaLibrary {
     }
 
     /// Two same-sized textures as a two-slice array.
-    static func array(_ left: MTLTexture, _ right: MTLTexture, device: MTLDevice) -> MTLTexture? {
+    nonisolated static func array(_ left: MTLTexture, _ right: MTLTexture, device: MTLDevice) -> MTLTexture? {
         guard left.width == right.width, left.height == right.height, let queue = device.makeCommandQueue() else { return nil }
         let d = MTLTextureDescriptor()
         d.textureType = .type2DArray
