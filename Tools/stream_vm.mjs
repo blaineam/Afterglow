@@ -94,6 +94,8 @@ async function main() {
   vm(['ssh', `powershell -NoProfile -Command "New-NetFirewallRule -DisplayName afterglow -Direction Inbound -Action Allow -Program ${win}\\afterglow-streamer.exe | Out-Null"`]);
   // Just after boot Windows is too busy to keep up, and the new sound card isn't the default yet.
   await sleep(60_000);
+  // The first tones a new sound card is given can come out silent: play some before one is listened for.
+  vm(['session', 'powershell -NoProfile -Command "1..6 | ForEach-Object { [console]::beep(440, 500); Start-Sleep 1 }"'], { allow: true });
 
   console.log('== on Windows: the streamer against its own checks');
   check(vm(['session', `${win}\\afterglow-check.exe --least 2 --most 1500 --tone`], { allow: true }).code === 0, 'afterglow-check, sound included');
@@ -115,14 +117,20 @@ async function app(guest) {
     'docker', 'exec', '-i', 'soren-vm', 'perl', '-e', container, 'connect', `127.0.0.1:${PORT}`], { env, stdio: 'inherit' });
   cleanups.push(() => relay.kill('SIGTERM'));
 
-  const desktop = spawn(nasScript, ['session', `powershell -NoProfile -ExecutionPolicy Bypass -File ${win}\\stream_vm_scene.ps1`], { env, stdio: 'ignore' });
+  const desktop = spawn(nasScript, ['session', `powershell -NoProfile -ExecutionPolicy Bypass -File ${win}\\stream_vm_scene.ps1`], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let said = '';
+  for (const pipe of [desktop.stdout, desktop.stderr]) pipe.on('data', (d) => { said += d; });
   cleanups.push(() => desktop.kill('SIGKILL'));
   let code;
-  for (let i = 0; i < 30 && !code; i++) {
+  for (let i = 0; i < 60 && !code; i++) {
     await sleep(3000);
     code = /afterglow-pc:1\/[0-9a-f]+\/[0-9a-f]+\/\S+/.exec(vm(['ssh', `type ${win}\\streamer.txt`], { quiet: true, allow: true }).text)?.[0];
   }
-  if (!code) throw new Error('the streamer in the VM showed no code');
+  if (!code) {
+    console.log(`the desktop session (${desktop.exitCode === null ? 'still running' : `ended ${desktop.exitCode}`}) said: ${said}`);
+    vm(['ssh', `dir ${win} & type ${win}\\streamer.txt & tasklist | findstr /i "afterglow powershell keys_check"`], { allow: true });
+    throw new Error('the streamer in the VM showed no code');
+  }
   // The same code with the relay as the computer's address.
   code = `${code.split('/').slice(0, -1).join('/')}/${host}:${PORT}`;
 
@@ -156,7 +164,8 @@ async function app(guest) {
   check(most(3) > 0, 'Windows pictures are decoded by the app', `${most(3)} decoded, up to ${most(0)} a second, screen to phone middle ${delays[delays.length >> 1] ?? '?'} ms, round trip ${most(2)} ms at most`);
   check(most(4) > 0 && most(5) > 5, "Windows sound reaches the app", `${most(4)} packets, loudest ${most(5)}%`);
   const scene = vm(['ssh', `type ${win}\\scene.log`], { quiet: true, allow: true }).text;
-  check(/^down 1001/m.test(scene) && /^move /m.test(scene), "The app's gaze mouse moves and clicks on Windows");
+  // Only the click: the window also hears moves when its own mark passes under a still pointer.
+  check(/^down 1001/m.test(scene), "The app's gaze mouse clicks on Windows");
 
   run('rsync', ['-a', '-e', ['ssh', ...sshBaseArgs(guest)].map(quote).join(' '), `${target(guest)}:${data}/Documents/gallery/`, `${out}/`], { allow: true });
   run('rsync', ['-a', '-e', ['ssh', ...sshBaseArgs(guest)].map(quote).join(' '), `${target(guest)}:${data}/Documents/session.log`, `${out}/`], { allow: true });
