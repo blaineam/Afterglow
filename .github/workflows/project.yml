@@ -1,0 +1,42 @@
+# The committed Xcode project is generated from app/project.yml. This says when it is out of date and
+# prints the new one, so it can be committed without a Mac.
+name: Xcode project
+
+on:
+  push:
+    paths:
+      - "app/project.yml"
+      - "app/Afterglow/**/*.swift"
+      - "app/AfterglowTests/**"
+      - ".github/workflows/project.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  project:
+    name: The committed project is project.yml's
+    # On Linux, where there is hardly ever a queue: XcodeGen writes the same file there.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Build XcodeGen
+        run: |
+          git clone --quiet --depth 1 --branch 2.49.1 https://github.com/yonaskolb/XcodeGen.git "$RUNNER_TEMP/xcodegen"
+          swift build --package-path "$RUNNER_TEMP/xcodegen" -c release --product xcodegen 2>&1 | tail -3
+      - name: Generate the project
+        working-directory: app
+        run: '"$RUNNER_TEMP/xcodegen/.build/release/xcodegen" generate'
+      - name: Say how the committed project differs from project.yml's
+        if: always()
+        run: |
+          git diff --stat -- app/Afterglow.xcodeproj
+          if ! git diff --quiet -- app/Afterglow.xcodeproj/project.pbxproj; then
+            echo "The committed project is out of date; this is the new one (base64, gzip):"
+            gzip -9c app/Afterglow.xcodeproj/project.pbxproj | base64 | sed 's/^/PBX /'
+          fi
