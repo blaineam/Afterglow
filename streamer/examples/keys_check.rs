@@ -63,6 +63,9 @@ mod check {
         sent_pad: Instant,
         next_event: u32,
         keep_picture: bool,
+        /// Sends no controller, as a phone that has gone quiet. The picture is still decoded: every
+        /// frame builds on the ones before it.
+        silent: bool,
     }
 
     impl Player {
@@ -70,7 +73,7 @@ mod check {
         fn play(&mut self, time: Duration, mut done: impl FnMut(&Seen) -> bool) -> bool {
             let start = Instant::now();
             while start.elapsed() < time && !self.client.over {
-                if self.sent_pad.elapsed() >= Duration::from_millis(8) {
+                if !self.silent && self.sent_pad.elapsed() >= Duration::from_millis(8) {
                     self.send_pad();
                 }
                 for f in self.client.poll() {
@@ -248,7 +251,7 @@ mod check {
 
         let mut p = Player {
             client, decoder: openh264::decoder::Decoder::new().unwrap(), seen: Default::default(), frames: 0, undecoded: 0,
-            received: vec![], decoded: vec![], pad: Default::default(), sent_pad: Instant::now(), next_event: 0, keep_picture: false,
+            received: vec![], decoded: vec![], pad: Default::default(), sent_pad: Instant::now(), next_event: 0, keep_picture: false, silent: false,
         };
         p.wait(2000);
         // A click in the white quarter gives the window the keyboard, as a person would. Away from the
@@ -322,10 +325,9 @@ mod check {
         let from = lines_of(&log).len();
         p.pad.sticks = [0, 30000, 0, 0];
         p.wait(200);
-        let quiet = Instant::now();
-        while quiet.elapsed() < Duration::from_millis(3000) {
-            p.client.poll();
-        }
+        p.silent = true;
+        p.wait(3000);
+        p.silent = false;
         let new = lines_of(&log).split_off(from);
         r.say(new.contains(&"up 87".to_string()), "a held key is let go when the phone goes quiet", "");
         p.pad.sticks = [0; 4];
@@ -368,7 +370,7 @@ mod check {
             // A different moment in the screen's refresh each time.
             p.wait(100 + i * 7 % 17);
         }
-        r.say(missed == 0, "button to changed picture, decoded", middle_and_95(times));
+        r.say(missed == 0, "button to changed picture, decoded", format!("{}, {missed} never seen", middle_and_95(times)));
         let n = p.client.numbers.clone();
         println!("     {n:?}");
 
