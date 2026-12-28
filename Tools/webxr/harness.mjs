@@ -20,14 +20,17 @@ export const config = {
 };
 export const userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1 Afterglow';
 
+/// The name the app's browser gives where a page offers VR only to a headset's.
+export const headsetAgent = /headsetAgent = "([^"]+)"/.exec(readFileSync(join(here, '../../app/Afterglow/Browser/WebTab.swift'), 'utf8'))[1];
+
 export function launch(name = process.env.BROWSER || 'webkit') {
     const args = name === 'chromium' ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] : [];
     return playwright[name].launch({ headless: process.env.HEADED ? false : true, args });
 }
 
-export async function openPage(browser, { settings = {}, answer = 'ready', scale = 50 } = {}) {
+export async function openPage(browser, { settings = {}, answer = 'ready', scale = 50, agent = process.env.AGENT || userAgent } = {}) {
     // Half the phone's pixels: software rendering, and nothing here measures sharpness.
-    const context = await browser.newContext({ userAgent: process.env.AGENT || userAgent, viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: false });
+    const context = await browser.newContext({ userAgent: agent, viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: false });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message ?? e).slice(0, 300)));

@@ -72,11 +72,14 @@ site: no app update is needed.
 { "format": 1, "updated": "2026-12-28", "categories": ["Places", "Games"],
   "experiences": [{ "id": "short-name", "title": "…", "author": "…", "url": "https://…",
     "kind": "vr | ar | both", "category": "Places", "input": "look | gaze | pinch",
-    "summary": "One sentence.", "summaries": { "de": "…" }, "cautions": ["motion", "flashing", "sound", "heavy"] }] }
+    "summary": "One sentence.", "summaries": { "de": "…" }, "cautions": ["motion", "flashing", "sound", "heavy"], "headset": true }] }
 ```
 
 An older app leaves a file with a higher `format` alone, drops entries it can't use (not https, no
 known category, a repeated id), and never goes back to an older `updated`.
+
+`headset` is for a page that hides its VR button from a phone's browser: the app then gives a headset's
+name there, and only there.
 
 ## Tests
 

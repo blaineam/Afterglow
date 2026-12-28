@@ -6,7 +6,7 @@
 // how fast it runs and whether it fits in a phone's memory are for a phone.
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openPage, launch } from './harness.mjs';
+import { openPage, launch, headsetAgent } from './harness.mjs';
 
 const [catalogPath, out = 'catalog-check', ...only] = process.argv.slice(2);
 const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
@@ -73,7 +73,7 @@ const findButton = ([kind, pressed, list]) => {
 
 async function check(entry) {
     const result = { id: entry.id, url: entry.url, started: false, pressed: [], notes: [] };
-    const app = await openPage(browser);
+    const app = await openPage(browser, entry.headset ? { agent: headsetAgent } : {});
     const { page } = app;
     let bytes = 0, frames = 0;
     const errors = [];

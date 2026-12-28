@@ -1,9 +1,24 @@
+import Metal
+import WebKit
 import XCTest
 @testable import Afterglow
 
 /// The browser's pure parts: address normalisation, shortening, the store's rules, the bridge's
 /// string escaping and config.
 final class BrowserTests: XCTestCase {
+    /// Pages that show VR only to a headset's browser are asked for as one, and no others.
+    @MainActor func testAPageMayAskForAHeadsetsBrowser() async throws {
+        let configuration = WebTab.configuration(private: true, userScripts: [], handler: nil, handlerNames: [])
+        let tab = WebTab(device: try XCTUnwrap(MTLCreateSystemDefaultDevice()), isPrivate: true, configuration: configuration, pageSize: CGSize(width: 320, height: 200))
+        tab.wantsHeadset = { $0.host == "headset.example" }
+        for (host, agent) in [("headset.example", WebTab.headsetAgent), ("plain.example", WebTab.phoneAgent)] {
+            tab.webView.loadHTMLString("<p>page</p>", baseURL: URL(string: "https://\(host)/"))
+            for _ in 0..<50 where tab.webView.customUserAgent != agent { try await Task.sleep(for: .milliseconds(100)) }
+            XCTAssertEqual(tab.webView.customUserAgent, agent, host)
+        }
+        tab.webView.stopLoading()
+    }
+
     func testNormalizeAddress() {
         XCTAssertEqual(WebBridge.normalizeAddress("https://example.com/a"), "https://example.com/a")
         XCTAssertEqual(WebBridge.normalizeAddress("example.com"), "https://example.com")

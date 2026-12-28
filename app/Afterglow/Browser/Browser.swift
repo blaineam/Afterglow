@@ -284,6 +284,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         let configuration = WebTab.configuration(private: isPrivate, userScripts: WebBridge.userScripts(config: config), handler: self,
                                                  handlerNames: [WebBridge.handlerName])
         let tab = WebTab(device: device, isPrivate: isPrivate, configuration: configuration, pageSize: pageSize)
+        tab.wantsHeadset = { [weak self] url in self?.catalog.catalog?.entry(for: url)?.headset == true }
         tab.setTextScale(percent: textScalePercent)
         tab.onChange = { [weak self] tab in self?.tabChanged(tab) }
         tabs.append(tab)

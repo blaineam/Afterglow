@@ -7,6 +7,7 @@
   "Science",
   "Art and music",
   "Your room",
+  "Learn",
   "Hands"
  ],
  "experiences": [
@@ -53,6 +54,30 @@
     "motion",
     "heavy"
    ]
+  },
+  {
+   "id": "everest-summit",
+   "title": "The Summit of Everest",
+   "author": "VRtor",
+   "url": "https://vrtor.io/peak/?enter",
+   "kind": "vr",
+   "category": "Places",
+   "input": "pinch",
+   "summary": "Stand on top of Everest, learn the names of the peaks and throw some snow.",
+   "summaries": {
+    "de": "Steh auf dem Everest, lerne die Gipfel kennen und wirf mit Schnee.",
+    "es": "Sube a la cima del Everest, descubre los picos y lanza nieve.",
+    "fr": "Tenez-vous au sommet de l'Everest, nommez les pics et lancez de la neige.",
+    "it": "Sali in cima all'Everest, scopri i nomi delle vette e lancia un po' di neve.",
+    "ja": "エベレストの頂上に立ち、山々の名前を知り、雪を投げてみましょう。",
+    "ko": "에베레스트 정상에 서서 봉우리 이름을 알아보고 눈을 던져 보세요.",
+    "pt-BR": "Fique no topo do Everest, conheça os picos e jogue um pouco de neve.",
+    "zh-Hans": "站上珠峰之巅，认识周围群峰，再抛一把雪。"
+   },
+   "cautions": [
+    "heavy"
+   ],
+   "headset": true
   },
   {
    "id": "panorama-with-depth",
@@ -241,6 +266,151 @@
    }
   },
   {
+   "id": "total-eclipse-2027",
+   "title": "Total Solar Eclipse 2027",
+   "author": "VRtor",
+   "url": "https://vrtor.io/ecl/?enter",
+   "kind": "vr",
+   "category": "Science",
+   "input": "look",
+   "summary": "Watch the 2027 total eclipse from among the statues at Luxor.",
+   "summaries": {
+    "de": "Erlebe die totale Sonnenfinsternis 2027 zwischen den Statuen von Luxor.",
+    "es": "Vive el eclipse total de 2027 entre las estatuas de Luxor.",
+    "fr": "Assistez à l'éclipse totale de 2027 au milieu des statues de Louxor.",
+    "it": "Guarda l'eclissi totale del 2027 tra le statue di Luxor.",
+    "ja": "ルクソールの像に囲まれて、2027年の皆既日食を見上げます。",
+    "ko": "룩소르의 석상 사이에서 2027년 개기일식을 지켜보세요.",
+    "pt-BR": "Veja o eclipse total de 2027 entre as estátuas de Luxor.",
+    "zh-Hans": "在卢克索的雕像之间，观看 2027 年日全食。"
+   },
+   "cautions": [
+    "heavy"
+   ],
+   "headset": true
+  },
+  {
+   "id": "the-universe",
+   "title": "The Universe",
+   "author": "VRtor",
+   "url": "https://vrtor.io/uni/?enter",
+   "kind": "vr",
+   "category": "Science",
+   "input": "pinch",
+   "summary": "Travel out past 1.7 million mapped galaxies to the oldest light there is.",
+   "summaries": {
+    "de": "Reise an 1,7 Millionen kartierten Galaxien vorbei bis zum ältesten Licht.",
+    "es": "Viaja más allá de 1,7 millones de galaxias hasta la luz más antigua.",
+    "fr": "Voyagez au-delà de 1,7 million de galaxies, jusqu'à la plus ancienne lumière.",
+    "it": "Viaggia oltre 1,7 milioni di galassie mappate, fino alla luce più antica.",
+    "ja": "観測された170万個の銀河を越え、最古の光までを旅します。",
+    "ko": "지도에 담긴 170만 개 은하를 지나 가장 오래된 빛까지 여행하세요.",
+    "pt-BR": "Viaje além de 1,7 milhão de galáxias mapeadas até a luz mais antiga.",
+    "zh-Hans": "越过 170 万个已测绘的星系，直抵最古老的光。"
+   },
+   "cautions": [
+    "heavy"
+   ],
+   "headset": true
+  },
+  {
+   "id": "iss-spacewalk",
+   "title": "Spacewalk",
+   "author": "VRtor",
+   "url": "https://vrtor.io/iss/?enter",
+   "kind": "vr",
+   "category": "Science",
+   "input": "pinch",
+   "summary": "Pull yourself along the handrails outside the Space Station.",
+   "summaries": {
+    "de": "Hangle dich an den Handläufen außen an der Raumstation entlang.",
+    "es": "Avanza agarrándote a los pasamanos por fuera de la Estación Espacial.",
+    "fr": "Avancez de main courante en main courante à l'extérieur de la Station spatiale.",
+    "it": "Spostati aggrappandoti ai corrimano all'esterno della Stazione Spaziale.",
+    "ja": "国際宇宙ステーションの外で、手すりをつたって進みます。",
+    "ko": "우주 정거장 바깥의 손잡이를 잡고 이동해 보세요.",
+    "pt-BR": "Mova-se pelos corrimãos do lado de fora da Estação Espacial.",
+    "zh-Hans": "在空间站外，抓着扶手一步步前行。"
+   },
+   "cautions": [
+    "heavy"
+   ],
+   "headset": true
+  },
+  {
+   "id": "black-hole",
+   "title": "Black Hole",
+   "author": "VRtor",
+   "url": "https://vrtor.io/hole/?enter",
+   "kind": "vr",
+   "category": "Science",
+   "input": "look",
+   "summary": "Hover beside a black hole, watch light bend, then fall past its edge.",
+   "summaries": {
+    "de": "Schweb neben einem schwarzen Loch, sieh das Licht sich krümmen und falle hinein.",
+    "es": "Flota junto a un agujero negro, mira cómo se curva la luz y cae dentro.",
+    "fr": "Flottez près d'un trou noir, voyez la lumière se courber, puis tombez dedans.",
+    "it": "Fluttua accanto a un buco nero, guarda la luce piegarsi e poi cadici dentro.",
+    "ja": "ブラックホールのそばに浮かび、曲がる光を眺め、その縁の向こうへ落ちていきます。",
+    "ko": "블랙홀 곁에 떠서 휘어지는 빛을 보고 그 경계 너머로 떨어져 보세요.",
+    "pt-BR": "Flutue ao lado de um buraco negro, veja a luz se curvar e caia além da borda.",
+    "zh-Hans": "悬浮在黑洞旁，看光线弯曲，再坠入其边缘之内。"
+   },
+   "cautions": [
+    "motion",
+    "heavy"
+   ],
+   "headset": true
+  },
+  {
+   "id": "deep-sea-dive",
+   "title": "Deep Sea",
+   "author": "VRtor",
+   "url": "https://vrtor.io/deep/?enter",
+   "kind": "vr",
+   "category": "Science",
+   "input": "look",
+   "summary": "Sink 3,200 metres to a whale skeleton, a black smoker and an octopus nursery.",
+   "summaries": {
+    "de": "Sink 3200 Meter tief zu Walskelett, Tiefseeschlot und Krakenkinderstube.",
+    "es": "Baja 3200 metros hasta un esqueleto de ballena, una fumarola y un vivero de pulpos.",
+    "fr": "Descendez à 3 200 mètres : squelette de baleine, fumeur noir et nurserie de pieuvres.",
+    "it": "Scendi a 3200 metri tra uno scheletro di balena, una fumarola e un nido di polpi.",
+    "ja": "水深3,200mへ潜り、クジラの骨、熱水噴出孔、タコの産卵場を訪ねます。",
+    "ko": "수심 3,200m로 내려가 고래 뼈, 열수구, 문어 산란장을 만나 보세요.",
+    "pt-BR": "Desça 3.200 metros até um esqueleto de baleia, uma fumarola e um berçário de polvos.",
+    "zh-Hans": "下潜 3200 米，造访鲸骨、黑烟囱和章鱼育儿场。"
+   },
+   "cautions": [
+    "heavy"
+   ],
+   "headset": true
+  },
+  {
+   "id": "swim-with-orcas",
+   "title": "Orca",
+   "author": "VRtor",
+   "url": "https://vrtor.io/orca/?enter",
+   "kind": "vr",
+   "category": "Science",
+   "input": "look",
+   "summary": "Float underwater while six life-size orcas circle you.",
+   "summaries": {
+    "de": "Schweb unter Wasser, während sechs lebensgroße Orcas um dich kreisen.",
+    "es": "Flota bajo el agua mientras seis orcas a tamaño real te rodean.",
+    "fr": "Flottez sous l'eau pendant que six orques grandeur nature tournent autour de vous.",
+    "it": "Resta sospeso sott'acqua mentre sei orche a grandezza naturale ti girano intorno.",
+    "ja": "水中に浮かぶあなたの周りを、実物大のシャチ6頭が泳ぎます。",
+    "ko": "물속에 떠 있는 동안 실물 크기의 범고래 여섯 마리가 주위를 맴돕니다.",
+    "pt-BR": "Flutue debaixo d'água enquanto seis orcas em tamanho real nadam ao seu redor.",
+    "zh-Hans": "悬浮水下，六头真实大小的虎鲸在你身边环游。"
+   },
+   "cautions": [
+    "heavy"
+   ],
+   "headset": true
+  },
+  {
    "id": "planets-by-earth",
    "title": "Planets by Earth",
    "author": "Kodub",
@@ -282,6 +452,30 @@
    "cautions": [
     "flashing"
    ]
+  },
+  {
+   "id": "starry-night-up-close",
+   "title": "The Starry Night",
+   "author": "VRtor",
+   "url": "https://vrtor.io/starry/?enter",
+   "kind": "vr",
+   "category": "Art and music",
+   "input": "look",
+   "summary": "See Van Gogh's painting at its real size, close enough to count the strokes.",
+   "summaries": {
+    "de": "Sieh van Goghs Gemälde in echter Größe, nah genug, um Striche zu zählen.",
+    "es": "Mira el cuadro de Van Gogh a tamaño real, tan cerca que cuentas las pinceladas.",
+    "fr": "Voyez le tableau de Van Gogh grandeur nature, assez près pour compter les touches.",
+    "it": "Guarda il quadro di Van Gogh a grandezza reale, così vicino da contare le pennellate.",
+    "ja": "ゴッホの絵を実物大で、筆づかいが数えられるほど近くから眺めます。",
+    "ko": "반 고흐의 그림을 실제 크기로, 붓 자국을 셀 만큼 가까이서 보세요.",
+    "pt-BR": "Veja o quadro de Van Gogh em tamanho real, perto o bastante para contar as pinceladas.",
+    "zh-Hans": "以真实尺寸近观梵高名作，近得能数清笔触。"
+   },
+   "cautions": [
+    "heavy"
+   ],
+   "headset": true
   },
   {
    "id": "finger-paint-vr",
@@ -504,6 +698,51 @@
     "pt-BR": "Toque para espalhar cones coloridos pela sala. Bom para começar na RA.",
     "zh-Hans": "轻点即可在房间里放置彩色圆锥，适合初次体验 AR。"
    }
+  },
+  {
+   "id": "sistine-chapel",
+   "title": "The Sistine Chapel",
+   "author": "VRtor",
+   "url": "https://vrtor.io/sistine/?enter",
+   "kind": "vr",
+   "category": "Learn",
+   "input": "look",
+   "summary": "Stand alone in the chapel, then ride up to Michelangelo's ceiling.",
+   "summaries": {
+    "de": "Steh allein in der Kapelle und schweb hinauf zu Michelangelos Decke.",
+    "es": "Quédate a solas en la capilla y sube hasta el techo de Miguel Ángel.",
+    "fr": "Seul dans la chapelle, élevez-vous jusqu'au plafond de Michel-Ange.",
+    "it": "Resta da solo nella cappella, poi sali fino al soffitto di Michelangelo.",
+    "ja": "誰もいない礼拝堂に立ち、ミケランジェロの天井画のそばまで昇ります。",
+    "ko": "텅 빈 예배당에 서 있다가 미켈란젤로의 천장화까지 올라가 보세요.",
+    "pt-BR": "Fique a sós na capela e suba até o teto de Michelangelo.",
+    "zh-Hans": "独自置身教堂，再升至米开朗琪罗的天顶画前。"
+   },
+   "cautions": [
+    "heavy"
+   ],
+   "headset": true
+  },
+  {
+   "id": "anvropomotron",
+   "title": "AnVRopomotron",
+   "author": "Keith Chan",
+   "url": "https://www.anvropomotron.com/",
+   "kind": "vr",
+   "category": "Learn",
+   "input": "look",
+   "summary": "A small museum of human origins, from ancient primates to today.",
+   "summaries": {
+    "de": "Ein kleines Museum über den Ursprung des Menschen, von frühen Primaten bis heute.",
+    "es": "Un pequeño museo del origen humano, de los primates antiguos a hoy.",
+    "fr": "Un petit musée des origines de l'homme, des premiers primates à nos jours.",
+    "it": "Un piccolo museo delle origini dell'uomo, dai primi primati a oggi.",
+    "ja": "太古の霊長類から現代まで、人類の起源をたどる小さな博物館。",
+    "ko": "고대 영장류부터 오늘까지, 인류의 기원을 담은 작은 박물관.",
+    "pt-BR": "Um pequeno museu das origens humanas, dos primatas antigos até hoje.",
+    "zh-Hans": "一座小型人类起源博物馆，从远古灵长类到今天。"
+   },
+   "headset": true
   },
   {
    "id": "ten-hand-tricks",

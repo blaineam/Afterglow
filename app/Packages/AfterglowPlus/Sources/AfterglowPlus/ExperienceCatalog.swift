@@ -26,11 +26,13 @@ public struct ExperienceCatalog: Codable, Equatable, Sendable {
         public var summaries: [String: String]?
         /// A caution to show with it, for example strong motion: "motion", "flashing" or "sound".
         public var cautions: [String]?
+        /// The page shows its VR button only to a headset's browser, so the app's browser says it is one there.
+        public var headset: Bool?
 
         public init(id: String, title: String, author: String? = nil, url: String, kind: String = "vr", category: String, input: String = "look",
-                    summary: String, summaries: [String: String]? = nil, cautions: [String]? = nil) {
+                    summary: String, summaries: [String: String]? = nil, cautions: [String]? = nil, headset: Bool? = nil) {
             self.id = id; self.title = title; self.author = author; self.url = url; self.kind = kind
-            self.category = category; self.input = input; self.summary = summary; self.summaries = summaries; self.cautions = cautions
+            self.category = category; self.input = input; self.summary = summary; self.summaries = summaries; self.cautions = cautions; self.headset = headset
         }
 
         public func summary(in language: String) -> String { summaries?[language] ?? summary }
