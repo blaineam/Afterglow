@@ -47,6 +47,10 @@ pub struct Client {
     pub over: bool,
     pub seen_events: u32,
     pub rumble: Option<(u8, u16, u16)>,
+    /// Whether games there see a real controller.
+    pub pads: bool,
+    /// The loudest sample heard, 0 to 32768.
+    pub loudest: u16,
 }
 
 impl Client {
@@ -70,7 +74,7 @@ impl Client {
                 let mut c = Client {
                     socket, channel, host_name, host: from, assembler: Assembler::new(), highest: 0, base: 1, mark: 0, counted: 0, later: 0, interval_bytes: 0,
                     delays: vec![], zero: None, least: (i32::MAX, i32::MAX, 0), offset: None, last_ping: 0, last_feedback: 0, newest: 0,
-                    numbers: Default::default(), over: false, seen_events: 0, rumble: None,
+                    numbers: Default::default(), over: false, seen_events: 0, rumble: None, pads: false, loudest: 0,
                 };
                 c.socket.set_read_timeout(Some(Duration::from_millis(1)))?;
                 c.ping();
@@ -179,7 +183,11 @@ impl Client {
                 self.delays.push(delay);
                 self.assembler.push(s, bytes, now);
             }
-            wire::AUDIO => self.numbers.audio += 1,
+            wire::AUDIO => {
+                self.numbers.audio += 1;
+                let loudest = m[5.min(m.len())..].chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]).unsigned_abs()).max();
+                self.loudest = self.loudest.max(loudest.unwrap_or(0));
+            }
             wire::PONG => {
                 let mut r = Reader(&m[1..]);
                 let (Some(sent), Some(there)) = (r.u64(), r.u64()) else { return };
@@ -191,7 +199,7 @@ impl Client {
             }
             wire::STATUS => {
                 let mut r = Reader(&m[1..]);
-                r.u8();
+                self.pads = r.u8() == Some(1);
                 self.numbers.host_kbps = r.u32().unwrap_or(0);
                 self.assembler.sent_up_to(r.u32().unwrap_or(0));
             }

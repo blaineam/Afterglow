@@ -23,6 +23,7 @@ use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED};
 use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
@@ -81,7 +82,10 @@ fn capture(want: Want, control: &Control, to: &Sender<Out>, ready: &Sender<std::
         MFStartup(MF_VERSION, MFSTARTUP_LITE)?;
         timeBeginPeriod(1);
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        // Someone is watching, though nobody may be at the keyboard: no sleep and no dark screen.
+        SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
         let r = capture_inner(want, control, to, ready);
+        SetThreadExecutionState(ES_CONTINUOUS);
         timeEndPeriod(1);
         r
     }
@@ -328,7 +332,7 @@ impl Encoder {
         let mut name = [0u16; 128];
         let mut length = 0;
         let _ = a.GetString(&MFT_FRIENDLY_NAME_Attribute, &mut name, Some(&mut length));
-        let name = String::from_utf16_lossy(&name[..length as usize]);
+        let name = String::from_utf16_lossy(&name[..length as usize]) + if hardware { ", on the graphics card" } else { "" };
         let transform: IMFTransform = a.ActivateObject()?;
         if hardware {
             transform.GetAttributes()?.SetUINT32(&MF_TRANSFORM_ASYNC_UNLOCK, 1)?;

@@ -1,5 +1,5 @@
 //! Afterglow Streamer: shows this computer's screen in Afterglow XR. The wire format is in
-//! `docs/STREAMING.md`; `client` is the reference player that the tests and `probe` use.
+//! `docs/STREAMING.md`; `client` is the reference player that the tests and `afterglow-check` use.
 pub mod assemble;
 pub mod client;
 pub mod crypto;

@@ -106,10 +106,58 @@ player with the software-encoded test picture.
 **Not measured:** a real iPhone, headset, controller, graphics card, Wi-Fi or Tailscale link, and
 the time the phone's display adds.
 
+## Trying it on a real Windows computer
+
+`afterglow-check` is a player without a phone. It starts the streamer beside it with a key and a port
+of its own, pairs, watches the real screen for twelve seconds and says what works: the picture, its
+rate and delay, which encoder made it, the sound, and, read back from Windows itself, whether the
+mouse went where it was sent and whether games would see the controller. It then tries the used code
+again, and comes back without one. Exit code 0 is a pass, 1 a failure, 2 that it couldn't be tried.
+
+From a Mac, over SSH, nothing installed there and everything taken away again afterwards:
+
+```sh
+AFTERGLOW_WINDOWS=user@gaming-pc zsh Tools/test_streamer_windows.sh --card --pads --tone
+AFTERGLOW_WINDOWS=user@test-machine zsh Tools/test_streamer_windows.sh --least 10 --most 120
+```
+
+`--card` wants the graphics card's encoder, `--pads` a real controller in games (ViGEmBus) and
+`--tone` plays a tone that has to arrive. Leave out what a computer hasn't got: a virtual machine
+usually has no graphics card and may have no sound. The results are also in
+`$TMPDIR/afterglow/streamer-windows.json`. On the computer itself, `Tools/test_streamer_windows.ps1`
+takes the same options.
+
+**What the computer needs:** Windows 11, or 10 from version 2004; OpenSSH Server, with a key; a person
+signed in, with the screen unlocked, because Windows shows the screen to nobody else. Over SSH the check runs in that person's
+session as a one-time task, which needs an administrator's account. It moves the mouse, so nobody
+should be using the computer. A sleeping one has to be woken first, and one that was locked has to be
+unlocked by its owner.
+
+**The program** comes from CI: Actions, CI, Run workflow on this branch keeps `afterglow-streamer-Windows`
+for 14 days, with the streamer, the check and the script. `Tools/test_streamer_windows.sh` fetches the newest,
+or takes a folder in `AFTERGLOW_STREAMER`. It isn't signed.
+
+**As a Soren suite**, once a Windows machine is there for it (without one the script ends with 2, so it is not
+in `soren.config.mjs` yet):
+
+```js
+'streamer-windows': {
+  type: 'cmd', cmd: 'zsh',
+  args: ['Tools/test_streamer_windows.sh', '--least', '10', '--most', '120'],
+  description: 'The streamer on a real Windows screen: pairing, picture, delay, mouse and controller, with no phone',
+  tags: ['regression'],
+},
+```
+
+**Over the real network**, which the above leaves out: run `afterglow-streamer --text` on the computer,
+let it through the firewall when Windows asks (private networks), and on the Mac
+`afterglow-check --link 'afterglow-pc:...'`. Sound, input and the encoder are then for a person to judge there.
+
 ## Tests
 
 ```sh
 cd streamer && cargo test --features software-encoder          # both halves of the protocol, pairing, attacks
+cargo build --release --features software-encoder && target/release/afterglow-check          # this computer's own screen
 cargo test --release --test networks -- --nocapture --test-threads 1   # made-up bad networks
 cargo build --release --features software-encoder
 cd ../app/Packages/AfterglowStream && STREAMER=../../../streamer/target/release/afterglow-streamer swift test
