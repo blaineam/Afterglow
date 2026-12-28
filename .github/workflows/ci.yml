@@ -17,13 +17,25 @@ defaults:
     shell: bash
 
 jobs:
+  packages:
+    name: Packages and language catalogs
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Test the plan rules
+        run: swift test --package-path app/Packages/AfterglowPlus --enable-code-coverage 2>&1 | tail -60
+      - name: Its coverage
+        run: |
+          xcrun llvm-cov report app/Packages/AfterglowPlus/.build/debug/AfterglowPlusPackageTests.xctest/Contents/MacOS/AfterglowPlusPackageTests \
+            -instr-profile app/Packages/AfterglowPlus/.build/debug/codecov/default.profdata -ignore-filename-regex 'Tests|\.build'
+      - name: Check the languages
+        run: python3 -I Tools/check_l10n.py
+
   native:
     name: Native app (Simulator build and tests)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Test the plan rules
-        run: swift test --package-path app/Packages/AfterglowPlus --enable-code-coverage | tail -40
       - name: Install xcodegen
         run: brew install xcodegen
       - name: Generate the project
