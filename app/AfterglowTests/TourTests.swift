@@ -184,15 +184,16 @@ final class TourTests: Tour {
         let view = try XCTUnwrap(renderer.browser?.current?.webView)
         let html = try String(contentsOf: XCTUnwrap(Bundle(for: Self.self).url(forResource: "scene", withExtension: "html")), encoding: .utf8)
         let address = try XCTUnwrap(URL(string: site))
-        view.loadHTMLString(html, baseURL: address)
-        // The first page of a run waits for WebKit's own processes to start.
-        for _ in 0..<400 {
-            if await number("window.pageLog ? 1 : 0", in: view) == 1, view.url == address { return view }
-            try await Task.sleep(for: .milliseconds(100))
+        // A busy machine can drop a load that comes while WebKit is still starting; it is asked again.
+        for _ in 0..<6 {
+            view.loadHTMLString(html, baseURL: address)
+            let up = try await wait(12) { await self.number("window.pageLog ? 1 : 0", in: view) == 1 && view.url == address }
+            if up { return view }
         }
-        throw Stuck.page
+        let state = await number("['loading','interactive','complete'].indexOf(document.readyState)", in: view)
+        throw Stuck.page("\(site) is not up: the view is at \(view.url?.absoluteString ?? "nothing"), loading \(view.isLoading), document \(state)")
     }
-    private enum Stuck: Error { case page }
+    private enum Stuck: Error { case page(String) }
     @MainActor private final class Once {
         private var done: CheckedContinuation<Double, Never>?
         init(_ done: CheckedContinuation<Double, Never>) { self.done = done }
