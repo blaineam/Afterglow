@@ -42,9 +42,13 @@ jobs:
           BROWSER: ${{ matrix.browser }}
 
   catalog:
-    name: Catalog
+    name: Catalog (${{ matrix.part }} of 3)
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     defaults:
       run:
         working-directory: Tools/webxr
@@ -56,10 +60,11 @@ jobs:
         run: node check-catalog.mjs candidates.json catalog-check
         env:
           PICTURES: "1"
+          PART: ${{ matrix.part }}/3
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: catalog-check
+          name: catalog-check-${{ matrix.part }}
           path: Tools/webxr/catalog-check
           retention-days: 7

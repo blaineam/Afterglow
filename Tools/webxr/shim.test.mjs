@@ -36,7 +36,7 @@ async function picture(app, at) {
 test('a page is told what it can have', async () => {
     const app = await openPage(browser);
     await app.page.goto(site.url + '/scene.html');
-    const modes = await app.page.evaluate(() => Promise.all(['immersive-vr', 'immersive-ar', 'inline', 'nonsense'].map((m) => navigator.xr.isSessionSupported(m))));
+    const modes = await app.page.evaluate(() => Promise.all(['immersive-vr', 'immersive-ar', 'inline', 'immersive-smell'].map((m) => navigator.xr.isSessionSupported(m))));
     assert.deepEqual(modes, [true, true, true, false]);
     const refused = await app.page.evaluate(async () => {
         try { await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['mesh-detection'] }); } catch (e) { return e.name; }

@@ -10,7 +10,8 @@ import { openPage, launch } from './harness.mjs';
 
 const [catalogPath, out = 'catalog-check', ...only] = process.argv.slice(2);
 const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
-const entries = catalog.experiences.filter((e) => !only.length || only.includes(e.id));
+const [part, parts] = (process.env.PART || '1/1').split('/').map(Number);
+const entries = catalog.experiences.filter((e) => !only.length || only.includes(e.id)).filter((_, i) => i % parts === part - 1);
 const lanes = Number(process.env.LANES || 3);
 mkdirSync(out, { recursive: true });
 
@@ -82,7 +83,7 @@ async function check(entry) {
         result.status = reply?.status();
         await page.waitForTimeout(4000);
         const pressed = [], began = Date.now(), kind = entry.kind === 'ar' ? 'ar' : 'vr';
-        while (Date.now() - began < 70000) {
+        while (Date.now() - began < 45000) {
             await app.answerRequests();
             if ((await app.messages('sessionstart')).length) { result.started = true; break; }
             const button = await page.evaluate(findButton, [kind, pressed]).catch(() => null);
@@ -98,7 +99,7 @@ async function check(entry) {
             result.mode = (await app.messages('sessionstart'))[0]?.mode;
             const shots = {};
             const shot = async (name) => { const png = await page.screenshot({ timeout: 30000 }); writeFileSync(join(out, `${entry.id}-${name}.png`), png); shots[name] = await look(png); if (process.env.PICTURES) console.log(`PIC ${entry.id} ${name} ${await small(png)}`); };
-            await page.waitForTimeout(9000); await shot('ahead');
+            await page.waitForTimeout(6000); await shot('ahead');
             await app.look(100, 10); await page.waitForTimeout(2500); await shot('turned');
             await app.look(0, 0);
             for (let i = 0; i < 40; i++) { await app.hands([{ right: true, at: [0.12, -0.12, -0.4], pinched: i > 20 && i < 30 }, { right: false, at: [-0.15, -0.12, -0.4] }]); await page.waitForTimeout(40); }

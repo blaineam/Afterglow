@@ -139,7 +139,7 @@ final class HandRecorder: @unchecked Sendable {
             let s = core.stats
             // Line by line: as one expression a busy machine's compiler gave up on its types.
             var line = "[TrackRec] Stopped: \(s.framesWritten) results, \(s.labelsWritten) labels, \(s.framesDropped) dropped, \(s.framesLost) lost, \(s.bytesWritten / 1024) KB in \(s.parts) file(s)"
-            line += String(format: "; the hands queue paid %.0f us a result on average, %.0f us at most over %d results", avg, worst, count)
+            line += String(format: "; the hands queue paid %.0f us a result on average, %.0f us at most over %ld results", avg, worst, count)
             if s.labelsDropped > 0 { line += "; \(s.labelsDropped) label(s) never reached a file" }
             if !s.trimmed.isEmpty { line += "; deleted \(s.trimmed.count) older file(s) to stay in the folder's cap" }
             if let failure = s.failure { line += "; failed: \(failure)" }
