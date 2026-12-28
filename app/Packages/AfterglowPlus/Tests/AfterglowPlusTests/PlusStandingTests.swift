@@ -25,9 +25,20 @@ final class PlusStandingTests: XCTestCase {
 
     /// An unreadable source keeps its last answer; a clear no takes it away.
     func testAnUnreadableSourceChangesNothing() {
-        let paid = PlusStanding(ownPlan: true, bundle: false, early: true)
-        XCTAssertEqual(paid.updated(ownPlan: nil, bundle: nil, early: nil), paid)
-        XCTAssertEqual(paid.updated(ownPlan: false, bundle: true, early: nil), PlusStanding(bundle: true, early: true))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let paid = PlusStanding(ownPlan: true, bundle: false, early: true, paidSeen: now)
+        XCTAssertEqual(paid.updated(ownPlan: nil, bundle: nil, early: nil, at: now + 86_400), paid)
+        XCTAssertEqual(paid.updated(ownPlan: false, bundle: true, early: nil, at: now + 60), PlusStanding(bundle: true, early: true, paidSeen: now + 60))
+        XCTAssertFalse(paid.updated(ownPlan: false, bundle: nil, early: nil, at: now).paid)
+    }
+
+    /// A purchase nobody could check for a month stops counting, and a clock set back does not keep it.
+    func testAnUncheckedPurchaseLastsAMonth() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000), month = PlusStanding.uncheckedDays * 86_400
+        let paid = PlusStanding(bundle: true, paidSeen: now)
+        XCTAssertTrue(paid.updated(ownPlan: false, bundle: nil, early: nil, at: now + month - 60).paid)
+        XCTAssertFalse(paid.updated(ownPlan: false, bundle: nil, early: nil, at: now + month + 60).paid)
+        XCTAssertFalse(paid.updated(ownPlan: false, bundle: nil, early: nil, at: now - month - 60).paid)
     }
 
     func testStandingSurvivesALaunch() {

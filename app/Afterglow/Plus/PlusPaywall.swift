@@ -129,6 +129,10 @@ struct PlusPaywall: View {
             }
             .buttonStyle(.plain).disabled(model.busy || model.selectedPlan == nil).opacity(model.busy || model.selectedPlan == nil ? 0.5 : 1)
             .accessibilityIdentifier("PlusBuy")
+            if !bundles.isEmpty {
+                Text("Bought Player Won or Miller Ultimate in another app? Open that app once, then come back here.")
+                    .font(.caption2).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
             if let line = renewal {
                 Text(verbatim: line).font(.caption2).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }

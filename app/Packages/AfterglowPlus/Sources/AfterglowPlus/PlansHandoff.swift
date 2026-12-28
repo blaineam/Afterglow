@@ -54,7 +54,11 @@ public struct PlansHandoff: Equatable, Sendable {
     /// True once, when the waiting plans should open.
     public mutating func shouldOpen(_ moment: Moment, now: Double) -> Bool {
         let out = outOfViewer(moment, now: now)
-        guard waiting, out, !moment.immersive, !moment.locked, !moment.playing else { return false }
+        guard waiting, out, !moment.immersive, !moment.locked, !moment.playing else {
+            // Coming back only counts at that moment: by the time a lock or a session is over, the phone may be in the viewer again.
+            if moment.immersive || moment.locked || moment.playing { cameBack = false }
+            return false
+        }
         waiting = false
         cameBack = false
         return true

@@ -179,3 +179,15 @@ test('a held session waits for the app, one nobody answers starts by itself', as
     assert.ok(await ignored.waitForSession(4000));
     await ignored.close();
 });
+
+test('a frame inside a page hears there is no WebXR', async () => {
+    const app = await openPage(browser);
+    await app.page.goto(site.url + '/scene.html');
+    const inside = await app.page.evaluate(async () => {
+        const frame = document.createElement('iframe'); frame.src = '/scene.html'; document.body.append(frame);
+        await new Promise((done) => { frame.onload = done; });
+        return !!frame.contentWindow.navigator.xr;
+    });
+    assert.equal(inside, false);
+    await app.close();
+});

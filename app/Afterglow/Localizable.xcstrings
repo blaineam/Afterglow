@@ -24763,6 +24763,58 @@
           }
         }
       }
+    },
+    "Bought Player Won or Miller Ultimate in another app? Open that app once, then come back here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player Won oder Miller Ultimate in einer anderen App gekauft? Öffne diese App einmal und komm dann hierher zurück."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Compraste Player Won o Miller Ultimate en otra app? Ábrela una vez y vuelve aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player Won ou Miller Ultimate acheté dans une autre app ? Ouvrez-la une fois, puis revenez ici."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hai acquistato Player Won o Miller Ultimate in un'altra app? Aprila una volta, poi torna qui."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player WonまたはMiller Ultimateを別のアプリで購入済みですか？そのアプリを一度開いてから、ここに戻ってください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 앱에서 Player Won 또는 Miller Ultimate를 구매하셨나요? 그 앱을 한 번 연 다음 여기로 돌아오세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprou o Player Won ou o Miller Ultimate em outro app? Abra esse app uma vez e volte aqui."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在其他 App 中购买了 Player Won 或 Miller Ultimate？请先打开一次那个 App，再回到这里。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

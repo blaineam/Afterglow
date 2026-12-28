@@ -479,7 +479,7 @@ final class Renderer {
 
     var isPromptingForPlace: Bool { promptingForPlace }
     func endPlacePrompt() { promptingForPlace = false }
-    func appBackgrounded() { lock?.backgrounded(); handRecording?.appBackgrounded() }
+    func appBackgrounded() { lock?.backgrounded(); handRecording?.appBackgrounded(); Plus.shared.leftApp() }
     func appForegrounded() { lock?.foregrounded(); Plus.shared.returnedToApp() }
 
     /// Settings > Share traces: the system share sheet with every hand trace on the phone (AirDrop, Files, Mail). Nothing leaves the

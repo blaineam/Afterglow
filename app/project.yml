@@ -110,6 +110,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wemiller.afterglow.tests
+        # Apple's own StoreKitTest headers use a deprecated name, which warnings-as-errors would refuse.
+        GCC_TREAT_WARNINGS_AS_ERRORS: NO
+        OTHER_SWIFT_FLAGS: "$(inherited) -Xcc -Wno-deprecated-declarations"
   AfterglowWatch:
     type: application
     platform: watchOS

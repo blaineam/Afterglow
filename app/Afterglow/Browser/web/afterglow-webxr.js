@@ -25,6 +25,9 @@
     if (navigator.xr) return;                       // a real implementation; leave it alone
     var cfg = window.__afterglowConfig;
     if (!cfg) return;                               // not running inside the app
+    // A frame inside a page: the app's answers, the head and the hands only reach the page itself, so a session
+    // in here would be a still picture. The frame hears there is no WebXR and shows its flat view.
+    if (window !== window.top) return;
 
     var MESH = 40;                                  // LensDistortion.MeshResolution
     var DEG = Math.PI / 180;

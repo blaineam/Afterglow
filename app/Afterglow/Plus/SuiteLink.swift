@@ -44,10 +44,17 @@ final class SuiteLink: Sendable {
         return catalog
     }
 
-    func covers() async -> Bool {
+    /// Whether a bundle covers Afterglow; nil when none was found but something that may hold one
+    /// could not be read (a locked Keychain, iCloud unreachable), which is not the same as none.
+    func covers() async -> Bool? {
         _ = await access.refresh()
-        return await access.covers(bundleID: Self.bundleID)
+        if await access.covers(bundleID: Self.bundleID) { return true }
+        return Self.unread(await access.lastErrors) ? nil : false
     }
+
+    /// Whether any of a refresh's errors is a store that could not be read, rather than a purchase
+    /// that was read and is over or not valid (`verify: ...`) or one that could not be passed on.
+    static func unread(_ errors: [String]) -> Bool { errors.contains { !$0.hasPrefix("verify:") && !$0.contains(" save: ") } }
 
     /// The team's prefix, which the shared groups start with: read off an item of the app's own. Nil
     /// when the build has none (an unsigned build), and then there is no shared Keychain either.

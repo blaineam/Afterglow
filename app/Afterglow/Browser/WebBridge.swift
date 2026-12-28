@@ -144,7 +144,7 @@ enum WebBridge {
     static func type(_ text: String) -> String { "window.__afterglowType&&window.__afterglowType(\(jsString(text)))" }
     static func key(_ name: String) -> String { "window.__afterglowKey&&window.__afterglowKey(\(jsString(name)))" }
     static func fill(_ user: String, _ pass: String) -> String { "window.__afterglowFill&&window.__afterglowFill(\(jsString(user)),\(jsString(pass)))" }
-    static func lists(_ json: String) -> String { "window.__afterglowLists&&window.__afterglowLists(\(json))" }
+    static func lists(_ json: String) -> String { "location.protocol==='file:'&&window.__afterglowLists&&window.__afterglowLists(\(json))" }
     /// Sends the video mirror down its image path (afterglow-video-mirror.js), in this frame and those below.
     static let mirrorAsImages = "window.__afterglowMirrorPath&&window.__afterglowMirrorPath('image')"
 

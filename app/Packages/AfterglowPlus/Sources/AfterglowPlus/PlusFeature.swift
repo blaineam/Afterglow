@@ -53,13 +53,19 @@ public struct PlusStanding: Codable, Equatable, Sendable {
     public var bundle: Bool
     /// Installed before Plus existed.
     public var early: Bool
+    /// When a plan or bundle was last seen for certain; nil when none ever was.
+    public var paidSeen: Date?
+
+    /// How long a purchase that can't be checked goes on counting.
+    public static let uncheckedDays = 30.0
 
     public static let free = PlusStanding()
 
-    public init(ownPlan: Bool = false, bundle: Bool = false, early: Bool = false) {
+    public init(ownPlan: Bool = false, bundle: Bool = false, early: Bool = false, paidSeen: Date? = nil) {
         self.ownPlan = ownPlan
         self.bundle = bundle
         self.early = early
+        self.paidSeen = paidSeen
     }
 
     public var paid: Bool { ownPlan || bundle }
@@ -71,9 +77,12 @@ public struct PlusStanding: Codable, Equatable, Sendable {
 
     /// The next standing from what each source answered. `nil` means that source could not be read
     /// (offline, the App Store unreachable): its last answer stands, so nobody who paid is locked
-    /// out by a bad connection.
-    public func updated(ownPlan: Bool?, bundle: Bool?, early: Bool?) -> PlusStanding {
-        PlusStanding(ownPlan: ownPlan ?? self.ownPlan, bundle: bundle ?? self.bundle, early: early ?? self.early)
+    /// out by a bad connection. A purchase nobody could check for a month stops counting.
+    public func updated(ownPlan: Bool?, bundle: Bool?, early: Bool?, at now: Date = Date()) -> PlusStanding {
+        let seen = ownPlan == true || bundle == true ? now : paidSeen
+        // A clock set back does not stretch it.
+        let stale = seen.map { abs(now.timeIntervalSince($0)) > Self.uncheckedDays * 86_400 } ?? false
+        return PlusStanding(ownPlan: ownPlan ?? (self.ownPlan && !stale), bundle: bundle ?? (self.bundle && !stale), early: early ?? self.early, paidSeen: seen)
     }
 
     private static let key = "plus.standing"

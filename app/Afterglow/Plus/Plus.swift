@@ -94,31 +94,38 @@ final class Plus: ObservableObject {
     }
 
     private var suiteLink: SuiteLink?
+    /// Counts the refreshes, so that one that started earlier never overwrites what a later one found.
+    private var refreshes = 0
     func refresh() async {
         guard forced == nil else { return }
+        refreshes += 1
+        let mine = refreshes
         let link = suite ?? suiteLink ?? SuiteLink()
         suiteLink = link
         let own = await Self.hasOwnPlan()
         let bundle = await link.covers()
         let early = await Self.installedBeforePlus()
+        guard mine == refreshes, forced == nil else { return }
         if early != nil, !settled {
             objectWillChange.send()
             settled = true
             defaults.set(true, forKey: Self.settledKey)
         }
-        let next = standing.updated(ownPlan: own, bundle: bundle, early: early)
-        if next != standing {
+        let next = standing.updated(ownPlan: own, bundle: bundle, early: early, at: clock())
+        if next.paid != standing.paid || next.early != standing.early {
             log("[Plus] Now: own plan \(next.ownPlan), bundle \(next.bundle), before Plus \(next.early)")
-            standing = next
-            next.save(to: defaults)
         }
+        if next != standing { standing = next; next.save(to: defaults) }
     }
 
-    private static func hasOwnPlan() async -> Bool {
+    /// Nil when the App Store named one of the plans but its word could not be verified.
+    private static func hasOwnPlan() async -> Bool? {
+        var unverified = false
         for await result in Transaction.currentEntitlements {
+            if case .unverified(let claimed, _) = result, PlusProducts.all.contains(claimed.productID) { unverified = true }
             if case .verified(let bought) = result, PlusProducts.all.contains(bought.productID), bought.revocationDate == nil { return true }
         }
-        return false
+        return unverified ? nil : false
     }
 
     /// Nil when the App Store's record could not be read. TestFlight and App Review have no record of
@@ -198,7 +205,15 @@ final class Plus: ObservableObject {
     /// What the plans' screen puts first.
     private(set) var asked: PlusFeature?
 
-    func returnedToApp() { handoff.returnedToApp() }
+    /// Really left (the background), not covered for a moment by a call or a notification.
+    private var left = false
+    func leftApp() { left = true }
+    func returnedToApp() {
+        if left { handoff.returnedToApp() }
+        left = false
+        // A plan bought or renewed elsewhere meanwhile, or one that ended.
+        Task { await refresh() }
+    }
 
     /// Every frame, cheaply: opens the plans that were asked for, when the phone is out of the viewer.
     func tick(_ moment: PlansHandoff.Moment, now: Double) {

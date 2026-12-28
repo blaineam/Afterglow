@@ -110,7 +110,7 @@
   };
   document.addEventListener('DOMContentLoaded', function () {
     // The app clears the history on this address, and sends the lists when told the page is up.
-    document.getElementById('clear').addEventListener('click', function () { location.href = 'afterglow://clear-history'; });
+    document.getElementById('clear').addEventListener('click', function () { window.webkit.messageHandlers.afterglow.postMessage({ event: 'clearhistory' }); });
     document.getElementById('catalog-tabs').addEventListener('click', function (e) {
       var button = e.target.closest ? e.target.closest('button') : null;
       if (button) { shownCategory = Number(button.getAttribute('data-category')) || 0; drawCatalog(); }

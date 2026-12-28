@@ -215,6 +215,13 @@ final class PlusTests: XCTestCase {
 
     // MARK: The bundles
 
+    /// A store that can't be read is not a store without a purchase; a purchase that is over is.
+    func testAStoreThatCannotBeReadIsNotANo() {
+        XCTAssertFalse(SuiteLink.unread([]))
+        XCTAssertFalse(SuiteLink.unread(["verify: expired", "keychain save: -34018"]))
+        XCTAssertTrue(SuiteLink.unread(["verify: expired", "keychain: -25308"]))
+    }
+
     func testAfterglowIsOneOfTheGames() {
         XCTAssertEqual(SuiteLink.catalog(registry: nil).family(of: SuiteLink.bundleID), .game)
         XCTAssertTrue(SuiteTier.playerWon.covers(.game))

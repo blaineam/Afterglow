@@ -94,6 +94,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     /// Who has what; tests give their own.
     var plus: Plus = .shared
     private var toldPasswords = false
+    private var toldLogins: Set<String> = []
     private var lastRefusal = -Double.infinity
 
     /// A tab and the address it is at: what a page's reports and notices are held against, so
@@ -700,6 +701,12 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
 
     private func beginSession(ar: Bool) {
         guard !isImmersive else { return }
+        // A page can say it started without having asked; the week's limit holds all the same.
+        guard plus.mayStartExperience(at: current?.url, title: current?.title ?? "", isPrivate: current?.isPrivate == true) else {
+            run(WebBridge.endSession)
+            onLocked?(.unlimitedExperiences)
+            return
+        }
         plus.countExperience(at: current?.url, title: current?.title ?? "", isPrivate: current?.isPrivate == true)
         isAR = ar
         sessionEyeHeight = nil
@@ -765,8 +772,13 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
                 body["host"] = host
             }
             // The lists hold where the wearer has been: only the app's own start page gets them.
-            if event == "startpage" {
-                guard message.frameInfo.isMainFrame, message.webView === self.current?.webView, message.webView?.url?.isFileURL == true else { return }
+            // The frame's own address: the view's is already the next page's while this one is still up.
+            if event == "startpage" || event == "clearhistory" {
+                guard message.frameInfo.isMainFrame, message.webView === self.current?.webView, message.frameInfo.request.url?.isFileURL == true else { return }
+            }
+            // A session belongs to the page in the window, not to a frame in it or to another tab.
+            if event.hasPrefix("session") {
+                guard message.frameInfo.isMainFrame, message.webView === self.current?.webView else { return }
             }
             // Only the tab in the window is snapshotted and can show a notice.
             if event == "videomirror" || event == "videoprotected" {
@@ -796,6 +808,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
                 log(String(format: "[WebXR] The session averaged %.1f frames a second", fps))
             }
             sessionEnded(why: (body["why"] as? String).map { String($0.prefix(120)) } ?? "the page ended it")
+        case "clearhistory": clearHistory()
         case "startpage":
             sendLists()
             refreshCatalog()
@@ -833,12 +846,15 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             }
         case "login":
             guard let host = body["host"] as? String, !announcedHosts.contains(host) else { return }
-            announcedHosts.insert(host)
             let saved = CredentialStore.credentials(for: host)
             if !saved.isEmpty, !plus.allows(.savedPasswords) {
-                // A login saved while the wearer had Plus is kept for when they have it again.
+                // A login saved while the wearer had Plus is kept for when they have it again. Said once for each site.
+                guard toldLogins.insert(host).inserted else { return }
                 tell(String(localized: "Filling in your saved login is part of Afterglow Plus"), icon: "key.fill", feature: .savedPasswords)
-            } else if !saved.isEmpty {
+                return
+            }
+            announcedHosts.insert(host)
+            if !saved.isEmpty {
                 prompt = .fill(host: host, credentials: saved)
                 log("[WebXR] Offering the saved login for \(host)")
             }
@@ -953,9 +969,6 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     }
 
     private func tabChanged(_ tab: WebTab) {
-        if let url = tab.url?.absoluteString, url.hasPrefix("afterglow://") {
-            if url == "afterglow://clear-history" { clearHistory() }
-        }
         persistSoon()
     }
 

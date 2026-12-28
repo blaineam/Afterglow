@@ -61,6 +61,16 @@ final class PlansHandoffTests: XCTestCase {
         }
     }
 
+    /// Back to the app, but to its lock, with the phone in the viewer again when it opens: nothing pops up in there.
+    func testComingBackToALockDoesNotCountLater() {
+        var h = PlansHandoff()
+        h.ask(about: nil)
+        h.returnedToApp()
+        XCTAssertFalse(h.shouldOpen(.init(locked: true, gravityAlongPhone: 0.05), now: 0))
+        XCTAssertFalse(h.shouldOpen(worn, now: 1))
+        XCTAssertTrue(h.waiting)
+    }
+
     func testCancel() {
         var h = PlansHandoff()
         h.ask(about: .allPlaces)
