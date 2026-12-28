@@ -34,6 +34,7 @@ export async function openPage(browser, { settings = {}, answer = 'ready', scale
     await page.addInitScript(() => {
         // Chromium has WebXR of its own, which the layer rightly leaves alone; WebKit on an iPhone has none.
         delete Navigator.prototype.xr;
+        for (const context of [WebGLRenderingContext, WebGL2RenderingContext]) delete context.prototype.makeXRCompatible;
         for (const name of Object.getOwnPropertyNames(window)) if (/^XR[A-Z]/.test(name)) delete window[name];
         window.__messages = [];
         const post = (m) => { window.__messages.push(m); };

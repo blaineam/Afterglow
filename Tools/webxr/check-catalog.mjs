@@ -48,13 +48,14 @@ const findButton = ([kind, pressed, list]) => {
     const all = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? all(el.shadowRoot) : [])]);
     // Anything that says it can be pressed, by what it is or by the pointer it shows; inside shadow roots too.
     const pressable = all(document).filter((el) => el.matches('button, a, [role=button], input[type=button], .a-enter-vr-button, .a-enter-ar-button, .babylonVRicon, .xr-button, [onclick]')
-        || (getComputedStyle(el).cursor === 'pointer' && el.tagName !== 'CANVAS' && (el.childElementCount === 0 || el.tagName.includes('-'))));
+        || (getComputedStyle(el).cursor === 'pointer' && el.tagName !== 'CANVAS' && (el.childElementCount < 4 || el.tagName.includes('-'))));
     for (const el of pressable) {
         const r = el.getBoundingClientRect(), style = getComputedStyle(el);
         if (r.width < 8 || r.height < 8 || r.width > innerWidth * 0.95 && r.height > innerHeight * 0.8 || style.visibility === 'hidden' || style.display === 'none' || el.disabled) continue;
         const words = [el.innerText || '', el.value || '', el.title || '', el.getAttribute('aria-label') || '', el.className?.toString?.() || '', el.id].join(' ').slice(0, 200);
         const text = (el.innerText || el.value || el.title || el.getAttribute('aria-label') || '').trim();
-        if (text.length > 60) continue;
+        // Long text is a paragraph, not a button -- but A-Frame's own button carries one in its title.
+        if ((el.innerText || '').trim().length > 90) continue;
         if (el.tagName === 'A' && el.href && !el.href.startsWith(location.origin) && !el.href.startsWith('javascript')) continue;
         let score = 0;
         if (wants.test(words)) score += 4;
@@ -80,6 +81,7 @@ async function check(entry) {
     page.on('console', (m) => {
         const text = m.text(), f = /\[Afterglow\] frame (\d+)/.exec(text);
         if (f) frames = Math.max(frames, Number(f[1]));
+        if (/^\[Afterglow\]/.test(text) && !f) (result.said ??= []).push(text.slice(12, 170));
         const rate = /drawing ([\d.]+) frames/.exec(text); if (rate) result.rate = Number(rate[1]);
         if (m.type() === 'error') errors.push(text.slice(0, 200));
     });
@@ -119,6 +121,7 @@ async function check(entry) {
             if (!result.ended) { await app.end(); for (let i = 0; i < 20 && !(await app.messages('sessionend')).length; i++) await page.waitForTimeout(250); result.left = (await app.messages('sessionend')).length > 0; }
         }
     } catch (e) { result.notes.push(String(e.message || e).split('\n')[0].slice(0, 200)); }
+    if (result.started) delete result.said; else result.said = result.said?.slice(0, 12);
     result.megabytes = Math.round(bytes / 1e5) / 10;
     result.errors = [...app.errors, ...errors].slice(0, 6);
     // Kept drawing (more than the first moments), a picture rather than one flat colour, and a

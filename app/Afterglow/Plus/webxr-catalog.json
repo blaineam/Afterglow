@@ -1,0 +1,501 @@
+{
+ "format": 1,
+ "updated": "2026-12-28",
+ "categories": [
+  "Places",
+  "Games",
+  "Art and music",
+  "Your room",
+  "Hands"
+ ],
+ "experiences": [
+  {
+   "id": "wings-murmuration",
+   "title": "Wings",
+   "author": "unfriend",
+   "url": "https://unfriend.github.io/funpark/",
+   "kind": "both",
+   "category": "Places",
+   "input": "pinch",
+   "summary": "Stand inside a flock of starlings, or let butterflies land on your hand.",
+   "summaries": {
+    "de": "Steh mitten in einem Schwarm Stare oder lass Schmetterlinge auf deiner Hand landen.",
+    "es": "Ponte en medio de una bandada de estorninos o deja que las mariposas se posen en tu mano.",
+    "fr": "Tenez-vous au cœur d'une nuée d'étourneaux, ou laissez des papillons se poser sur votre main.",
+    "it": "Resta in mezzo a uno stormo di storni o lascia che le farfalle si posino sulla tua mano.",
+    "ja": "ムクドリの大群に包まれたり、手に蝶をとまらせたりできます。",
+    "ko": "찌르레기 떼 한가운데 서거나 나비를 손 위에 앉혀 보세요.",
+    "pt-BR": "Fique no meio de uma revoada de estorninhos ou deixe borboletas pousarem na sua mão.",
+    "zh-Hans": "置身椋鸟群中，或让蝴蝶停在你的手上。"
+   }
+  },
+  {
+   "id": "panorama-with-depth",
+   "title": "Panorama with Depth",
+   "author": "three.js examples",
+   "url": "https://threejs.org/examples/webxr_vr_panorama_depth.html",
+   "kind": "vr",
+   "category": "Places",
+   "input": "look",
+   "summary": "A 360 photo with real depth, so it shifts as you lean.",
+   "summaries": {
+    "de": "Ein 360-Grad-Foto mit echter Tiefe, das sich beim Vorbeugen mitbewegt.",
+    "es": "Una foto 360 con profundidad real que cambia al inclinarte.",
+    "fr": "Une photo 360 avec une vraie profondeur, qui bouge quand vous vous penchez.",
+    "it": "Una foto a 360 gradi con vera profondità, che cambia quando ti sporgi.",
+    "ja": "奥行きのある360度写真。体を傾けると見え方が変わります。",
+    "ko": "진짜 깊이가 있는 360도 사진. 몸을 기울이면 장면이 움직입니다.",
+    "pt-BR": "Uma foto 360 com profundidade real, que muda quando você se inclina.",
+    "zh-Hans": "带真实景深的 360 度照片，探身时画面随之变化。"
+   }
+  },
+  {
+   "id": "rollercoaster",
+   "title": "Roller Coaster",
+   "author": "three.js examples",
+   "url": "https://threejs.org/examples/webxr_vr_rollercoaster.html",
+   "kind": "vr",
+   "category": "Places",
+   "input": "look",
+   "summary": "Ride a winding track over a small landscape dotted with trees.",
+   "summaries": {
+    "de": "Fahr eine kurvige Strecke über eine kleine Landschaft voller Bäume.",
+    "es": "Recorre una vía llena de curvas sobre un paisaje salpicado de árboles.",
+    "fr": "Filez sur un circuit sinueux au-dessus d'un paysage parsemé d'arbres.",
+    "it": "Percorri un tracciato tutto curve sopra un paesaggio punteggiato di alberi.",
+    "ja": "木々の点在する風景の上を、曲がりくねったコースで駆け抜けます。",
+    "ko": "나무가 드문드문한 풍경 위로 구불구불한 트랙을 달려 보세요.",
+    "pt-BR": "Ande por um trilho cheio de curvas sobre uma paisagem com árvores.",
+    "zh-Hans": "乘坐蜿蜒的轨道，掠过点缀着树木的小小风景。"
+   },
+   "cautions": [
+    "motion"
+   ]
+  },
+  {
+   "id": "palmlight",
+   "title": "Palmlight",
+   "author": "James Mills",
+   "url": "https://palmlight.vercel.app/",
+   "kind": "vr",
+   "category": "Games",
+   "input": "look",
+   "summary": "Tilt your hand or your head to roll a light through a floating maze.",
+   "summaries": {
+    "de": "Neig Hand oder Kopf und roll ein Licht durch ein schwebendes Labyrinth.",
+    "es": "Inclina la mano o la cabeza y guía una luz por un laberinto flotante.",
+    "fr": "Inclinez la main ou la tête pour guider une lumière dans un labyrinthe flottant.",
+    "it": "Inclina la mano o la testa per guidare una luce in un labirinto sospeso.",
+    "ja": "手や頭を傾けて、宙に浮く迷路の中で光を転がします。",
+    "ko": "손이나 머리를 기울여 떠 있는 미로 속으로 빛을 굴려 보세요.",
+    "pt-BR": "Incline a mão ou a cabeça para rolar uma luz por um labirinto flutuante.",
+    "zh-Hans": "倾斜手掌或头部，让光球滚过悬浮迷宫。"
+   }
+  },
+  {
+   "id": "rhythm-catcher",
+   "title": "Rhythm Catcher",
+   "author": "Mackenzie Varner",
+   "url": "https://ygmackilla.github.io/rhythm-catcher/",
+   "kind": "vr",
+   "category": "Games",
+   "input": "pinch",
+   "summary": "Pinch fireflies at dusk, and a storybook sings back what you caught.",
+   "summaries": {
+    "de": "Fang in der Dämmerung Glühwürmchen, und ein Bilderbuch singt deinen Fang.",
+    "es": "Atrapa luciérnagas al anochecer y un cuento cantará lo que atrapaste.",
+    "fr": "Attrapez des lucioles au crépuscule : un livre chante ce que vous avez pris.",
+    "it": "Cattura le lucciole al tramonto e un libro canterà ciò che hai preso.",
+    "ja": "夕暮れにホタルをつまむと、絵本がその音を歌ってくれます。",
+    "ko": "해 질 녘 반딧불이를 잡으면 그림책이 노래로 들려줍니다.",
+    "pt-BR": "Pegue vaga-lumes ao anoitecer e um livro canta o que você pegou.",
+    "zh-Hans": "黄昏时分捏住萤火虫，故事书会把它们唱给你听。"
+   },
+   "cautions": [
+    "sound"
+   ]
+  },
+  {
+   "id": "shadowfolk",
+   "title": "Shadowfolk",
+   "author": "vdimarco",
+   "url": "https://shadowfolk.vercel.app/",
+   "kind": "vr",
+   "category": "Games",
+   "input": "pinch",
+   "summary": "Make hand shadows on a paper screen until the creatures wake up.",
+   "summaries": {
+    "de": "Mach Handschatten auf einer Papierwand, bis die Wesen erwachen.",
+    "es": "Haz sombras con las manos en una pantalla de papel hasta despertar a las criaturas.",
+    "fr": "Faites des ombres avec vos mains sur un écran de papier jusqu'à éveiller les créatures.",
+    "it": "Crea ombre con le mani su uno schermo di carta finché le creature si svegliano.",
+    "ja": "紙のスクリーンに手影絵を映して、生き物たちを目覚めさせます。",
+    "ko": "종이 스크린에 손 그림자를 만들어 생명체를 깨워 보세요.",
+    "pt-BR": "Faça sombras com as mãos em uma tela de papel até as criaturas acordarem.",
+    "zh-Hans": "在纸幕上做手影，唤醒沉睡的生灵。"
+   }
+  },
+  {
+   "id": "between-hands",
+   "title": "Between Hands",
+   "author": "Liu Yida",
+   "url": "https://zhengdaodegul.github.io/between-hands/",
+   "kind": "vr",
+   "category": "Games",
+   "input": "pinch",
+   "summary": "Steer a stream of rain with both hands to wake a tiny garden.",
+   "summaries": {
+    "de": "Lenk mit beiden Händen einen Regenstrahl und weck einen winzigen Garten.",
+    "es": "Guía un hilo de lluvia con ambas manos y despierta un pequeño jardín.",
+    "fr": "Guidez un filet de pluie à deux mains pour réveiller un minuscule jardin.",
+    "it": "Guida un filo di pioggia con entrambe le mani e risveglia un piccolo giardino.",
+    "ja": "両手で雨の流れを操り、小さな庭を目覚めさせます。",
+    "ko": "두 손으로 빗줄기를 이끌어 작은 정원을 깨워 보세요.",
+    "pt-BR": "Guie um fio de chuva com as duas mãos e desperte um pequeno jardim.",
+    "zh-Hans": "用双手引导雨流，唤醒一座小花园。"
+   }
+  },
+  {
+   "id": "ball-shooter",
+   "title": "Ball Shooter",
+   "author": "three.js examples",
+   "url": "https://threejs.org/examples/webxr_xr_ballshooter.html",
+   "kind": "both",
+   "category": "Games",
+   "input": "pinch",
+   "summary": "Fire bouncing balls around a room and watch them pile up.",
+   "summaries": {
+    "de": "Schieß hüpfende Bälle durch einen Raum und sieh zu, wie sie sich stapeln.",
+    "es": "Dispara pelotas por una sala y mira cómo se amontonan.",
+    "fr": "Lancez des balles rebondissantes dans une pièce et regardez-les s'entasser.",
+    "it": "Spara palline che rimbalzano per la stanza e guardale ammucchiarsi.",
+    "ja": "弾むボールを部屋中に打ち出し、積み上がる様子を眺めます。",
+    "ko": "튀는 공을 방 안 가득 쏘고 쌓이는 모습을 지켜보세요.",
+    "pt-BR": "Atire bolas saltitantes pela sala e veja-as se acumularem.",
+    "zh-Hans": "在房间里发射弹力球，看它们越堆越多。"
+   }
+  },
+  {
+   "id": "oche",
+   "title": "Oche",
+   "author": "Morten Haulik",
+   "url": "https://www.nxtwebxr.com/oche/",
+   "kind": "ar",
+   "category": "Games",
+   "input": "pinch",
+   "summary": "Pinch a dart, aim along it and throw at a board on your wall.",
+   "summaries": {
+    "de": "Nimm einen Dartpfeil, ziel und wirf auf die Scheibe an deiner Wand.",
+    "es": "Toma un dardo, apunta y lánzalo a la diana de tu pared.",
+    "fr": "Prenez une fléchette, visez et lancez-la vers la cible sur votre mur.",
+    "it": "Prendi una freccetta, mira e lanciala al bersaglio sulla tua parete.",
+    "ja": "ダーツをつまんで狙いを定め、壁のボードに投げます。",
+    "ko": "다트를 집어 겨누고 벽의 과녁에 던져 보세요.",
+    "pt-BR": "Pegue um dardo, mire e jogue no alvo da sua parede.",
+    "zh-Hans": "捏起飞镖，瞄准墙上的镖靶投出。"
+   }
+  },
+  {
+   "id": "finger-paint-vr",
+   "title": "Finger Paint VR",
+   "author": "Noeri Huisman",
+   "url": "https://fingerpaint.fern.solutions/",
+   "kind": "vr",
+   "category": "Art and music",
+   "input": "pinch",
+   "summary": "Paint with your fingertips, with nothing to clean up after.",
+   "summaries": {
+    "de": "Male mit den Fingerspitzen, ganz ohne Aufräumen.",
+    "es": "Pinta con las yemas de los dedos, sin nada que limpiar.",
+    "fr": "Peignez du bout des doigts, sans rien à nettoyer.",
+    "it": "Dipingi con la punta delle dita, senza niente da pulire.",
+    "ja": "指先で絵を描けます。片づけは要りません。",
+    "ko": "손끝으로 그림을 그리세요. 치울 것도 없습니다.",
+    "pt-BR": "Pinte com a ponta dos dedos, sem nada para limpar.",
+    "zh-Hans": "用指尖作画，无需清理。"
+   }
+  },
+  {
+   "id": "ai-art-gallery",
+   "title": "VR Art Gallery",
+   "author": "CorpusFrisky",
+   "url": "https://corpusfrisky.github.io/vr-art-gallery/",
+   "kind": "vr",
+   "category": "Art and music",
+   "input": "pinch",
+   "summary": "Wander a lobby, a cave and a stained-glass hall hung with AI-made art.",
+   "summaries": {
+    "de": "Streif durch Foyer, Höhle und Buntglashalle voller KI-Kunst.",
+    "es": "Pasea por un vestíbulo, una cueva y una sala de vidrieras con arte hecho con IA.",
+    "fr": "Parcourez un hall, une grotte et une salle de vitraux ornés d'œuvres créées par IA.",
+    "it": "Passeggia tra un atrio, una grotta e una sala di vetrate con opere create dall'IA.",
+    "ja": "AIが描いた作品の並ぶロビー、洞窟、ステンドグラスのホールを巡ります。",
+    "ko": "AI가 만든 작품이 걸린 로비와 동굴, 스테인드글라스 홀을 거닐어 보세요.",
+    "pt-BR": "Passeie por um saguão, uma caverna e um salão de vitrais com arte feita por IA.",
+    "zh-Hans": "漫步大厅、洞穴与彩绘玻璃厅，欣赏 AI 创作的艺术品。"
+   }
+  },
+  {
+   "id": "threejs-paint",
+   "title": "Air Paint",
+   "author": "three.js examples",
+   "url": "https://threejs.org/examples/webxr_xr_paint.html",
+   "kind": "both",
+   "category": "Art and music",
+   "input": "pinch",
+   "summary": "Pull ribbons of paint out of the air around you.",
+   "summaries": {
+    "de": "Zieh Farbbänder aus der Luft um dich herum.",
+    "es": "Dibuja cintas de pintura en el aire a tu alrededor.",
+    "fr": "Tirez des rubans de peinture dans l'air autour de vous.",
+    "it": "Traccia nastri di colore nell'aria intorno a te.",
+    "ja": "周りの空中に、絵の具のリボンを描けます。",
+    "ko": "주변 허공에 물감 리본을 그려 보세요.",
+    "pt-BR": "Puxe fitas de tinta no ar ao seu redor.",
+    "zh-Hans": "在身边的空气中拉出一条条彩带。"
+   }
+  },
+  {
+   "id": "threejs-sculpt",
+   "title": "Air Sculpt",
+   "author": "three.js examples",
+   "url": "https://threejs.org/examples/webxr_xr_sculpt.html",
+   "kind": "both",
+   "category": "Art and music",
+   "input": "pinch",
+   "summary": "Shape a blob of virtual clay with your hands.",
+   "summaries": {
+    "de": "Form einen Klumpen virtuellen Ton mit den Händen.",
+    "es": "Modela una masa de arcilla virtual con las manos.",
+    "fr": "Modelez une boule d'argile virtuelle avec vos mains.",
+    "it": "Modella un blocco di argilla virtuale con le mani.",
+    "ja": "バーチャルな粘土を手で形づくります。",
+    "ko": "가상의 점토 덩어리를 손으로 빚어 보세요.",
+    "pt-BR": "Modele uma massa de argila virtual com as mãos.",
+    "zh-Hans": "用双手塑造一团虚拟黏土。"
+   }
+  },
+  {
+   "id": "encore",
+   "title": "Encore",
+   "author": "Morten Haulik",
+   "url": "https://www.nxtwebxr.com/encore/",
+   "kind": "ar",
+   "category": "Art and music",
+   "input": "pinch",
+   "summary": "A grand piano appears in your room. Sit down and play it with your fingers.",
+   "summaries": {
+    "de": "In deinem Raum erscheint ein Flügel. Setz dich und spiel mit den Fingern.",
+    "es": "Un piano de cola aparece en tu habitación. Siéntate y tócalo con los dedos.",
+    "fr": "Un piano à queue apparaît dans votre pièce. Asseyez-vous et jouez avec vos doigts.",
+    "it": "Un pianoforte a coda appare nella stanza. Siediti e suonalo con le dita.",
+    "ja": "部屋にグランドピアノが現れます。座って、指で弾いてみましょう。",
+    "ko": "방 안에 그랜드 피아노가 나타납니다. 앉아서 손가락으로 연주해 보세요.",
+    "pt-BR": "Um piano de cauda aparece na sua sala. Sente-se e toque com os dedos.",
+    "zh-Hans": "三角钢琴出现在你的房间里，坐下用手指弹奏吧。"
+   },
+   "cautions": [
+    "sound"
+   ]
+  },
+  {
+   "id": "abyss",
+   "title": "ABYSS: The Living Ocean",
+   "author": "ShogunAce",
+   "url": "https://shogunace.github.io/abyss-vr/",
+   "kind": "ar",
+   "category": "Your room",
+   "input": "pinch",
+   "summary": "Pinch a pearl and your room fills with ocean, turtles and jellyfish.",
+   "summaries": {
+    "de": "Greif eine Perle, und dein Raum füllt sich mit Meer, Schildkröten und Quallen.",
+    "es": "Pellizca una perla y tu habitación se llena de mar, tortugas y medusas.",
+    "fr": "Pincez une perle et votre pièce se remplit d'océan, de tortues et de méduses.",
+    "it": "Pizzica una perla e la stanza si riempie di oceano, tartarughe e meduse.",
+    "ja": "真珠をつまむと、部屋が海とウミガメとクラゲで満たされます。",
+    "ko": "진주를 집으면 방이 바다와 거북, 해파리로 가득 찹니다.",
+    "pt-BR": "Belisque uma pérola e sua sala se enche de oceano, tartarugas e águas-vivas.",
+    "zh-Hans": "捏住珍珠，房间便化作海洋，海龟与水母环绕四周。"
+   }
+  },
+  {
+   "id": "ar-butterflies",
+   "title": "AR Butterflies",
+   "url": "https://ar-butterflies.vercel.app/",
+   "kind": "ar",
+   "category": "Your room",
+   "input": "pinch",
+   "summary": "Butterflies settle on shapes floating around your room.",
+   "summaries": {
+    "de": "Schmetterlinge lassen sich auf schwebenden Formen in deinem Raum nieder.",
+    "es": "Las mariposas se posan en figuras que flotan por tu habitación.",
+    "fr": "Des papillons se posent sur des formes qui flottent dans votre pièce.",
+    "it": "Le farfalle si posano su forme sospese nella tua stanza.",
+    "ja": "部屋に浮かぶ形に、蝶がそっととまります。",
+    "ko": "방 안에 떠 있는 도형 위에 나비가 내려앉습니다.",
+    "pt-BR": "Borboletas pousam em formas que flutuam pela sua sala.",
+    "zh-Hans": "蝴蝶停落在漂浮于房间的形状上。"
+   }
+  },
+  {
+   "id": "shadow-zoo",
+   "title": "Shadow Zoo",
+   "author": "Ankit Hemant Lade",
+   "url": "https://ankitlade12.github.io/shadow-zoo/",
+   "kind": "ar",
+   "category": "Your room",
+   "input": "pinch",
+   "summary": "Cast animal shadows on your wall and they come to life.",
+   "summaries": {
+    "de": "Wirf Tierschatten an deine Wand, und sie werden lebendig.",
+    "es": "Proyecta sombras de animales en tu pared y cobrarán vida.",
+    "fr": "Projetez des ombres d'animaux sur votre mur : elles prennent vie.",
+    "it": "Proietta ombre di animali sulla parete e prenderanno vita.",
+    "ja": "壁に動物の影絵を映すと、影が動き出します。",
+    "ko": "벽에 동물 그림자를 만들면 살아 움직입니다.",
+    "pt-BR": "Projete sombras de animais na parede e elas ganham vida.",
+    "zh-Hans": "在墙上投下动物手影，它们便会活过来。"
+   }
+  },
+  {
+   "id": "foldlings",
+   "title": "Foldlings",
+   "author": "yy5652-hash",
+   "url": "https://yy5652-hash.github.io/foldlings/",
+   "kind": "both",
+   "category": "Your room",
+   "input": "pinch",
+   "summary": "Fold paper with your fingers and keep the origami creatures you make.",
+   "summaries": {
+    "de": "Falte Papier mit den Fingern und behalte deine Origami-Wesen.",
+    "es": "Pliega papel con los dedos y quédate con tus criaturas de origami.",
+    "fr": "Pliez du papier avec les doigts et gardez vos créatures en origami.",
+    "it": "Piega la carta con le dita e conserva le creature origami che crei.",
+    "ja": "指で紙を折り、できあがった折り紙の生き物を集めます。",
+    "ko": "손가락으로 종이를 접어 만든 종이접기 동물을 모으세요.",
+    "pt-BR": "Dobre papel com os dedos e guarde as criaturas de origami que fizer.",
+    "zh-Hans": "用手指折纸，收藏你折出的小动物。"
+   }
+  },
+  {
+   "id": "cones-in-your-room",
+   "title": "Cones",
+   "author": "three.js examples",
+   "url": "https://threejs.org/examples/webxr_ar_cones.html",
+   "kind": "ar",
+   "category": "Your room",
+   "input": "gaze",
+   "summary": "Tap to drop bright cones around your room. A good first try at AR.",
+   "summaries": {
+    "de": "Tipp und verteil bunte Kegel in deinem Raum. Gut für den ersten AR-Versuch.",
+    "es": "Toca y reparte conos de colores por tu habitación. Ideal para empezar con la RA.",
+    "fr": "Touchez pour semer des cônes colorés dans votre pièce. Parfait pour débuter en RA.",
+    "it": "Tocca per disseminare coni colorati nella stanza. Ideale per iniziare con la RA.",
+    "ja": "タップすると部屋にカラフルな円すいが置かれます。はじめてのARに。",
+    "ko": "탭해서 방 안에 알록달록한 원뿔을 놓아 보세요. AR 첫 체험에 좋습니다.",
+    "pt-BR": "Toque para espalhar cones coloridos pela sala. Bom para começar na RA.",
+    "zh-Hans": "轻点即可在房间里放置彩色圆锥，适合初次体验 AR。"
+   }
+  },
+  {
+   "id": "airmotion",
+   "title": "AirMotion",
+   "author": "hyuma7",
+   "url": "https://hyuma7.github.io/air-motion/",
+   "kind": "vr",
+   "category": "Hands",
+   "input": "pinch",
+   "summary": "Pinch floating shapes and throw them around with no gravity.",
+   "summaries": {
+    "de": "Greif schwebende Formen und wirf sie ohne Schwerkraft umher.",
+    "es": "Pellizca figuras flotantes y lánzalas sin gravedad.",
+    "fr": "Pincez des formes flottantes et lancez-les en apesanteur.",
+    "it": "Pizzica forme sospese e lanciale in assenza di gravità.",
+    "ja": "浮かぶ図形をつまんで、無重力の中で投げてみましょう。",
+    "ko": "떠다니는 도형을 집어 무중력 속에서 던져 보세요.",
+    "pt-BR": "Belisque formas flutuantes e jogue-as sem gravidade.",
+    "zh-Hans": "捏住漂浮的图形，在失重中随意抛掷。"
+   }
+  },
+  {
+   "id": "aframe-hand-tracking",
+   "title": "Shapes and Buttons",
+   "author": "A-Frame",
+   "url": "https://aframe.io/aframe/examples/showcase/hand-tracking/",
+   "kind": "vr",
+   "category": "Hands",
+   "input": "pinch",
+   "summary": "Press floating buttons and pull a slider to change a shape.",
+   "summaries": {
+    "de": "Drück schwebende Tasten und zieh einen Regler, um eine Form zu ändern.",
+    "es": "Pulsa botones flotantes y mueve un control para cambiar una figura.",
+    "fr": "Appuyez sur des boutons flottants et tirez un curseur pour changer une forme.",
+    "it": "Premi pulsanti sospesi e trascina un cursore per cambiare una forma.",
+    "ja": "宙に浮くボタンやスライダーで、形を変えられます。",
+    "ko": "떠 있는 버튼과 슬라이더로 도형을 바꿔 보세요.",
+    "pt-BR": "Aperte botões flutuantes e puxe um controle para mudar uma forma.",
+    "zh-Hans": "按下悬浮按钮、拖动滑块，改变物体形状。"
+   }
+  },
+  {
+   "id": "hand-cubes",
+   "title": "Hand Input Cubes",
+   "author": "three.js examples",
+   "url": "https://threejs.org/examples/webxr_vr_handinput_cubes.html",
+   "kind": "vr",
+   "category": "Hands",
+   "input": "pinch",
+   "summary": "Pinch to make colored cubes, then grab and move them.",
+   "summaries": {
+    "de": "Erzeug per Pinch bunte Würfel, greif sie und beweg sie.",
+    "es": "Pellizca para crear cubos de colores y muévelos.",
+    "fr": "Pincez pour créer des cubes colorés, puis attrapez-les et déplacez-les.",
+    "it": "Pizzica per creare cubi colorati, poi afferrali e spostali.",
+    "ja": "ピンチで色とりどりのキューブを作り、つかんで動かします。",
+    "ko": "손가락을 집어 색색의 큐브를 만들고 잡아서 옮겨 보세요.",
+    "pt-BR": "Belisque para criar cubos coloridos, depois pegue e mova-os.",
+    "zh-Hans": "捏合生成彩色方块，再抓取移动。"
+   }
+  },
+  {
+   "id": "butterfly",
+   "title": "Butterfly",
+   "author": "Samir",
+   "url": "https://smrghsh.github.io/butterfly/",
+   "kind": "vr",
+   "category": "Hands",
+   "input": "pinch",
+   "summary": "Hold out your right hand in a forest, and a butterfly may land on it.",
+   "summaries": {
+    "de": "Streck im Wald die rechte Hand aus, vielleicht landet ein Schmetterling darauf.",
+    "es": "Extiende la mano derecha en un bosque y quizá se pose una mariposa.",
+    "fr": "Tendez la main droite dans une forêt : un papillon s'y posera peut-être.",
+    "it": "Tendi la mano destra in un bosco: forse una farfalla ci si poserà.",
+    "ja": "森の中で右手を差し出すと、蝶がとまるかもしれません。",
+    "ko": "숲에서 오른손을 내밀면 나비가 내려앉을지도 모릅니다.",
+    "pt-BR": "Estenda a mão direita em uma floresta e uma borboleta pode pousar nela.",
+    "zh-Hans": "在林间伸出右手，也许会有蝴蝶停落。"
+   }
+  },
+  {
+   "id": "threejs-dragging",
+   "title": "Shapes to Move",
+   "author": "three.js examples",
+   "url": "https://threejs.org/examples/webxr_xr_dragging.html",
+   "kind": "both",
+   "category": "Hands",
+   "input": "pinch",
+   "summary": "Point at colorful shapes and pull them wherever you like.",
+   "summaries": {
+    "de": "Zeig auf bunte Formen und zieh sie, wohin du willst.",
+    "es": "Apunta a figuras de colores y llévalas adonde quieras.",
+    "fr": "Pointez des formes colorées et tirez-les où vous voulez.",
+    "it": "Punta le forme colorate e trascinale dove vuoi.",
+    "ja": "カラフルな図形を指して、好きな場所へ動かせます。",
+    "ko": "알록달록한 도형을 가리켜 원하는 곳으로 끌어 보세요.",
+    "pt-BR": "Aponte para formas coloridas e puxe-as para onde quiser.",
+    "zh-Hans": "指向彩色图形，把它们拖到任意位置。"
+   }
+  }
+ ]
+}
