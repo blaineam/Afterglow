@@ -27,7 +27,9 @@ impl Rate {
             return None;
         }
         let loss = 1.0 - (f.received as f32 / f.expected as f32).min(1.0);
-        self.loss += (loss - self.loss) * if loss > self.loss { 0.3 } else { 0.03 };
+        // One packet gone out of three says little; one in ten out of a hundred says a lot.
+        let weight = (f.expected as f32 / 40.0).min(1.0);
+        self.loss += (loss - self.loss) * weight * if loss > self.loss { 0.3 } else { 0.05 };
         let old = self.kbps;
         // A lost packet or two is what the parity is for; a full queue is not.
         let queued = f.queue_us > 25_000;
@@ -76,6 +78,13 @@ mod tests {
         assert!(r.kbps < 12_000, "{}", r.kbps);
         for _ in 0..400 { now += 50_000; r.heard(&full, now); }
         assert_eq!(r.kbps, LEAST);
+    }
+
+    #[test]
+    fn a_lone_packet_lost_at_the_start_changes_nothing() {
+        let mut r = Rate::new(40_000);
+        r.heard(&Feedback { expected: 1, received: 0, ..Default::default() }, 1_000_000);
+        assert!(r.kbps >= 6_000 && r.parity() < 0.1);
     }
 
     #[test]

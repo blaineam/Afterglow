@@ -62,7 +62,7 @@ public final class StreamClient: @unchecked Sendable {
     private var began: UInt64 = 0, asked: UInt64 = 0, heard: UInt64 = 0, searched: UInt64 = 0
     private var assembler = Assembler()
     private var hostName = ""
-    private var highest: UInt64 = 0, base: UInt64 = 0, mark: UInt64 = 0, counted: UInt64 = 0, later: UInt64 = 0
+    private var highest: UInt64 = 0, base: UInt64 = 1, mark: UInt64 = 0, counted: UInt64 = 0, later: UInt64 = 0
     private var bytesNow = 0, delays: [Int32] = [], zero: UInt32?, least: (Int32, Int32, UInt64) = (.max, .max, 0)
     private var roundTrip: UInt64 = 0
     private var offset: (UInt64, Int64)? { didSet { clock.withLock { ahead = offset?.1 } } }

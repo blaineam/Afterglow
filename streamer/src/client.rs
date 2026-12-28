@@ -68,7 +68,7 @@ impl Client {
             if b[0] != crypto::WELCOME || !addresses.contains(&from) { continue }
             if let Some((channel, host_name)) = crypto::finish(state.take().unwrap(), &b[..n], index) {
                 let mut c = Client {
-                    socket, channel, host_name, host: from, assembler: Assembler::new(), highest: 0, base: 0, mark: 0, counted: 0, later: 0, interval_bytes: 0,
+                    socket, channel, host_name, host: from, assembler: Assembler::new(), highest: 0, base: 1, mark: 0, counted: 0, later: 0, interval_bytes: 0,
                     delays: vec![], zero: None, least: (i32::MAX, i32::MAX, 0), offset: None, last_ping: 0, last_feedback: 0, newest: 0,
                     numbers: Default::default(), over: false, seen_events: 0, rumble: None,
                 };

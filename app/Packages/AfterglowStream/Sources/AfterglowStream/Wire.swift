@@ -123,6 +123,7 @@ public struct Computer: Codable, Equatable, Sendable, Identifiable {
     public var name: String
     public var addresses: [String]
     public var id: Data { key }
+    public init(key: Data, name: String, addresses: [String]) { (self.key, self.name, self.addresses) = (key, name, addresses) }
 }
 
 /// What the code on a computer's screen says: who it is, where it is, and a secret that lets one
