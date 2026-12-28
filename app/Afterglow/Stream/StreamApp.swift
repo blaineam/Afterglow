@@ -322,8 +322,9 @@ final class StreamApp {
     private func logNumbers() {
         logged += 1
         guard logged % 5 == 1 else { return }
-        log(String(format: "[Stream] %.0f pictures/s, %.1f ms screen to phone, %.1f ms round trip, %.1f Mbit/s, %.1f%% lost, %d rebuilt, %d given up; %d decoded",
-                   numbers.framesPerSecond, numbers.ageMs, numbers.roundTripMs, numbers.megabits, numbers.lostPercent, numbers.rebuilt, numbers.lostFrames, pictures.count))
+        let heard = sound?.heard ?? (packets: 0, loudest: 0)
+        log(String(format: "[Stream] %.0f pictures/s, %.1f ms screen to phone, %.1f ms round trip, %.1f Mbit/s, %.1f%% lost, %d rebuilt, %d given up; %d decoded; %d sound packets, loudest %.0f%%",
+                   numbers.framesPerSecond, numbers.ageMs, numbers.roundTripMs, numbers.megabits, numbers.lostPercent, numbers.rebuilt, numbers.lostFrames, pictures.count, heard.packets, heard.loudest * 100))
     }
 }
 

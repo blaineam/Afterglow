@@ -2,8 +2,6 @@ import { homedir } from 'node:os';
 
 // QA gates for Afterglow XR — resolved by: node ../_shared/soren/soren.mjs run Afterglow
 // Build products live under ~/Library, off iCloud, as in Tools/native_build_and_run.sh.
-// Where Tools/fetch_stream_check.sh puts the Windows programs.
-const streamCheck = `${homedir()}/Library/Developer/Afterglow/stream-check`;
 const dd = (suite) => `${homedir()}/Library/Developer/Afterglow/soren-${suite}`;
 
 export default {
@@ -66,33 +64,15 @@ export default {
       description: 'A watch Select and crown scroll reach the phone\'s frame loop over paired Simulators',
       tags: ['regression'],
     },
-    // The computer's side of game streaming on a real Windows desktop: the throwaway VM on the NAS.
-    // Needs SOREN_VM_DOCKER_HOST, and the branch pushed (CI builds the Windows programs).
+    // The released Windows streamer in a throwaway VM on the NAS, and the app in the QA guest's
+    // Simulator against it. See Tools/stream_vm.mjs. Needs SOREN_VM_DOCKER_HOST, and the branch
+    // pushed (CI builds the Windows programs).
     'stream-windows': {
-      type: 'nas-desktop',
-      desktop: 'windows11',
-      prepare: 'zsh Tools/fetch_stream_check.sh',
-      put: ['afterglow-streamer.exe', 'afterglow-check.exe', 'keys_check.exe', 'scene.ps1']
-        .map((f) => ({ from: `${streamCheck}/${f}`, to: `C:/Users/qa/afterglow/${f}` })),
-      // In the throwaway VM only. It has no network, so without a route the streamer finds no address
-      // to put in its code; and Windows' "allow this app?" question would cover the screen.
-      setup: [
-        'powershell -NoProfile -Command "Get-NetAdapter | Where-Object Status -eq Up | ForEach-Object { '
-          + 'New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceIndex $_.ifIndex -NextHop 10.0.2.2 -ErrorAction SilentlyContinue | Out-Null }"',
-        'powershell -NoProfile -Command "New-NetFirewallRule -DisplayName afterglow -Direction Inbound -Action Allow '
-          + '-Program C:\\Users\\qa\\afterglow\\afterglow-streamer.exe | Out-Null"',
-      ],
-      run: [
-        // Pairing, picture, mouse and the used code. No sound card here and no ViGEmBus. No graphics
-        // card either, so the speed limits only catch a stream that has all but stopped.
-        'C:\\Users\\qa\\afterglow\\afterglow-check.exe --least 2 --most 1500',
-        // The controller as keys and mouse, the keyboard, the colours and button-to-picture time.
-        'C:\\Users\\qa\\afterglow\\keys_check.exe',
-      ],
-      timeoutMs: 10 * 60_000,
-      screenshot: 'failure',
-      description: 'The released streamer on Windows 11: pairing, the screen\'s picture, the controller as keys '
-        + 'and mouse, the keyboard, and button-to-picture time (software encoder; no sound card, no radio)',
+      type: 'cmd', cmd: 'node',
+      args: ['Tools/stream_vm.mjs'],
+      description: 'The released streamer on Windows 11 (NAS VM): pairing, picture, sound, controller as keys, '
+        + 'keyboard, mouse and button-to-picture time, then the app in the Simulator against it (software '
+        + 'encoder, virtual sound card, relayed network)',
       tags: ['regression', 'streaming'],
     },
   },

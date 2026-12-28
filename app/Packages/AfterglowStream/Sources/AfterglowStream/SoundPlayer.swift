@@ -11,6 +11,11 @@ final class SoundQueue: @unchecked Sendable {
     private var read = 0, count = 0
     private var next: UInt32?
     private var playing = false
+    private var taken = 0
+    private var peak: Float = 0
+
+    /// How many packets have been taken, and the loudest sample among them (0 to 1).
+    var heard: (packets: Int, loudest: Float) { lock.withLock { (taken, peak) } }
 
     func push(_ number: UInt32, _ pcm: Data) {
         lock.lock()
@@ -21,7 +26,10 @@ final class SoundQueue: @unchecked Sendable {
             for _ in 0..<min(Int(gap), 4) { append(repeatElement(0, count: Self.packet)) }
         }
         next = number &+ 1
-        append(pcm.withUnsafeBytes { b in (0..<(b.count / 2)).map { Float(Int16(littleEndian: b.loadUnaligned(fromByteOffset: $0 * 2, as: Int16.self))) / 32768 } })
+        let samples = pcm.withUnsafeBytes { b in (0..<(b.count / 2)).map { Float(Int16(littleEndian: b.loadUnaligned(fromByteOffset: $0 * 2, as: Int16.self))) / 32768 } }
+        taken += 1
+        for s in samples { peak = max(peak, abs(s)) }
+        append(samples)
         if count > Self.most { read = (read + count - Self.keep) % ring.count; count = Self.keep }
     }
 
@@ -56,6 +64,8 @@ public final class SoundPlayer: @unchecked Sendable {
     public init() {}
 
     public func push(_ number: UInt32, _ pcm: Data) { queue.push(number, pcm) }
+
+    public var heard: (packets: Int, loudest: Float) { queue.heard }
 
     public func start() throws {
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!

@@ -143,12 +143,19 @@ or takes a folder in `AFTERGLOW_STREAMER`. It isn't signed.
 node ../_shared/soren/soren.mjs run Afterglow stream-windows
 ```
 
-It runs `afterglow-check` and then `streamer/examples/keys_check.rs`, which tries what the first
-leaves out without ViGEmBus: every controller input as the keys and mouse a window receives, the
-keyboard, letting go when a phone goes quiet, the decoded picture's colours, and the time from a
-button to the changed picture. CI builds the programs, so the branch has to be pushed. The VM has no
-network, so both ends run inside it, and no sound card or graphics card. It does not try a network
-or the iPhone app.
+`Tools/stream_vm.mjs` boots the VM, gives it a virtual USB sound card, and tries the released streamer
+three ways. On Windows: `afterglow-check`, with a tone that has to arrive; then
+`streamer/examples/keys_check.rs`, which tries what the first leaves out without ViGEmBus: every
+controller input as the keys and mouse a window receives, the keyboard, letting go when a phone goes
+quiet, the decoded picture's colours, and the time from a button to the changed picture. Then the app,
+in the Simulator in the QA guest (never on the host Mac), against the same VM: pairing, Windows' picture
+and sound, a click of the gaze mouse, and coming back without a code. The VM has no network, so the
+app's packets cross a relay that only the guests can reach, through the VM's container to a port
+forwarded into it (`Tools/udp_over_pipe.pl`). Nothing on the NAS is changed. CI builds the Windows
+programs, so the branch has to be pushed.
+
+It has no graphics card, so its speed says nothing about a real computer, and there is no radio,
+camera, controller or headset in it.
 
 **Over the real network**, which the above leaves out: run `afterglow-streamer --text` on the computer,
 let it through the firewall when Windows asks (private networks), and on the Mac
