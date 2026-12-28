@@ -32,11 +32,25 @@ jobs:
         run: python3 -I Tools/check_l10n.py
 
   native:
-    name: Native app (Simulator build and tests)
+    name: Native app (${{ matrix.tests }})
     # The project needs Xcode 27, which macos-latest does not carry: its older compiler gives up on
     # a few expressions. The pipe into tail hid that, and the job passed without a build.
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # The tour drives the running app, in real time; it runs beside the rest.
+        include:
+          - tests: unit tests
+            slug: unit
+            pick: -skip-testing:AfterglowTests/TourTests -skip-testing:AfterglowTests/TourGamesTests
+          - tests: tour of the windows
+            slug: windows
+            pick: -only-testing:AfterglowTests/TourTests
+          - tests: tour of the games
+            slug: games
+            pick: -only-testing:AfterglowTests/TourGamesTests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install xcodegen
@@ -53,14 +67,10 @@ jobs:
         run: |
           xcodebuild -project app/Afterglow.xcodeproj -scheme Afterglow -configuration Debug \
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath Builds/ci CODE_SIGNING_ALLOWED=NO \
-            -enableCodeCoverage YES -resultBundlePath Builds/ci.xcresult test | tee Builds-test.log | grep -E "error:|warning: .*error|\*\* |Executed|failed" | tail -80
-      - name: Coverage
-        if: always()
-        run: |
-          xcrun xccov view --report --files-for-target Afterglow.app Builds/ci.xcresult | sed -E 's#/.*/app/##' > Builds/coverage.txt || true
-          head -120 Builds/coverage.txt
+            -enableCodeCoverage YES -resultBundlePath Builds/${{ matrix.slug }}.xcresult \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 ${{ matrix.pick }} test | tee Builds-test.log | grep -E "error:|warning: .*error|\*\* |Executed|failed|Test Case .*(passed|failed)" | tail -200
       - name: Say how the committed project differs from project.yml's
-        if: always()
+        if: always() && matrix.slug == 'unit'
         run: |
           git diff --stat -- app/Afterglow.xcodeproj
           if ! git diff --quiet -- app/Afterglow.xcodeproj/project.pbxproj; then
@@ -71,14 +81,35 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci
+          name: ci-${{ matrix.slug }}
           path: |
             app/Afterglow.xcodeproj/project.pbxproj
             app/Afterglow.xcodeproj/xcshareddata
             Builds-test.log
-            Builds/coverage.txt
+            Builds/*.xcresult
           retention-days: 7
       - name: Parse the scripts
+        if: matrix.slug == 'unit'
         run: |
           for script in Tools/*.sh; do zsh -n "$script"; done
           python3 -m py_compile Tools/*.py
+
+  coverage:
+    name: Coverage of all the tests together
+    needs: native
+    if: always()
+    runs-on: xcode-27
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Add them up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} --repo ${{ github.repository }} --pattern 'ci-*'
+          results=$(find . -name '*.xcresult' -maxdepth 4 -type d)
+          xcrun xcresulttool merge $results --output-path all.xcresult
+          xcrun xccov view --report --only-targets all.xcresult | grep -E "Afterglow|^ID"
+          xcrun xccov view --report --files-for-target Afterglow.app all.xcresult | sed -E 's#/.*/app/##'

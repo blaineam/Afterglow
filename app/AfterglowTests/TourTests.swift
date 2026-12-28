@@ -13,8 +13,8 @@ import XCTest
 /// entered and the locks met, frame after frame of the real renderer. It passes when nothing
 /// stops the app and each picture taken on the way has something in it.
 @MainActor
-final class TourTests: XCTestCase {
-    private var renderer: Renderer!
+class Tour: XCTestCase {
+    fileprivate var renderer: Renderer!
     private static let gallery = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("gallery")
 
     override func setUp() async throws {
@@ -48,7 +48,7 @@ final class TourTests: XCTestCase {
         throw XCTSkip("The app's screen is not up in this test host")
     }
 
-    private func play(_ steps: [String], file: StaticString = #filePath, line: UInt = #line) async throws {
+    fileprivate func play(_ steps: [String], file: StaticString = #filePath, line: UInt = #line) async throws {
         renderer.play(steps)
         let waits = steps.filter { $0.hasPrefix("wait ") }.compactMap { Double($0.dropFirst(5)) }.reduce(0, +)
         let end = Date().addingTimeInterval(waits * 2 + Double(steps.count) + 20)
@@ -59,7 +59,7 @@ final class TourTests: XCTestCase {
     }
 
     /// Takes a picture of the left eye and says whether it is more than one flat colour.
-    private func picture(_ name: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+    fileprivate func picture(_ name: String, file: StaticString = #filePath, line: UInt = #line) async throws {
         let url = Self.gallery.appendingPathComponent(name + ".png")
         try? FileManager.default.removeItem(at: url)
         try await play(["shot \(name)"])
@@ -77,8 +77,12 @@ final class TourTests: XCTestCase {
         XCTAssertGreaterThan(spread, 2, "\(name) is one flat colour", file: file, line: line)
     }
 
-    private func isOpen(_ kind: WindowKind) -> Bool { renderer.windows?.window(kind) != nil }
+    fileprivate func isOpen(_ kind: WindowKind) -> Bool { renderer.windows?.window(kind) != nil }
+}
 
+/// The windows, the browser with a WebXR session, the locks and the plans.
+@MainActor
+final class TourTests: Tour {
     // MARK: Windows
 
     func testHomeAndTheDock() async throws {
@@ -170,69 +174,6 @@ final class TourTests: XCTestCase {
         if MPMediaLibrary.authorizationStatus() != .notDetermined { try await play(["open music", "wait 1", "press library", "wait 0.3", "press next", "press prev", "press nowplaying", "wait 0.3"]) }
         if PHPhotoLibrary.authorizationStatus(for: .readWrite) != .notDetermined { try await play(["open media", "wait 2", "press down", "press up", "press album:0", "wait 2", "press item:0", "wait 2", "press exit", "wait 0.5"]) }
         try await play(["wait 0.2"])
-    }
-
-    // MARK: Games
-
-    private func start(_ game: Int) async throws {
-        try await play(["open games", "wait 0.4", "press game:\(game)", "wait 1"])
-        XCTAssertNotNil(renderer.games?.current)
-    }
-    /// Every control of the running game, once.
-    private func pressControls() async throws {
-        let ids = try XCTUnwrap(renderer.games).controlsPanel.buttons.map(\.id).filter { $0 != "stop" && $0 != "music" }
-        for id in ids { try await play(["press \(id)", "wait 0.25"]) }
-    }
-    private func hands(_ sweep: [(Int, Int)]) -> [String] {
-        ["fakehand 1"] + sweep.flatMap { ["look \($0.0) \($0.1)", "wait 0.2"] } + ["fakehand 0", "wait 0.2", "fakehand punch", "wait 0.3", "fakehand 1", "tap", "wait 0.2", "fakehand off"]
-    }
-    private let sweep = [(-20, -14), (-8, -4), (4, -14), (16, -6), (0, -30), (0, -8)]
-
-    func testPaintBlobsVacuumAndToys() async throws {
-        for game in 0...3 {
-            try await start(game)
-            try await play(hands(sweep))
-            try await pressControls()
-            try await play(hands(sweep.reversed()))
-            try await picture("tour-game-\(game)")
-        }
-    }
-
-    func testGolfRideAndPortal() async throws {
-        for game in 4...6 {
-            try await start(game)
-            try await play(hands(sweep))
-            try await pressControls()
-            try await play(["wait 4"] + hands(sweep))
-            try await picture("tour-game-\(game)")
-        }
-        try await play(["press portal:through", "wait 1.5", "press reset", "wait 0.5"])
-    }
-
-    func testRhythmTowerAndGarden() async throws {
-        for game in 7...9 {
-            try await start(game)
-            try await play(hands(sweep))
-            try await pressControls()
-            if game == 8 {
-                // Drops until one misses: the summary, and again.
-                try await play(["tower 6", "look 0 -24", "wait 0.5"] + (0..<18).flatMap { _ in ["tap", "wait 0.41"] })
-                if renderer.games?.current?.summary != nil { try await play(["press again", "wait 0.5"]) }
-            } else { try await play(["wait 4"] + hands(sweep)) }
-            try await picture("tour-game-\(game)")
-        }
-    }
-
-    func testPongAndDrive() async throws {
-        for game in 10...11 {
-            try await start(game)
-            try await play(hands(sweep))
-            try await pressControls()
-            try await play(["wait 5"] + hands(sweep))
-            try await picture("tour-game-\(game)")
-        }
-        try await play(["press stop", "wait 0.4"])
-        XCTAssertNil(renderer.games?.current)
     }
 
     // MARK: The browser and WebXR
@@ -337,5 +278,70 @@ final class TourTests: XCTestCase {
         XCTAssertNotNil(root?.presentedViewController, "the plans' screen is not up")
         Plus.shared.plansShown = false
         try await Task.sleep(for: .seconds(1))
+    }
+}
+
+/// Every game, played for a while with a hand, a gaze and each of its buttons.
+@MainActor
+final class TourGamesTests: Tour {
+    private func start(_ game: Int) async throws {
+        try await play(["open games", "wait 0.4", "press game:\(game)", "wait 1"])
+        XCTAssertNotNil(renderer.games?.current)
+    }
+    /// Every control of the running game, once.
+    private func pressControls() async throws {
+        let ids = try XCTUnwrap(renderer.games).controlsPanel.buttons.map(\.id).filter { $0 != "stop" && $0 != "music" }
+        for id in ids { try await play(["press \(id)", "wait 0.25"]) }
+    }
+    private func hands(_ sweep: [(Int, Int)]) -> [String] {
+        ["fakehand 1"] + sweep.flatMap { ["look \($0.0) \($0.1)", "wait 0.2"] } + ["fakehand 0", "wait 0.2", "fakehand punch", "wait 0.3", "fakehand 1", "tap", "wait 0.2", "fakehand off"]
+    }
+    private let sweep = [(-20, -14), (-8, -4), (4, -14), (16, -6), (0, -30), (0, -8)]
+
+    func testPaintBlobsVacuumAndToys() async throws {
+        for game in 0...3 {
+            try await start(game)
+            try await play(hands(sweep))
+            try await pressControls()
+            try await play(hands(sweep.reversed()))
+            try await picture("tour-game-\(game)")
+        }
+    }
+
+    func testGolfRideAndPortal() async throws {
+        for game in 4...6 {
+            try await start(game)
+            try await play(hands(sweep))
+            try await pressControls()
+            try await play(["wait 4"] + hands(sweep))
+            try await picture("tour-game-\(game)")
+        }
+        try await play(["press portal:through", "wait 1.5", "press reset", "wait 0.5"])
+    }
+
+    func testRhythmTowerAndGarden() async throws {
+        for game in 7...9 {
+            try await start(game)
+            try await play(hands(sweep))
+            try await pressControls()
+            if game == 8 {
+                // Drops until one misses: the summary, and again.
+                try await play(["tower 6", "look 0 -24", "wait 0.5"] + (0..<18).flatMap { _ in ["tap", "wait 0.41"] })
+                if renderer.games?.current?.summary != nil { try await play(["press again", "wait 0.5"]) }
+            } else { try await play(["wait 4"] + hands(sweep)) }
+            try await picture("tour-game-\(game)")
+        }
+    }
+
+    func testPongAndDrive() async throws {
+        for game in 10...11 {
+            try await start(game)
+            try await play(hands(sweep))
+            try await pressControls()
+            try await play(["wait 5"] + hands(sweep))
+            try await picture("tour-game-\(game)")
+        }
+        try await play(["press stop", "wait 0.4"])
+        XCTAssertNil(renderer.games?.current)
     }
 }
