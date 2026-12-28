@@ -194,6 +194,13 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate {
         onChange?(self)
     }
 
+    // The page has arrived, by its final address if it was sent on; the rest of it may take a while.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        url = webView.url
+        title = ""
+        onChange?(self)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         url = webView.url
         title = webView.title ?? ""

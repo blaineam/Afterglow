@@ -250,7 +250,7 @@ final class TourTests: Tour {
             try await play(["wait 0.5", "end"])
             _ = try await wait { self.renderer.browser?.isImmersive == false }
         }
-        XCTAssertEqual(Plus.shared.heldExperiences.count, 3)
+        XCTAssertEqual(Set(Plus.shared.heldExperiences.map(\.id)), ["one.example", "two.example", "three.example"])
         let view = try await openScene("https://four.example/")
         try await play(["immersive"])
         let shown = try await wait { self.isOpen(.plus) }

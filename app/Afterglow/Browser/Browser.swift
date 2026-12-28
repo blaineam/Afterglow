@@ -652,13 +652,17 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     private var zoomHeldForSession = false
     private var handsAllowed = false
 
+    /// The page a session belongs to, as WebKit has it now: a page may ask long before it has
+    /// finished loading, when the tab still shows the address of the one before.
+    private var sessionPage: (url: URL?, title: String) { (current?.webView.url ?? current?.url, current?.webView.title ?? "") }
+
     /// A page asked for a session. It waits (a held request has no time limit) while the wearer
     /// says whether it may have their hands, unless the site already has an answer.
     private func sessionRequested(ar: Bool) {
         run(WebBridge.sessionHold)
         // Without Plus a week holds three different experiences. The page is told no, as when a wearer
         // declines, and goes on as it was; the window that opens can swap one of the three for it.
-        guard plus.mayStartExperience(at: current?.url, title: current?.title ?? "", isPrivate: current?.isPrivate == true) else {
+        guard plus.mayStartExperience(at: sessionPage.url, title: sessionPage.title, isPrivate: current?.isPrivate == true) else {
             run(WebBridge.sessionRefuse)
             let now = CACurrentMediaTime()
             // A page that asks again and again doesn't bring the window back each time.
@@ -666,7 +670,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             lastRefusal = now
             return
         }
-        let host = current?.url?.host ?? String(localized: "This page")
+        let host = sessionPage.url?.host ?? String(localized: "This page")
         switch current?.isPrivate == true ? HandAccess.ask : HandAccess.policy(for: host) {
         case .always: handsAllowed = true; startPreparedSession(ar: ar)
         case .never: handsAllowed = false; startPreparedSession(ar: ar)
@@ -703,12 +707,12 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     private func beginSession(ar: Bool) {
         guard !isImmersive else { return }
         // A page can say it started without having asked; the week's limit holds all the same.
-        guard plus.mayStartExperience(at: current?.url, title: current?.title ?? "", isPrivate: current?.isPrivate == true) else {
+        guard plus.mayStartExperience(at: sessionPage.url, title: sessionPage.title, isPrivate: current?.isPrivate == true) else {
             run(WebBridge.endSession)
             onLocked?(.unlimitedExperiences)
             return
         }
-        plus.countExperience(at: current?.url, title: current?.title ?? "", isPrivate: current?.isPrivate == true)
+        plus.countExperience(at: sessionPage.url, title: sessionPage.title, isPrivate: current?.isPrivate == true)
         isAR = ar
         sessionEyeHeight = nil
         lastPlanesSent = 0
@@ -975,6 +979,8 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
 
     private func noteVisit(_ tab: WebTab) {
         guard !tab.isPrivate, let url = tab.url?.absoluteString, url.hasPrefix("http") else { return }
+        // Written down once it has its name, or has loaded without one.
+        guard !tab.title.isEmpty || !tab.webView.isLoading else { return }
         if let last = state.history.first, last.url == url, Date().timeIntervalSince(last.date) < 60 { return }
         BrowserStore.visited(BrowserRecord(url: url, title: tab.title), in: &state)
         persistSoon()
