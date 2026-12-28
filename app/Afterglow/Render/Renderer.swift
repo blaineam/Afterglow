@@ -51,9 +51,9 @@ final class Renderer {
     private let controllers = Controllers()
     private let watch = WatchReceiver()
     private(set) var windows: WindowManager?
-    private var home: HomeMenu?
-    private var settingsWindow: SettingsWindow?
-    private var plusWindow: PlusWindow?
+    private(set) var home: HomeMenu?
+    private(set) var settingsWindow: SettingsWindow?
+    private(set) var plusWindow: PlusWindow?
     /// Gravity along the phone's long side, for telling when it is held upright, out of the viewer.
     private var phoneGravity: Double?
     /// Hand-trace recording: the switch, the badge and the label inputs (nil with hands off).
@@ -571,13 +571,20 @@ final class Renderer {
     }
 
     private var lastHead = matrix_identity_float4x4
+    private lazy var script = settings.actions
     private var actionIndex = 0
     private var actionWaitUntil: Double = 0
 
+    #if DEBUG
+    /// Runs a script now, in the same steps as the `actions` launch option (the tour in the app's tests).
+    func play(_ steps: [String]) { script = steps; actionIndex = 0; actionWaitUntil = 0 }
+    var scriptDone: Bool { actionIndex >= script.count && CACurrentMediaTime() >= actionWaitUntil && shotName == nil }
+    #endif
+
     /// Runs the next step of the `actions` script when its time has come (the Simulator harness).
     private func runActions(now: Double) {
-        guard actionIndex < settings.actions.count, now >= actionWaitUntil else { return }
-        let step = settings.actions[actionIndex]
+        guard actionIndex < script.count, now >= actionWaitUntil else { return }
+        let step = script[actionIndex]
         actionIndex += 1
         let parts = step.split(separator: " ", maxSplits: 1).map(String.init)
         let verb = parts.first ?? ""

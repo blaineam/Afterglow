@@ -27,7 +27,7 @@ export function launch(name = process.env.BROWSER || 'webkit') {
 
 export async function openPage(browser, { settings = {}, answer = 'ready', scale = 50 } = {}) {
     // Half the phone's pixels: software rendering, and nothing here measures sharpness.
-    const context = await browser.newContext({ userAgent, viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: false });
+    const context = await browser.newContext({ userAgent: process.env.AGENT || userAgent, viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: false });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message ?? e).slice(0, 300)));

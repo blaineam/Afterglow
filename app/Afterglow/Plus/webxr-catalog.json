@@ -4,6 +4,7 @@
  "categories": [
   "Places",
   "Games",
+  "Science",
   "Art and music",
   "Your room",
   "Hands"
@@ -28,6 +29,30 @@
     "pt-BR": "Fique no meio de uma revoada de estorninhos ou deixe borboletas pousarem na sua mão.",
     "zh-Hans": "置身椋鸟群中，或让蝴蝶停在你的手上。"
    }
+  },
+  {
+   "id": "blue-hollow",
+   "title": "Blue Hollow",
+   "author": "ironhacker",
+   "url": "https://ironhacker.github.io/blue-hollow/",
+   "kind": "vr",
+   "category": "Places",
+   "input": "pinch",
+   "summary": "Swim through flooded caves and out to a sunlit coral reef.",
+   "summaries": {
+    "de": "Schwimm durch geflutete Höhlen hinaus zu einem sonnigen Korallenriff.",
+    "es": "Nada por cuevas inundadas hasta un arrecife de coral lleno de luz.",
+    "fr": "Nagez dans des grottes inondées jusqu'à un récif corallien ensoleillé.",
+    "it": "Nuota tra grotte sommerse fino a una barriera corallina baciata dal sole.",
+    "ja": "水没した洞窟を泳ぎ抜け、陽の差すサンゴ礁へ。",
+    "ko": "물에 잠긴 동굴을 헤엄쳐 햇살 가득한 산호초로 나아가세요.",
+    "pt-BR": "Nade por cavernas alagadas até um recife de coral ensolarado.",
+    "zh-Hans": "游过水下洞穴，来到阳光照耀的珊瑚礁。"
+   },
+   "cautions": [
+    "motion",
+    "heavy"
+   ]
   },
   {
    "id": "panorama-with-depth",
@@ -71,6 +96,26 @@
    "cautions": [
     "motion"
    ]
+  },
+  {
+   "id": "wemiller-xr",
+   "title": "Tonight's Sky",
+   "author": "Blaine Miller",
+   "url": "https://wemiller.com/xr/",
+   "kind": "vr",
+   "category": "Places",
+   "input": "gaze",
+   "summary": "Stand under tonight's real sky, with photographs and panoramas to step into.",
+   "summaries": {
+    "de": "Steh unter dem echten Himmel von heute Nacht, mit Fotos und Panoramen zum Eintauchen.",
+    "es": "Ponte bajo el cielo real de esta noche, con fotos y panoramas en los que entrar.",
+    "fr": "Tenez-vous sous le vrai ciel de ce soir, avec des photos et panoramas où entrer.",
+    "it": "Resta sotto il vero cielo di stanotte, con foto e panorami in cui entrare.",
+    "ja": "今夜の本物の星空の下で、写真やパノラマの中に入れます。",
+    "ko": "오늘 밤의 실제 하늘 아래에서 사진과 파노라마 속으로 들어가 보세요.",
+    "pt-BR": "Fique sob o céu real desta noite, com fotos e panoramas para entrar.",
+    "zh-Hans": "站在今夜真实的星空下，走进照片与全景。"
+   }
   },
   {
    "id": "palmlight",
@@ -194,6 +239,49 @@
     "pt-BR": "Pegue um dardo, mire e jogue no alvo da sua parede.",
     "zh-Hans": "捏起飞镖，瞄准墙上的镖靶投出。"
    }
+  },
+  {
+   "id": "planets-by-earth",
+   "title": "Planets by Earth",
+   "author": "Kodub",
+   "url": "https://app-planetsbyearth.kodub.com/1.00.1/",
+   "kind": "vr",
+   "category": "Science",
+   "input": "look",
+   "summary": "See the night sky with other planets hanging where the Moon should be.",
+   "summaries": {
+    "de": "Sieh den Nachthimmel mit anderen Planeten an der Stelle des Mondes.",
+    "es": "Mira el cielo nocturno con otros planetas en el lugar de la Luna.",
+    "fr": "Admirez le ciel nocturne avec d'autres planètes à la place de la Lune.",
+    "it": "Guarda il cielo notturno con altri pianeti al posto della Luna.",
+    "ja": "月の代わりにほかの惑星が浮かぶ夜空を見上げます。",
+    "ko": "달 대신 다른 행성이 떠 있는 밤하늘을 올려다보세요.",
+    "pt-BR": "Veja o céu noturno com outros planetas no lugar da Lua.",
+    "zh-Hans": "仰望夜空，看其他行星出现在月亮的位置。"
+   }
+  },
+  {
+   "id": "lap-planet",
+   "title": "Lap Planet",
+   "author": "Zach Wennstedt",
+   "url": "https://playlapplanet.com/",
+   "kind": "both",
+   "category": "Science",
+   "input": "pinch",
+   "summary": "Hold a small Earth, spin it, and step down to eleven places.",
+   "summaries": {
+    "de": "Halt eine kleine Erde, dreh sie und besuch elf Orte.",
+    "es": "Sostén una pequeña Tierra, hazla girar y baja a once lugares.",
+    "fr": "Tenez une petite Terre, faites-la tourner et descendez vers onze lieux.",
+    "it": "Tieni in mano una piccola Terra, falla girare e scendi in undici luoghi.",
+    "ja": "小さな地球を手に取り、回して、11の場所に降り立ちます。",
+    "ko": "작은 지구를 들고 돌리다가 열한 곳으로 내려가 보세요.",
+    "pt-BR": "Segure uma pequena Terra, gire-a e desça em onze lugares.",
+    "zh-Hans": "手捧小小地球，转动它，降落到十一个地点。"
+   },
+   "cautions": [
+    "flashing"
+   ]
   },
   {
    "id": "finger-paint-vr",
@@ -338,6 +426,26 @@
    }
   },
   {
+   "id": "dog-daycare",
+   "title": "Dog Daycare",
+   "author": "Morten Haulik",
+   "url": "https://www.nxtwebxr.com/mofu/",
+   "kind": "ar",
+   "category": "Your room",
+   "input": "pinch",
+   "summary": "Brush, feed and play with five dogs at a quiet cafe table.",
+   "summaries": {
+    "de": "Bürste, füttere und bespaß fünf Hunde an einem ruhigen Cafétisch.",
+    "es": "Cepilla, alimenta y juega con cinco perros en una mesa tranquila de cafetería.",
+    "fr": "Brossez, nourrissez et amusez cinq chiens à une table de café paisible.",
+    "it": "Spazzola, nutri e gioca con cinque cani a un tranquillo tavolino di un bar.",
+    "ja": "静かなカフェのテーブルで、5匹の犬をブラッシングしたり遊んだり。",
+    "ko": "조용한 카페 테이블에서 강아지 다섯 마리를 돌보며 놀아 주세요.",
+    "pt-BR": "Escove, alimente e brinque com cinco cães em uma mesa de café tranquila.",
+    "zh-Hans": "在安静的咖啡桌旁，给五只小狗梳毛、喂食、陪它们玩。"
+   }
+  },
+  {
    "id": "shadow-zoo",
    "title": "Shadow Zoo",
    "author": "Ankit Hemant Lade",
@@ -395,6 +503,26 @@
     "ko": "탭해서 방 안에 알록달록한 원뿔을 놓아 보세요. AR 첫 체험에 좋습니다.",
     "pt-BR": "Toque para espalhar cones coloridos pela sala. Bom para começar na RA.",
     "zh-Hans": "轻点即可在房间里放置彩色圆锥，适合初次体验 AR。"
+   }
+  },
+  {
+   "id": "ten-hand-tricks",
+   "title": "XR Hand Interactions",
+   "author": "DreamAwakeLabs",
+   "url": "https://webxrhandinteractionsdemo.vercel.app/",
+   "kind": "both",
+   "category": "Hands",
+   "input": "pinch",
+   "summary": "Ten small demos: throw a snowball, flick a puck, snap up a flame.",
+   "summaries": {
+    "de": "Zehn kleine Demos: Schneeball werfen, Puck schnippen, Flamme schnipsen.",
+    "es": "Diez pequeñas demos: lanza una bola de nieve, golpea un disco, enciende una llama.",
+    "fr": "Dix petites démos : lancez une boule de neige, un palet, faites jaillir une flamme.",
+    "it": "Dieci piccole demo: lancia una palla di neve, colpisci un disco, accendi una fiamma.",
+    "ja": "雪玉を投げる、パックをはじく、指を鳴らして炎を出すなど、10の小さなデモ。",
+    "ko": "눈덩이 던지기, 퍽 튕기기, 불꽃 피우기 등 작은 데모 열 가지.",
+    "pt-BR": "Dez pequenas demos: jogue uma bola de neve, lance um disco, acenda uma chama.",
+    "zh-Hans": "十个小演示：扔雪球、弹冰球、打响指点燃火焰。"
    }
   },
   {

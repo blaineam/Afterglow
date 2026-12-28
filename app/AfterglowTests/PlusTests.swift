@@ -204,13 +204,13 @@ final class PlusTests: XCTestCase {
         XCTAssertEqual(PlacesApp.needs("lib:1"), .ownPlaces)
         XCTAssertNil(PlacesApp.needs("room"))
         _ = places.press("pano:" + free[0].path)
-        XCTAssertEqual(places.choice, .panorama(free[0]))
+        XCTAssertEqual(places.choice, .panorama(URL(fileURLWithPath: free[0].path)))
         places.generate(prompt: "a lake")
         XCTAssertFalse(places.generating)
         XCTAssertEqual(asked.last, .ownPlaces)
         places.allows = { _ in true }
         _ = places.press("pano:" + locked.path)
-        XCTAssertEqual(places.choice, .panorama(locked))
+        XCTAssertEqual(places.choice, .panorama(URL(fileURLWithPath: locked.path)))
     }
 
     // MARK: The bundles

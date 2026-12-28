@@ -28,7 +28,7 @@ final class Plus: ObservableObject {
 
     private let defaults: UserDefaults
     /// Forces Plus on or off, for the test scripts and tests (`plus 1` or `plus 0`); nil asks the App Store.
-    private let forced: Bool?
+    private var forced: Bool?
     private let suite: SuiteLink?
     private var updates: Task<Void, Never>?
     private let clock: () -> Date
@@ -58,6 +58,19 @@ final class Plus: ObservableObject {
     static let settledKey = "plus.settled"
 
     var isPaid: Bool { forced ?? standing.paid }
+
+    #if DEBUG
+    /// For the tests that drive the running app: Plus on, off, or as the App Store says, with an empty week.
+    func pretend(_ paid: Bool?) {
+        objectWillChange.send()
+        forced = paid
+        allowance = ExperienceAllowance()
+        allowance.save(to: defaults)
+        waitingExperience = nil
+        handoff.cancel()
+        plansShown = false
+    }
+    #endif
 
     /// Whether the wearer has a feature. Cheap: ask it where the feature starts.
     func allows(_ feature: PlusFeature) -> Bool {

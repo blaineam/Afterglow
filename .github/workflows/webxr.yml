@@ -9,6 +9,14 @@ on:
         description: "Catalog ids to open, with spaces between them (all when empty)"
         required: false
         default: ""
+      catalog:
+        description: "Another list of pages to open, by its path from Tools/webxr"
+        required: false
+        default: ""
+      agent:
+        description: "Another browser's name to give, for finding out why a page hides its button"
+        required: false
+        default: ""
   push:
     paths:
       - "app/Afterglow/Browser/web/**"
@@ -22,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: webxr-${{ github.ref }}
+  group: webxr-${{ github.ref }}-${{ inputs.only }}
   cancel-in-progress: true
 
 jobs:
@@ -62,9 +70,11 @@ jobs:
       - name: Install Playwright
         run: npm ci && npx playwright install webkit
       - name: Open every experience
-        run: node check-catalog.mjs candidates.json catalog-check $ONLY
+        run: node check-catalog.mjs "${CATALOG:-../../app/Afterglow/Plus/webxr-catalog.json}" catalog-check $ONLY
         env:
           ONLY: ${{ inputs.only }}
+          CATALOG: ${{ inputs.catalog }}
+          AGENT: ${{ inputs.agent }}
           PICTURES: "1"
           PART: ${{ matrix.part }}/3
       - name: Keep the pictures

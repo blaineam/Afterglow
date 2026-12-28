@@ -98,6 +98,9 @@ targets:
       # StoreKit's test store for PlusStoreTests.
       - path: AfterglowTests/Plus.storekit
         buildPhase: resources
+      # The WebXR page the browser's tests draw, for the tour's session in the real browser.
+      - path: ../Tools/webxr/pages/scene.html
+        buildPhase: resources
     dependencies:
       - target: Afterglow
       - package: AfterglowTrackingCore
