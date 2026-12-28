@@ -92,7 +92,7 @@ impl Host {
 
     fn say(&self, text: String) {
         if !self.quiet {
-            println!("{text}");
+            crate::say(&text);
         }
     }
 

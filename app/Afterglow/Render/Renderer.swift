@@ -1,3 +1,4 @@
+import AfterglowStream
 import AfterglowPoseSeam
 import AfterglowTrackingCore
 @preconcurrency import Metal
@@ -59,6 +60,7 @@ final class Renderer {
     private var trackerRecordPill: TrackerRecordPill?
     private let recordingSender = TrackerRecordingSender()
     private var music: MusicApp?
+    private var stream: StreamApp?
     private(set) var lock: AppLock?
     private var pinchHeldFrames = 0
     private var promptingForPlace = false
@@ -364,6 +366,7 @@ final class Renderer {
         case .places: aspect = 1600.0 / 900.0
         case .settings: aspect = SettingsWindow.aspect
         case .music: aspect = 1400.0 / 760.0
+        case .computer: aspect = 16.0 / 9.0
         case .home: aspect = 1600.0 / 900.0
         }
         // Music is a small remote, not a wall (owner, 2026-11-08: still giant).
@@ -423,6 +426,11 @@ final class Renderer {
         case .music:
             if music == nil { music = MusicApp(device: device) }
             games?.music = music
+        case .computer:
+            if stream == nil {
+                stream = StreamApp(device: device, controllers: controllers)
+                windows.enlarge(window, by: StreamApp.scale, from: lastHead)
+            }
         case .settings, .home, .gameControls:
             break
         }
@@ -436,6 +444,7 @@ final class Renderer {
         case .games: games = nil; gridColor = SIMD4(0, 0, 0, 0)
         case .places: places = nil
         case .music: music = nil
+        case .computer: stream?.close(); stream = nil
         case .settings, .home: break
         case .gameControls: games?.press("stop")   // closing a game's controls ends the game
         }
@@ -454,8 +463,8 @@ final class Renderer {
 
     var isPromptingForPlace: Bool { promptingForPlace }
     func endPlacePrompt() { promptingForPlace = false }
-    func appBackgrounded() { lock?.backgrounded(); handRecording?.appBackgrounded() }
-    func appForegrounded() { lock?.foregrounded() }
+    func appBackgrounded() { stream?.background(); lock?.backgrounded(); handRecording?.appBackgrounded() }
+    func appForegrounded() { lock?.foregrounded(); stream?.foreground() }
 
     /// Settings > Share traces: the system share sheet with every hand trace on the phone (AirDrop, Files, Mail). Nothing leaves the
     /// phone unless the owner picks where here; the app itself never uploads. The sheet shows on the phone's screen, so take the
@@ -580,6 +589,7 @@ final class Renderer {
             else if let home, windows?.window(.home)?.minimized == false, home.panel.buttons.contains(where: { $0.id == argument }) { if home.press(argument) { windows?.close(.home) } }
             else if let settingsWindow, windows?.window(.settings)?.minimized == false, settingsWindow.panel.buttons.contains(where: { $0.id == argument }) { settingsWindow.press(argument) }
             else if let music, music.panel.buttons.contains(where: { $0.id == argument }) { music.press(argument) }
+            else if let stream, (stream.isPlaying ? stream.controls : stream.panel).buttons.contains(where: { $0.id == argument }) { stream.press(argument) }
             else if let lock, lock.locked, lock.panel.buttons.contains(where: { $0.id == argument }) { lock.press(argument) }
             else if argument.hasPrefix("win:"), let windows {
                 // win:<kind>:<button>
@@ -608,6 +618,10 @@ final class Renderer {
             if argument == "off" { fakeHand = nil }
             else if argument == "punch" { fakeHand = (fakeHand?.pinched ?? false, now + 0.2) }
             else { fakeHand = (argument == "1", 0) }
+        case "computer":
+            // computer <code>: pairs as if the camera had read the code off the computer's screen.
+            launch(WindowKind.computer)
+            if let i = Invitation(argument) { stream?.accept(i) } else { log("[Actions] not a computer's code") }
         case "open": if let kind = WindowKind(rawValue: argument) { launch(kind) }
         case "dock": placeDock(lastHead); toolbar?.showDock(time: CACurrentMediaTime())
         case "lock": lock?.lock(reason: "the script")
@@ -1105,6 +1119,8 @@ final class Renderer {
                     if let music { music.panel.pane = w.pane }
                 case .home:
                     if let home { home.panel.pane = w.pane }
+                case .computer:
+                    stream?.place(w.pane)
                 }
                 // A media viewer with its controls hidden hides its bar too.
                 let barHidden = (w.kind == .media || w.kind == .files) && (media?.controlsHidden ?? false) && media?.screen == .viewing
@@ -1135,6 +1151,34 @@ final class Renderer {
                 if select, hit != nil, let id = music.panel.hovered { music.press(id); select = false }
                 music.render()
                 if let t = music.panel.texture { toolbarQuads.append((t, 22)) }
+            }
+            if windows.window(.computer)?.minimized == false, let stream {
+                if stream.isPlaying, stream.typing, let keyboard {
+                    keyboard.panel.pane.right = stream.controls.pane.right
+                    keyboard.panel.pane.widthMeters = stream.controls.pane.widthMeters
+                    let hung = stream.controls.pane.hanging(height: keyboard.panel.pane.heightMeters)
+                    keyboard.panel.pane.up = hung.up
+                    keyboard.panel.pane.centre = hung.centre
+                    let keyHit = keyboard.panel.pane.hit(origin: origin, direction: forward)
+                    _ = keyboard.panel.hover(keyHit?.uv)
+                    if select, keyHit != nil, let id = keyboard.panel.hovered {
+                        switch keyboard.press(id) {
+                        case .text(let t): stream.type(t)
+                        case .key(let k): stream.key(k)
+                        case .mic, .none: break
+                        }
+                        select = false
+                    }
+                    keyboard.setField(before: "", after: "")
+                    keyboard.render()
+                    if let t = keyboard.panel.texture { toolbarQuads.append((t, 2)) }
+                }
+                if stream.frame(origin: origin, forward: forward, select: select, time: t2) { select = false }
+                if stream.isPlaying {
+                    // Behind everything else: it hangs farther away than any other window.
+                    if let t = stream.picture() { toolbarQuads.insert((t, 33), at: 0) }
+                    if !stream.controlsHidden, let t = stream.controls.texture { toolbarQuads.append((t, 32)) }
+                } else if let t = stream.panel.texture { toolbarQuads.append((t, 34)) }
             }
             // A prompt for a generated place: the keyboard types it, Go sends it.
             if promptingForPlace, let keyboard, let places {
@@ -1492,6 +1536,9 @@ final class Renderer {
             vertices += handRecording?.badge.pane.quad ?? BrowserWindow().quad  // 29
             vertices += trackerBadge?.panel.pane.quad ?? BrowserWindow().quad  // 30
             vertices += trackerRecordPill?.panel.pane.quad ?? BrowserWindow().quad  // 31
+            vertices += stream?.controls.pane.quad ?? BrowserWindow().quad  // 32
+            vertices += stream?.pane.quad ?? BrowserWindow().quad           // 33
+            vertices += stream?.panel.pane.quad ?? BrowserWindow().quad     // 34
             while quadBuffers.count < 3 { quadBuffers.append(device.makeBuffer(length: 65536, options: .storageModeShared)!) }
             quadBufferIndex = (quadBufferIndex + 1) % quadBuffers.count
             let buffer = quadBuffers[quadBufferIndex]

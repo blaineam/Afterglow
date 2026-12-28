@@ -164,6 +164,7 @@ final class Toolbar {
             switch kind {
             case .browser: icon = "safari.fill"; case .media: icon = "photo.on.rectangle.angled"; case .files: icon = "folder.fill"; case .games: icon = "gamecontroller.fill"
             case .places: icon = "mountain.2.fill"; case .music: icon = "music.note"; case .settings: icon = "gearshape.fill"; case .home: icon = "square.grid.2x2.fill"; case .gameControls: icon = "slider.horizontal.3"
+            case .computer: icon = "desktopcomputer"
             }
             trayButtons.append(.init(id: "win:\(kind.rawValue)", rect: CGRect(x: tx, y: 0.1, width: chipWidth, height: 0.8), label: kind.title, wide: true, icon: icon, style: .pill, accent: true))
             tx += chipWidth + 0.01

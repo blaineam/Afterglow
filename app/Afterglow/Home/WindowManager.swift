@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The kinds of window the app opens; each app is one, and several can be open at once.
 enum WindowKind: String, CaseIterable, Sendable {
-    case home, browser, media, files, games, places, settings, music, gameControls
+    case home, browser, media, files, games, places, settings, music, gameControls, computer
     var title: String {
         switch self {
         case .home: return "Afterglow"
@@ -16,6 +16,7 @@ enum WindowKind: String, CaseIterable, Sendable {
         case .settings: return String(localized: "Settings")
         case .music: return String(localized: "Music")
         case .gameControls: return String(localized: "Controls")
+        case .computer: return String(localized: "Computer")
         }
     }
     var icon: String {
@@ -29,6 +30,7 @@ enum WindowKind: String, CaseIterable, Sendable {
         case .settings: return "⚙"
         case .music: return "🎵"
         case .gameControls: return "🎛"
+        case .computer: return "🖥"
         }
     }
 }
@@ -50,6 +52,9 @@ final class AppWindow {
     /// Extra room above the pane for the app's own bar (the browser's tabs and address).
     var barGap: Float = 0.015
     static let widths: [Float] = [1.3, 1.8, 2.4, 3.2]
+    /// How much farther away and wider than an ordinary window: a computer's screen hangs like a
+    /// cinema's, three times as far, where the eyes rest.
+    var scale: Float = 1
 
     init(kind: WindowKind, device: MTLDevice, aspect: Float) {
         self.kind = kind
@@ -157,6 +162,17 @@ final class WindowManager {
         return w
     }
 
+    /// Moves a window that has just opened out to `scale` times its distance, as much larger.
+    func enlarge(_ w: AppWindow, by scale: Float, from head: simd_float4x4) {
+        let position = head.columns.3.xyz
+        w.pane.centre = position + (w.pane.centre - position) * (scale / w.scale)
+        w.pane.widthMeters *= scale / w.scale
+        w.barGap *= scale / w.scale
+        w.grabDistance *= scale / w.scale
+        w.scale = scale
+        w.placeBar()
+    }
+
     /// Hangs every open window again in an arc round where the head looks now, in the order they
     /// were in, left to right. A switch between 6DoF and 3DoF (or a fresh world-tracking start)
     /// changes the tracker's frame, which left windows sideways or behind (owner, 2026-11-08).
@@ -175,7 +191,7 @@ final class WindowManager {
         let aheadYaw = atan2(f.x, -f.z)
         let distance: Float = 1.4
         let gap: Float = 0.06
-        let arcs = order.map { atan(open[$0].pane.widthMeters / 2 / distance) }
+        let arcs = order.map { atan(open[$0].pane.widthMeters / open[$0].scale / 2 / distance) }
         let total = arcs.reduce(0) { $0 + 2 * $1 } + gap * Float(max(order.count - 1, 0))
         var yaw = aheadYaw - total / 2
         for (k, i) in order.enumerated() {
@@ -183,7 +199,7 @@ final class WindowManager {
             yaw += arcs[k]
             let forward = SIMD3(sin(yaw), 0, -cos(yaw))
             let lift: Float = w.kind == .gameControls ? -0.3 : Self.lift - w.barGap / 2
-            w.pane.centre = position + forward * distance + SIMD3(0, lift, 0)
+            w.pane.centre = position + (forward * distance + SIMD3(0, lift, 0)) * w.scale
             w.pane.right = simd_normalize(simd_cross(forward, SIMD3(0, 1, 0)))
             w.pane.up = SIMD3(0, 1, 0)
             w.moving = false
@@ -212,7 +228,7 @@ final class WindowManager {
         switch id {
         case "close": close(w.kind)
         case "minimize": w.minimized = true
-        case "larger": w.sizeIndex = (w.sizeIndex + 1) % AppWindow.widths.count; w.pane.widthMeters = AppWindow.widths[w.sizeIndex]
+        case "larger": w.sizeIndex = (w.sizeIndex + 1) % AppWindow.widths.count; w.pane.widthMeters = AppWindow.widths[w.sizeIndex] * w.scale
         case "move": w.moving.toggle()
         default: break
         }
@@ -283,13 +299,16 @@ final class HomeMenu {
         openKinds = open
         var b: [ScenePanel.Button] = []
         let apps: [(WindowKind, String)] = [(.browser, "safari.fill"), (.media, "photo.on.rectangle.angled"), (.files, "folder.fill"), (.games, "gamecontroller.fill"),
-                                            (.places, "mountain.2.fill"), (.music, "music.note"), (.settings, "gearshape.fill")]
+                                            (.places, "mountain.2.fill"), (.music, "music.note"), (.computer, "desktopcomputer"), (.settings, "gearshape.fill")]
+        // Two rows, the lock last.
+        let columns = (apps.count + 2) / 2
+        let step = 0.95 / CGFloat(columns)
         for (i, (app, icon)) in apps.enumerated() {
-            let col = i % 4, row = i / 4
-            b.append(.init(id: "app:\(app.rawValue)", rect: CGRect(x: 0.03 + CGFloat(col) * 0.2375, y: 0.06 + CGFloat(row) * 0.47, width: 0.2275, height: 0.44),
+            let col = i % columns, row = i / columns
+            b.append(.init(id: "app:\(app.rawValue)", rect: CGRect(x: 0.03 + CGFloat(col) * step, y: 0.06 + CGFloat(row) * 0.47, width: step - 0.01, height: 0.44),
                            label: app.title, wide: true, icon: icon, style: .tile, accent: open.contains(app)))
         }
-        b.append(.init(id: "lock", rect: CGRect(x: 0.03 + 3 * 0.2375, y: 0.53, width: 0.2275, height: 0.44), label: String(localized: "Lock"), wide: true, icon: "lock.fill", style: .tile))
+        b.append(.init(id: "lock", rect: CGRect(x: 0.03 + CGFloat(columns - 1) * step, y: 0.53, width: step - 0.01, height: 0.44), label: String(localized: "Lock"), wide: true, icon: "lock.fill", style: .tile))
         panel.set(buttons: b, version: "home|\(open.map(\.rawValue).joined())")
     }
 

@@ -61,6 +61,7 @@ jobs:
         run: STREAMER="$GITHUB_WORKSPACE/streamer/target/release/afterglow-streamer" swift test 2>&1 | tail -60
       # What a hosted machine's screen gives says little about a real one, so this only reports.
       - name: This machine's own screen
+        if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 4
         run: |

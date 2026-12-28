@@ -119,6 +119,65 @@
         }
       }
     },
+    "NSLocalNetworkUsageDescription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afterglow verbindet sich in diesem Netzwerk mit deinem eigenen Computer, um dessen Bildschirm im Viewer zu zeigen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afterglow se conecta a tu propio ordenador en esta red para mostrar su pantalla en el visor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afterglow se connecte à votre propre ordinateur sur ce réseau pour afficher son écran dans le casque."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afterglow si collega al tuo computer su questa rete per mostrarne lo schermo nel visore."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afterglowは、このネットワーク上のご自分のコンピュータに接続し、その画面をビューアに表示します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afterglow는 이 네트워크에 있는 사용자의 컴퓨터에 연결하여 그 화면을 뷰어에 보여 줍니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Afterglow se conecta ao seu próprio computador nesta rede para mostrar a tela dele no visor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afterglow 会连接此网络上你自己的电脑，在头显中显示其屏幕。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afterglow connects to your own computer on this network to show its screen in the viewer."
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
     "NSMicrophoneUsageDescription": {
       "extractionState": "manual",
       "localizations": {

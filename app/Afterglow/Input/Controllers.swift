@@ -1,3 +1,4 @@
+import AfterglowStream
 import GameController
 import simd
 
@@ -28,6 +29,31 @@ final class Controllers: @unchecked Sendable {
         set { lock.lock(); labelHandler = newValue; lock.unlock() }
     }
     private var labelHandler: (@Sendable () -> Void)?
+    /// While the controllers play a computer's games (`StreamApp`), every state goes here and none of
+    /// it presses anything in Afterglow. Called on the main thread.
+    var away: (@Sendable (Int, PadState) -> Void)? {
+        get { lock.withLock { awayHandler } }
+        set {
+            let old = lock.withLock { () -> (@Sendable (Int, PadState) -> Void)? in
+                defer { awayHandler = newValue; state.stick = .zero; state.rightStick = .zero; state.trigger = false }
+                return awayHandler
+            }
+            let pads = GCController.controllers()
+            for (i, pad) in pads.enumerated() {
+                // Home, Start and Select reach the game instead of iOS, and iOS again afterwards.
+                for button in [pad.extendedGamepad?.buttonHome, pad.extendedGamepad?.buttonOptions, pad.extendedGamepad?.buttonMenu] {
+                    button?.preferredSystemGestureState = newValue == nil ? .enabled : .disabled
+                }
+                if let g = pad.extendedGamepad { newValue?(i, PadState(g)) }
+                // Let go of whatever was held there.
+                if newValue == nil { old?(i, PadState()) }
+            }
+        }
+    }
+    private var awayHandler: (@Sendable (Int, PadState) -> Void)?
+    private var lastHeld: PadState?
+    /// The controller last touched, whole, whoever it belongs to.
+    var held: PadState? { lock.withLock { lastHeld } }
     private var observers: [NSObjectProtocol] = []
 
     func start() {
@@ -36,6 +62,12 @@ final class Controllers: @unchecked Sendable {
         })
         observers.append(NotificationCenter.default.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
             guard let self else { return }
+            // The computer unplugs the last one: iOS numbers those that are left again from the first.
+            if let away = self.away {
+                var gone = PadState()
+                gone.connected = false
+                away(min(GCController.controllers().filter { $0 !== note.object as? GCController }.count, 3), gone)
+            }
             self.lock.lock()
             self.state.connected = max(0, self.state.connected - 1)
             self.state.names.removeAll { $0 == (note.object as? GCController)?.vendorName }
@@ -65,8 +97,14 @@ final class Controllers: @unchecked Sendable {
             }
         }
         guard let gamepad = pad.extendedGamepad else { return }
-        gamepad.valueChangedHandler = { [weak self] g, _ in
+        gamepad.valueChangedHandler = { [weak self, weak pad] g, _ in
             guard let self else { return }
+            let whole = PadState(g)
+            self.lock.withLock { self.lastHeld = whole }
+            if let away = self.away {
+                if let pad, let i = GCController.controllers().firstIndex(where: { $0 === pad }) { away(i, whole) }
+                return
+            }
             self.lock.lock()
             self.state.stick = SIMD2(g.leftThumbstick.xAxis.value, g.leftThumbstick.yAxis.value)
             self.state.rightStick = SIMD2(g.rightThumbstick.xAxis.value, g.rightThumbstick.yAxis.value)

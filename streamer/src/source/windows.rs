@@ -62,12 +62,12 @@ pub fn open(want: Want, to: Sender<Out>) -> std::result::Result<Box<dyn Source>,
         }
     });
     match told.recv_timeout(Duration::from_secs(20)) {
-        Ok(Ok(what)) => println!("Encoding with {what}."),
+        Ok(Ok(what)) => crate::say(&format!("Encoding with {what}.")),
         Ok(Err(e)) => return Err(e),
         Err(_) => return Err("the screen capture didn't start".into()),
     }
     let c = control.clone();
-    let sound = std::thread::spawn(move || if let Err(e) = listen(&c, &to) { println!("No sound: {}", e.message()) });
+    let sound = std::thread::spawn(move || if let Err(e) = listen(&c, &to) { crate::say(&format!("No sound: {}", e.message())) });
     Ok(Box::new(Screen { control, threads: vec![picture, sound] }))
 }
 
@@ -116,7 +116,8 @@ unsafe fn capture_inner(want: Want, control: &Control, to: &Sender<Out>, ready: 
     pool.FrameArrived(&TypedEventHandler::new(move |_, _| { let _ = tell.lock().unwrap().send(()); Ok(()) }))?;
 
     let (w, h) = super::fit(size.Width as u32, size.Height as u32, want.width, want.height);
-    let scaler = Scaler::new(&device, &context, w, h)?;
+    // A machine with no graphics card, or a virtual one, has no video processor.
+    let mut scaler = match Scaler::new(&device, &context, w, h) { Ok(s) => Shrink::Card(s), Err(_) => Shrink::Processor(Plain::new(&device, &context, w, h)) };
     let mut encoder = Encoder::new(&device, &context, w, h, want, to.clone())?;
     let _ = ready.send(Ok(encoder.name.clone()));
     session.StartCapture()?;
@@ -130,7 +131,7 @@ unsafe fn capture_inner(want: Want, control: &Control, to: &Sender<Out>, ready: 
             Ok(()) => {}
             Err(RecvTimeoutError::Timeout) => {
                 // A still screen sends nothing by itself, so the last picture goes again.
-                if any && control.key.swap(false, Relaxed) { encoder.encode(&scaler.out[slot], now_us(), true)?; }
+                if any && control.key.swap(false, Relaxed) { encoder.encode(scaler.image(slot), now_us(), true)?; }
                 continue;
             }
             Err(RecvTimeoutError::Disconnected) => break,
@@ -152,10 +153,13 @@ unsafe fn capture_inner(want: Want, control: &Control, to: &Sender<Out>, ready: 
         next = (next + least).max(now);
         let captured = now.saturating_sub(age_us(frame.SystemRelativeTime()?.Duration));
         let texture: ID3D11Texture2D = frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
-        slot = (slot + 1) % scaler.out.len();
-        scaler.run(&texture, size.Width as u32, size.Height as u32, slot)?;
+        slot = (slot + 1) % SLOTS;
+        match &mut scaler {
+            Shrink::Card(s) => s.run(&texture, size.Width as u32, size.Height as u32, slot)?,
+            Shrink::Processor(s) => s.run(&texture, size.Width as u32, size.Height as u32)?,
+        }
         any = true;
-        encoder.encode(&scaler.out[slot], captured, control.key.swap(false, Relaxed))?;
+        encoder.encode(scaler.image(slot), captured, control.key.swap(false, Relaxed))?;
     }
     let _ = session.Close();
     let _ = pool.Close();
@@ -167,6 +171,62 @@ fn age_us(then: i64) -> u64 {
     let (mut c, mut f) = (0i64, 1i64);
     unsafe { let _ = QueryPerformanceCounter(&mut c); let _ = QueryPerformanceFrequency(&mut f); }
     ((c as i128 * 10_000_000 / f as i128 - then as i128) / 10).clamp(0, 1_000_000) as u64
+}
+
+/// More pictures than an encoder holds at once.
+const SLOTS: usize = 8;
+
+enum Shrink {
+    Card(Scaler),
+    Processor(Plain),
+}
+
+#[derive(Clone, Copy)]
+enum Image<'a> {
+    Texture(&'a ID3D11Texture2D),
+    Bytes(&'a [u8]),
+}
+
+impl Shrink {
+    fn image(&self, slot: usize) -> Image<'_> {
+        match self { Shrink::Card(s) => Image::Texture(&s.out[slot]), Shrink::Processor(p) => Image::Bytes(&p.out) }
+    }
+}
+
+/// The same on the processor: slow, but it needs nothing of the graphics card.
+struct Plain {
+    device: ID3D11Device,
+    context: ID3D11DeviceContext,
+    staging: Option<(u32, u32, ID3D11Texture2D)>,
+    out: Vec<u8>,
+    w: usize,
+    h: usize,
+}
+
+impl Plain {
+    fn new(device: &ID3D11Device, context: &ID3D11DeviceContext, w: u32, h: u32) -> Plain {
+        let (w, h) = (w as usize, h as usize);
+        Plain { device: device.clone(), context: context.clone(), staging: None, out: vec![128; w * h * 3 / 2], w, h }
+    }
+
+    unsafe fn run(&mut self, from: &ID3D11Texture2D, w: u32, h: u32) -> Result<()> {
+        if self.staging.as_ref().is_none_or(|s| (s.0, s.1) != (w, h)) {
+            let mut t = None;
+            self.device.CreateTexture2D(&D3D11_TEXTURE2D_DESC {
+                Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, MiscFlags: 0,
+            }, None, Some(&mut t))?;
+            self.staging = Some((w, h, t.unwrap()));
+        }
+        let staging = &self.staging.as_ref().unwrap().2;
+        self.context.CopyResource(staging, from);
+        let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+        self.context.Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+        let pixels = std::slice::from_raw_parts(m.pData as *const u8, m.RowPitch as usize * h as usize);
+        super::nv12(pixels, m.RowPitch as usize, w as usize, h as usize, &mut self.out, self.w, self.h);
+        self.context.Unmap(staging, 0);
+        Ok(())
+    }
 }
 
 /// The screen's BGRA to the encoder's NV12 at its size, on the graphics card.
@@ -185,8 +245,7 @@ impl Scaler {
             Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_NV12, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
             Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, CPUAccessFlags: 0, MiscFlags: 0,
         };
-        // More than an encoder holds at once.
-        let out = (0..8).map(|_| { let mut t = None; device.CreateTexture2D(&description, None, Some(&mut t))?; Ok(t.unwrap()) }).collect::<Result<_>>()?;
+        let out = (0..SLOTS).map(|_| { let mut t = None; device.CreateTexture2D(&description, None, Some(&mut t))?; Ok(t.unwrap()) }).collect::<Result<_>>()?;
         Ok(Scaler { device: device.cast()?, context: context.cast()?, processor: Mutex::new(None), out, w, h })
     }
 
@@ -341,7 +400,7 @@ impl Encoder {
         if let Some(s) = &self.settings { unsafe { let _ = s.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &VARIANT::from(kbps * 1000)); } }
     }
 
-    unsafe fn encode(&mut self, image: &ID3D11Texture2D, captured: u64, key: bool) -> Result<()> {
+    unsafe fn encode(&mut self, image: Image, captured: u64, key: bool) -> Result<()> {
         if let Some(c) = &self.credit {
             let (mut n, _) = c.1.wait_timeout_while(c.0.lock().unwrap(), Duration::from_millis(100), |n| n.0 == 0 && !n.1).unwrap();
             if n.1 { return Err(windows::core::Error::new(MF_E_SHUTDOWN, "the video encoder stopped")) }
@@ -354,9 +413,18 @@ impl Encoder {
         let sample = MFCreateSample()?;
         sample.SetSampleTime(self.last)?;
         sample.SetSampleDuration(10_000_000 / 60)?;
-        match &self.copy {
-            None => sample.AddBuffer(&MFCreateDXGISurfaceBuffer(&ID3D11Texture2D::IID, image, 0, false)?)?,
-            Some((context, staging)) => {
+        match (image, &self.copy) {
+            (Image::Texture(t), None) => sample.AddBuffer(&MFCreateDXGISurfaceBuffer(&ID3D11Texture2D::IID, t, 0, false)?)?,
+            (Image::Bytes(b), _) => {
+                let buffer = MFCreateMemoryBuffer(b.len() as u32)?;
+                let mut to = std::ptr::null_mut();
+                buffer.Lock(&mut to, None, None)?;
+                std::ptr::copy_nonoverlapping(b.as_ptr(), to, b.len());
+                buffer.Unlock()?;
+                buffer.SetCurrentLength(b.len() as u32)?;
+                sample.AddBuffer(&buffer)?;
+            }
+            (Image::Texture(image), Some((context, staging))) => {
                 context.CopyResource(staging, image);
                 let (w, h) = (self.w as usize, self.h as usize);
                 let buffer = MFCreateMemoryBuffer((w * h * 3 / 2) as u32)?;

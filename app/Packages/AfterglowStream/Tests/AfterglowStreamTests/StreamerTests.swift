@@ -7,6 +7,7 @@ import XCTest
 /// with the test picture (`cargo build --release --features software-encoder`).
 final class StreamerTests: XCTestCase {
     private var process: Process?
+    private var output: Pipe?
     private var folder = URL.temporaryDirectory
 
     /// Starts the streamer and reads its pairing code.
@@ -20,6 +21,7 @@ final class StreamerTests: XCTestCase {
         p.standardInput = Pipe()
         try p.run()
         process = p
+        output = out
         var text = ""
         while true {
             let d = out.fileHandleForReading.availableData
@@ -87,6 +89,7 @@ final class StreamerTests: XCTestCase {
             let s = watch(i, key: phone, secret: secret, wish: wish, seconds: 5)
             let ages = s.pictures.dropFirst(60).map(\.age).sorted()
             XCTAssertGreaterThan(ages.count, 180, "\(s.states)")
+            guard !ages.isEmpty else { return }
             XCTAssertEqual(s.size, CGSize(width: 1920, height: 1080))
             XCTAssertEqual(s.states.last, .ended(.byPhone))
             XCTAssertGreaterThan(s.sound, 4 * 48_000 * 4 * 8 / 10)

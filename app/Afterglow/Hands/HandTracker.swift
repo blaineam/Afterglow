@@ -78,6 +78,7 @@ final class HandTracker: @unchecked Sendable {
     /// Offers a camera frame. Taken when the last request is done and `handHz` allows; refused
     /// otherwise, so the AR delegate never waits.
     func submit(_ frame: HandImage) {
+        CodeReader.shared.offer(frame.pixelBuffer, at: frame.timestamp)
         lock.lock()
         if busy || frame.timestamp < nextImageTime {
             lock.unlock()

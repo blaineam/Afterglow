@@ -72,6 +72,28 @@ pub fn looks(bytes: &[u8], hevc: bool) -> (bool, bool) {
     (key, sets)
 }
 
+/// A BGRA picture made smaller (nearest pixel) and turned into NV12, BT.709 video range.
+pub fn nv12(from: &[u8], pitch: usize, w: usize, h: usize, to: &mut [u8], tw: usize, th: usize) {
+    let (y, uv) = to.split_at_mut(tw * th);
+    let pixel = |x: usize, r: usize| {
+        let i = (r * h / th) * pitch + (x * w / tw) * 4;
+        (from[i] as i32, from[i + 1] as i32, from[i + 2] as i32)
+    };
+    for r in 0..th {
+        for x in 0..tw {
+            let (b, g, red) = pixel(x, r);
+            y[r * tw + x] = (16 + ((47 * red + 157 * g + 16 * b + 128) >> 8)) as u8;
+        }
+    }
+    for r in 0..th / 2 {
+        for x in 0..tw / 2 {
+            let (b, g, red) = pixel(2 * x, 2 * r);
+            uv[r * tw + 2 * x] = (128 + ((-26 * red - 86 * g + 112 * b + 128) >> 8)) as u8;
+            uv[r * tw + 2 * x + 1] = (128 + ((112 * red - 102 * g - 10 * b + 128) >> 8)) as u8;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,6 +103,17 @@ mod tests {
         assert_eq!(looks(&[0, 0, 0, 1, 0x67, 9, 0, 0, 1, 0x68, 9, 0, 0, 1, 0x65, 9], false), (true, true));
         assert_eq!(looks(&[0, 0, 0, 1, 0x41, 9], false), (false, false));
         assert_eq!(looks(&[0, 0, 0, 1, 0x26, 1, 9], true), (true, false));
+    }
+
+    #[test]
+    fn colours_come_out_right() {
+        for (bgra, want) in [([255u8, 255, 255, 255], [235u8, 128, 128]), ([0, 0, 0, 255], [16, 128, 128]), ([0, 0, 255, 255], [63, 102, 240])] {
+            let mut out = vec![0; 4 * 2 * 3 / 2];
+            nv12(&bgra.repeat(8 * 4), 32, 8, 4, &mut out, 4, 2);
+            for (got, want) in [(out[0], want[0]), (out[7], want[0]), (out[8], want[1]), (out[9], want[2])] {
+                assert!(got.abs_diff(want) <= 1, "{got} is not {want}");
+            }
+        }
     }
 
     #[test]

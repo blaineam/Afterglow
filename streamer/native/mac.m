@@ -55,7 +55,7 @@ static void set(VTCompressionSessionRef s, CFStringRef key, id value) { VTSessio
     _keyNext = NO;
     __weak AGCapture *weak = self;
     VTCompressionSessionEncodeFrameWithOutputHandler(_session, image, time, kCMTimeInvalid, (__bridge CFDictionaryRef)options, NULL,
-        ^(OSStatus status, VTEncodeInfoFlags flags, CMSampleBufferRef sample) {
+        ^(OSStatus status, __unused VTEncodeInfoFlags flags, CMSampleBufferRef sample) {
             if (!status && sample) [weak encoded:sample];
         });
 }
@@ -148,7 +148,7 @@ static void set(VTCompressionSessionRef s, CFStringRef key, id value) { VTSessio
 
 - (void)close {
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
-    [self.stream stopCaptureWithCompletionHandler:^(NSError *e) { dispatch_semaphore_signal(done); }];
+    [self.stream stopCaptureWithCompletionHandler:^(__unused NSError *e) { dispatch_semaphore_signal(done); }];
     dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC));
     dispatch_sync(self.queue, ^{
         self->_closed = YES;

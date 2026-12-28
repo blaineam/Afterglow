@@ -16,6 +16,8 @@ packages:
     path: Packages/AfterglowTrackingCore
   AfterglowPoseSeam:
     path: Packages/AfterglowPoseSeam
+  AfterglowStream:
+    path: Packages/AfterglowStream
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -52,6 +54,7 @@ targets:
       - target: AfterglowWatch
       - package: AfterglowTrackingCore
       - package: AfterglowPoseSeam
+      - package: AfterglowStream
     # The tempo catalogue's key, from the builder's Keychain into the app, never into the repo.
     postCompileScripts:
       - name: Embed the tempo catalogue key
@@ -83,6 +86,7 @@ targets:
       - target: Afterglow
       - package: AfterglowTrackingCore
       - package: AfterglowPoseSeam
+      - package: AfterglowStream
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wemiller.afterglow.tests
