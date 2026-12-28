@@ -29,7 +29,8 @@ tested on the **iPhone 18 Pro Max** with its own printed viewer.
 
 ## Scope
 
-Afterglow XR is free, open source and privacy-first. A few standing limits, so they are easy to find:
+Afterglow XR is free to download, open source and privacy-first, with an optional paid tier
+([docs/PLUS.md](docs/PLUS.md)). A few standing limits, so they are easy to find:
 
 - **New experiences through WebXR.** The built-in browser is a full WebXR browser and can load
   any web-based WebXR experience. New content can be built and shared as a web page, without a

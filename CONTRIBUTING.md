@@ -4,7 +4,7 @@ Afterglow is a native Swift, Metal and ARKit app that turns an iPhone and a prin
 
 ## Scope
 
-Please read this before opening an issue or a pull request. Afterglow is open source and stays free and privacy-first.
+Please read this before opening an issue or a pull request. Afterglow is open source, free to download and privacy-first. The App Store app has an optional paid tier ([docs/PLUS.md](docs/PLUS.md)).
 
 - **Original work.** Afterglow XR will not copy other games' IP or accept clones of popular game titles. Original games and experiences are welcome.
 - **Pull requests.** Afterglow accepts pull requests regardless of how they were built, as long as a human has properly tested and verified that the change is reliable before merge. Please say in the pull request how you tested it.

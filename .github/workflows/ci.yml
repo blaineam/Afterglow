@@ -30,6 +30,18 @@ jobs:
             -instr-profile app/Packages/AfterglowPlus/.build/debug/codecov/default.profdata -ignore-filename-regex 'Tests|\.build'
       - name: Check the languages
         run: python3 -I Tools/check_l10n.py
+      - name: Generate the project
+        if: always()
+        working-directory: app
+        run: brew install xcodegen && xcodegen generate
+      - name: Say how the committed project differs from project.yml's
+        if: always()
+        run: |
+          git diff --stat -- app/Afterglow.xcodeproj
+          if ! git diff --quiet -- app/Afterglow.xcodeproj/project.pbxproj; then
+            echo "The committed project is out of date; this is the new one (base64, gzip):"
+            gzip -9c app/Afterglow.xcodeproj/project.pbxproj | base64 | sed 's/^/PBX /'
+          fi
 
   native:
     name: Native app (${{ matrix.tests }})
@@ -69,14 +81,6 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath Builds/ci CODE_SIGNING_ALLOWED=NO \
             -enableCodeCoverage YES -resultBundlePath Builds/${{ matrix.slug }}.xcresult \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 ${{ matrix.pick }} test | tee Builds-test.log | grep -E "error:|warning: .*error|\*\* |Executed|failed|Test Case .*(passed|failed)" | tail -200
-      - name: Say how the committed project differs from project.yml's
-        if: always() && matrix.slug == 'unit'
-        run: |
-          git diff --stat -- app/Afterglow.xcodeproj
-          if ! git diff --quiet -- app/Afterglow.xcodeproj/project.pbxproj; then
-            echo "The committed project is out of date; this is the new one (base64, gzip):"
-            gzip -9c app/Afterglow.xcodeproj/project.pbxproj | base64 | sed 's/^/PBX /'
-          fi
       - name: Keep the project, the log and the coverage
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
