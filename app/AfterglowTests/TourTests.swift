@@ -185,15 +185,33 @@ final class TourTests: Tour {
         let html = try String(contentsOf: XCTUnwrap(Bundle(for: Self.self).url(forResource: "scene", withExtension: "html")), encoding: .utf8)
         let address = try XCTUnwrap(URL(string: site))
         view.loadHTMLString(html, baseURL: address)
-        for _ in 0..<100 {
+        // The first page of a run waits for WebKit's own processes to start.
+        for _ in 0..<400 {
             if await number("window.pageLog ? 1 : 0", in: view) == 1, view.url == address { return view }
             try await Task.sleep(for: .milliseconds(100))
         }
-        XCTFail("the page did not load")
-        return view
+        throw Stuck.page
     }
+    private enum Stuck: Error { case page }
+    @MainActor private final class Once {
+        private var done: CheckedContinuation<Double, Never>?
+        init(_ done: CheckedContinuation<Double, Never>) { self.done = done }
+        func answer(_ value: Double) { done?.resume(returning: value); done = nil }
+    }
+    /// A page's answer as a number; -1 when it has none, or gives none within five seconds.
     private func number(_ script: String, in view: WKWebView) async -> Double {
-        await withCheckedContinuation { done in view.evaluateJavaScript(script) { value, _ in done.resume(returning: (value as? NSNumber)?.doubleValue ?? -1) } }
+        await withCheckedContinuation { (done: CheckedContinuation<Double, Never>) in
+            let once = Once(done)
+            view.evaluateJavaScript(script) { value, _ in once.answer((value as? NSNumber)?.doubleValue ?? -1) }
+            Task { @MainActor in try? await Task.sleep(for: .seconds(5)); once.answer(-1) }
+        }
+    }
+    /// Presses the page's Enter VR button, and answers the question about the hands.
+    private func enter() async throws -> Bool {
+        try await play(["immersive"])
+        let asked = try await wait { self.renderer.browser?.isImmersive == true || self.renderer.browser?.prompt != nil || self.isOpen(.plus) }
+        if asked, renderer.browser?.prompt != nil { try await play(["press yes"]) }
+        return try await wait(6) { self.renderer.browser?.isImmersive == true }
     }
     private func wait(_ seconds: Double = 12, for what: () async -> Bool) async throws -> Bool {
         let end = Date().addingTimeInterval(seconds)
@@ -205,8 +223,7 @@ final class TourTests: Tour {
         let view = try await openScene("https://one.example/")
         try await picture("tour-browser")
         try await play(["press new", "wait 0.5", "press close", "wait 0.5", "look 10 5", "wait 0.3", "look 0 0"])
-        try await play(["immersive"])
-        let entered = try await wait { self.renderer.browser?.isImmersive == true }
+        let entered = try await enter()
         XCTAssertTrue(entered, "the page's Enter VR button started no session")
         let drawing = try await wait { await self.number("pageLog.frames", in: view) > 20 }
         XCTAssertTrue(drawing, "the page is not drawing")
@@ -228,8 +245,7 @@ final class TourTests: Tour {
         Plus.shared.pretend(false)
         for site in ["one", "two", "three"] {
             _ = try await openScene("https://\(site).example/")
-            try await play(["immersive"])
-            let entered = try await wait { self.renderer.browser?.isImmersive == true }
+            let entered = try await enter()
             XCTAssertTrue(entered, site)
             try await play(["wait 0.5", "end"])
             _ = try await wait { self.renderer.browser?.isImmersive == false }
@@ -245,8 +261,8 @@ final class TourTests: Tour {
         try await play(["wait 0.5"])
         try await picture("tour-lock-experiences")
         XCTAssertEqual(renderer.plusWindow?.page, .experiences)
-        try await play(["press swap:0", "wait 0.5", "immersive"])
-        let entered = try await wait { self.renderer.browser?.isImmersive == true }
+        try await play(["press swap:0", "wait 0.5"])
+        let entered = try await enter()
         XCTAssertTrue(entered, "the swapped-in experience did not start")
         XCTAssertFalse(Plus.shared.plansShown, "the plans interrupted the viewer")
     }
