@@ -85,6 +85,9 @@ name there, and only there.
 
 - `swift test --package-path app/Packages/AfterglowPlus`: the rules.
 - `AfterglowTests/PlusTests.swift`: each lock, the window, the handoff and the catalog's loader in the app.
+- `AfterglowTests/PlusStoreTests.swift`: buying, a subscription ending and a refund, against StoreKit's test store.
+- `AfterglowTests/TourTests.swift`: the running app driven by its own test script: every window, every game, a WebXR
+  session, the passcode, and each lock met in the viewer.
 - `Tools/test_webxr.sh`: the browser's WebXR layer in WebKit; with `--catalog`, every experience in the
   catalog opened, looked around in, touched and left.
 - CI runs all of it, and the WebXR workflow opens the catalog again every week, since those pages are
