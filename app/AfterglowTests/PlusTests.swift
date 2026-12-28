@@ -25,6 +25,91 @@ final class PlusTests: XCTestCase {
         return Plus(defaults: defaults, forced: forced, clock: { [weak self] in self?.now ?? Date() })
     }
 
+    /// What the App Store and the Suite answer, changed as a test goes.
+    @MainActor private final class Answers {
+        var own: Bool?, bundle: Bool?, early: Bool?
+        var looks = 0
+        /// Holds the first look back until it is let go.
+        var hold: CheckedContinuation<Void, Never>?
+        var holdNext = false
+        init(own: Bool? = false, bundle: Bool? = false, early: Bool? = false) { self.own = own; self.bundle = bundle; self.early = early }
+        var sources: Plus.Sources {
+            .init(ownPlan: {
+                self.looks += 1
+                let answer = self.own
+                if self.holdNext { self.holdNext = false; await withCheckedContinuation { self.hold = $0 } }
+                return answer
+            }, bundle: { self.bundle }, early: { self.early })
+        }
+    }
+    private func plus(_ answers: Answers) -> Plus { Plus(defaults: defaults, forced: nil, sources: answers.sources, clock: { [weak self] in self?.now ?? Date() }) }
+
+    func testAPlanOpensEverythingAndItsEndLocksAgain() async {
+        let answers = Answers(), plus = plus(answers)
+        await plus.refresh()
+        XCTAssertFalse(plus.isPaid)
+        XCTAssertFalse(plus.allows(.filesPlayer))
+        answers.own = true
+        await plus.refresh()
+        for feature in PlusFeature.allCases { XCTAssertTrue(plus.allows(feature)) }
+        // The next launch knows it before the App Store has said anything.
+        XCTAssertTrue(self.plus(answers).isPaid)
+        // Ended, or refunded.
+        answers.own = false
+        await plus.refresh()
+        XCTAssertFalse(plus.isPaid)
+        XCTAssertFalse(self.plus(answers).isPaid)
+    }
+
+    func testABundleFromAnotherAppOpensEverything() async {
+        let answers = Answers(bundle: true), plus = plus(answers)
+        await plus.refresh()
+        XCTAssertTrue(plus.isPaid)
+        // iCloud or the Keychain out of reach: it stays, for a month and no longer.
+        answers.bundle = nil
+        now += 20 * 86_400
+        await plus.refresh()
+        XCTAssertTrue(plus.isPaid)
+        now += 11 * 86_400
+        await plus.refresh()
+        XCTAssertFalse(plus.isPaid)
+    }
+
+    func testPeopleFromBeforePlusKeepWhatTheyHad() async {
+        let answers = Answers(early: nil), plus = plus(answers)
+        await plus.refresh()
+        XCTAssertTrue(plus.allows(.filesPlayer), "locked before the App Store had answered")
+        answers.early = true
+        await plus.refresh()
+        XCTAssertTrue(plus.settled)
+        XCTAssertFalse(plus.isPaid)
+        XCTAssertTrue(plus.allows(.filesPlayer))
+        XCTAssertFalse(plus.allows(.gameStreaming), "a feature that came with Plus")
+        let fresh = Answers(early: false)
+        defaults.removePersistentDomain(forName: "PlusTests")
+        let new = self.plus(fresh)
+        await new.refresh()
+        XCTAssertFalse(new.allows(.filesPlayer))
+    }
+
+    /// The look that began before the purchase ends after it: the purchase stands, and whoever
+    /// waits for the later look hears about it.
+    func testAnEarlierLookDoesNotUndoAPurchase() async throws {
+        let answers = Answers(), plus = plus(answers)
+        answers.holdNext = true
+        let first = Task { await plus.refresh() }
+        while answers.hold == nil { await Task.yield() }
+        answers.own = true
+        let second = Task { await plus.refresh(); return plus.isPaid }
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(answers.looks, 1, "two looks at once")
+        answers.hold?.resume()
+        await first.value
+        let paid = await second.value
+        XCTAssertTrue(paid)
+        XCTAssertTrue(plus.isPaid)
+    }
+
     func testStandingIsThereAtLaunch() {
         XCTAssertFalse(plus().isPaid)
         XCTAssertFalse(plus().allows(.filesPlayer))

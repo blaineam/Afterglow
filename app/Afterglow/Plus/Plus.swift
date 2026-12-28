@@ -29,14 +29,14 @@ final class Plus: ObservableObject {
     private let defaults: UserDefaults
     /// Forces Plus on or off, for the test scripts and tests (`plus 1` or `plus 0`); nil asks the App Store.
     private var forced: Bool?
-    private let suite: SuiteLink?
+    private let sources: Sources
     private var updates: Task<Void, Never>?
     private let clock: () -> Date
 
-    init(defaults: UserDefaults = .standard, forced: Bool? = Plus.launchOption, suite: SuiteLink? = nil, clock: @escaping () -> Date = Date.init) {
+    init(defaults: UserDefaults = .standard, forced: Bool? = Plus.launchOption, sources: Sources = .appStore, clock: @escaping () -> Date = Date.init) {
         self.defaults = defaults
         self.forced = forced
-        self.suite = suite
+        self.sources = sources
         self.clock = clock
         standing = PlusStanding.load(from: defaults)
         settled = defaults.bool(forKey: Self.settledKey)
@@ -93,19 +93,40 @@ final class Plus: ObservableObject {
         Task { await refresh() }
     }
 
-    private var suiteLink: SuiteLink?
-    /// Counts the refreshes, so that one that started earlier never overwrites what a later one found.
-    private var refreshes = 0
+    /// Where the three answers come from; each is nil when its source could not be read.
+    struct Sources: Sendable {
+        var ownPlan: @MainActor @Sendable () async -> Bool?
+        var bundle: @MainActor @Sendable () async -> Bool?
+        var early: @MainActor @Sendable () async -> Bool?
+
+        /// The App Store, and the Suite's shared purchase.
+        @MainActor static var appStore: Sources {
+            Sources(ownPlan: { await Plus.hasOwnPlan() },
+                    bundle: { await Plus.suite.covers() },
+                    early: { await Plus.installedBeforePlus() })
+        }
+    }
+
+    private static let suite = SuiteLink()
+    private var refreshing: Task<Void, Never>?
+    /// Asks again who has what, and returns once the answer is in. One at a time: a look that began
+    /// before a purchase never overwrites the one that saw it.
     func refresh() async {
         guard forced == nil else { return }
-        refreshes += 1
-        let mine = refreshes
-        let link = suite ?? suiteLink ?? SuiteLink()
-        suiteLink = link
-        let own = await Self.hasOwnPlan()
-        let bundle = await link.covers()
-        let early = await Self.installedBeforePlus()
-        guard mine == refreshes, forced == nil else { return }
+        let before = refreshing
+        let mine = Task { @MainActor [weak self] in
+            await before?.value
+            await self?.look()
+        }
+        refreshing = mine
+        await mine.value
+    }
+
+    private func look() async {
+        let own = await sources.ownPlan()
+        let bundle = await sources.bundle()
+        let early = await sources.early()
+        guard forced == nil else { return }
         if early != nil, !settled {
             objectWillChange.send()
             settled = true

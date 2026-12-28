@@ -20,6 +20,11 @@ final class PlusStoreTests: XCTestCase {
         defaults = UserDefaults(suiteName: "PlusStoreTests")
         defaults.removePersistentDomain(forName: "PlusStoreTests")
         defaults.set(true, forKey: Plus.settledKey)
+        // From the command line, recent simulators never get the test store, and StoreKit goes to Apple's
+        // sandbox, where nobody is signed in (a known fault: developer.apple.com/forums/thread/826971).
+        // PlusTests covers what the app does with each answer; these say so with StoreKit itself, from Xcode.
+        let yearly = try await Product.products(for: [PlusProducts.yearly]).first
+        guard yearly?.price == 6 else { throw XCTSkip("StoreKit's test store is not reachable in this run; run these from Xcode") }
     }
 
     override func tearDown() async throws { session.clearTransactions() }

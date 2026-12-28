@@ -85,7 +85,9 @@ name there, and only there.
 
 - `swift test --package-path app/Packages/AfterglowPlus`: the rules.
 - `AfterglowTests/PlusTests.swift`: each lock, the window, the handoff and the catalog's loader in the app.
-- `AfterglowTests/PlusStoreTests.swift`: buying, a subscription ending and a refund, against StoreKit's test store.
+- `AfterglowTests/PlusTests.swift` also covers buying, a plan ending and a refund, from the answers the App Store gives.
+- `AfterglowTests/PlusStoreTests.swift`: the same against StoreKit's own test store. Run it from Xcode: from the command
+  line recent simulators never get that store (a known fault of Apple's), and there these four tests skip themselves.
 - `AfterglowTests/TourTests.swift`: the running app driven by its own test script: every window, every game, a WebXR
   session, the passcode, and each lock met in the viewer.
 - `Tools/test_webxr.sh`: the browser's WebXR layer in WebKit; with `--catalog`, every experience in the
