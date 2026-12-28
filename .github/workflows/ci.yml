@@ -86,7 +86,16 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: pwsh
         timeout-minutes: 5
-        run: ../Tools/test_streamer_windows.ps1 -Folder target/release -ViaTask -Json "$env:RUNNER_TEMP/check.json" --least 10 --most 120 --seconds 8; $code = $LASTEXITCODE; Get-Content "$env:RUNNER_TEMP/check.json"; exit $code
+        run: |
+          $try = { powershell.exe -NoProfile -ExecutionPolicy Bypass -File ../Tools/test_streamer_windows.ps1 -Folder target/release -ViaTask -Json "$env:RUNNER_TEMP/check.json" --most 120 --seconds 6 @args }
+          & $try --least 10
+          if ($LASTEXITCODE -ne 0) { Get-Content "$env:RUNNER_TEMP/check.json"; exit 1 }
+          if (-not (Get-Content -Raw "$env:RUNNER_TEMP/check.json" | ConvertFrom-Json).passed) { throw 'the results say something else' }
+          # There is no graphics card here, so asking for one has to fail, and with 1.
+          & $try --least 10 --card
+          if ($LASTEXITCODE -ne 1) { throw "ended with $LASTEXITCODE, not 1" }
+          if ((Get-ScheduledTask -TaskName 'Afterglow check*' -ErrorAction SilentlyContinue) -or (Test-Path "$env:ProgramData/Afterglow check*")) { throw 'something was left behind' }
+          exit 0
       # To try on a real computer. Not signed: Windows and macOS will say so.
       - name: Keep the program
         if: github.event_name == 'workflow_dispatch' && runner.os != 'Linux'
