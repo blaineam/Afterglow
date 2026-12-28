@@ -150,8 +150,9 @@ controller input as the keys and mouse a window receives, the keyboard, letting 
 quiet, the decoded picture's colours, and the time from a button to the changed picture. Then the app,
 in the Simulator in the QA guest (never on the host Mac), against the same VM: pairing, Windows' picture
 and sound, a click of the gaze mouse, and coming back without a code. The VM has no network, so the
-app's packets cross a relay that only the guests can reach, through the VM's container to a port
-forwarded into it (`Tools/udp_over_pipe.pl`). Nothing on the NAS is changed. CI builds the Windows
+app's packets cross a relay that only the guests can reach, through the VM's container to a TCP
+port forwarded into it, and become UDP again inside Windows (`Tools/udp_over_pipe.pl`,
+`Tools/stream_vm_bridge.ps1`). Nothing on the NAS is changed. CI builds the Windows
 programs, so the branch has to be pushed.
 
 It has no graphics card, so its speed says nothing about a real computer, and there is no radio,

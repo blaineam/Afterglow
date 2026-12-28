@@ -6,7 +6,7 @@
 //   3. the app           in the Simulator inside the QA guest (never on this Mac): pairing, the
 //                        Windows picture, its sound, a mouse click, and coming back without a code
 // The app's packets go: Simulator -> this Mac (only the guests can reach that address) -> the VM's
-// container -> a UDP port forwarded into the VM. Nothing on the NAS is changed, and the VM is deleted.
+// container -> a TCP port forwarded into the VM -> UDP to the streamer. Nothing on the NAS is changed, and the VM is deleted.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -22,6 +22,7 @@ const built = join(homedir(), 'Library/Developer/Afterglow/stream-check');
 const derived = join(homedir(), 'Library/Developer/Afterglow/stream-derived');
 const out = join(tmpdir(), 'afterglow/stream-windows');
 const PORT = 47811;
+const BRIDGE = 47900; // the TCP end of the relay, inside the VM
 const BUNDLE = 'com.wemiller.afterglow';
 const win = 'C:\\Users\\qa\\afterglow';
 
@@ -84,14 +85,15 @@ async function main() {
   // A USB sound card plugged into this VM only; Windows has its driver.
   monitor('device_add usb-audio,id=snd0');
   check(/USB Audio/i.test(monitor('info usb')), 'A virtual sound card is plugged in');
-  monitor(`hostfwd_add udp:127.0.0.1:${PORT}-:${PORT}`);
+  // TCP: this isolated network forwards it both ways, and loses the replies to forwarded UDP.
+  monitor(`hostfwd_add tcp:127.0.0.1:${BRIDGE}-:${BRIDGE}`);
 
   vm(['ssh', `if not exist ${win} mkdir ${win}`]);
   for (const f of ['afterglow-streamer.exe', 'afterglow-check.exe', 'keys_check.exe', 'scene.ps1']) vm(['put', join(built, f), `C:/Users/qa/afterglow/${f}`]);
-  vm(['put', join(root, 'Tools/stream_vm_scene.ps1'), 'C:/Users/qa/afterglow/stream_vm_scene.ps1']);
+  for (const f of ['stream_vm_scene.ps1', 'stream_vm_bridge.ps1']) vm(['put', join(root, 'Tools', f), `C:/Users/qa/afterglow/${f}`]);
   // Without a route the streamer finds no address for its code; and Windows' "allow this app?" would cover the screen.
   vm(['ssh', 'powershell -NoProfile -Command "Get-NetAdapter | Where-Object Status -eq Up | ForEach-Object { New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceIndex $_.ifIndex -NextHop 10.0.2.2 -ErrorAction SilentlyContinue | Out-Null }"']);
-  vm(['ssh', `powershell -NoProfile -Command "New-NetFirewallRule -DisplayName afterglow -Direction Inbound -Action Allow -Program ${win}\\afterglow-streamer.exe | Out-Null"`]);
+  vm(['ssh', `powershell -NoProfile -Command "New-NetFirewallRule -DisplayName afterglow -Direction Inbound -Action Allow -Program ${win}\\afterglow-streamer.exe | Out-Null; New-NetFirewallRule -DisplayName afterglow-bridge -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${BRIDGE} | Out-Null"`]);
   // Just after boot Windows is too busy to keep up, and the new sound card isn't the default yet.
   await sleep(60_000);
   // The first tones a new sound card is given can come out silent: play some before one is listened for.
@@ -112,10 +114,6 @@ async function app(guest) {
   // The address of this Mac that the guest reaches it by, which nothing outside this Mac can.
   const host = ssh(`route -n get default | awk '/gateway/{print $2}'`, { quiet: true }).text.trim().split('\n').pop();
   if (!/^192\.168\.\d+\.1$/.test(host)) throw new Error(`the guest's gateway isn't this Mac's private bridge: ${host}`);
-  const container = readFileSync(join(root, 'Tools/udp_over_pipe.pl'), 'utf8');
-  const relay = spawn('/usr/bin/perl', [join(root, 'Tools/udp_over_pipe.pl'), 'listen', `${host}:${PORT}`,
-    'docker', 'exec', '-i', 'soren-vm', 'perl', '-e', container, 'connect', `127.0.0.1:${PORT}`], { env, stdio: 'inherit' });
-  cleanups.push(() => relay.kill('SIGTERM'));
 
   const desktop = spawn(nasScript, ['session', `powershell -NoProfile -ExecutionPolicy Bypass -File ${win}\\stream_vm_scene.ps1`], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let said = '';
@@ -131,6 +129,9 @@ async function app(guest) {
     vm(['ssh', `dir ${win} & type ${win}\\streamer.txt & tasklist | findstr /i "afterglow powershell keys_check"`], { allow: true });
     throw new Error('the streamer in the VM showed no code');
   }
+  const relay = spawn('/usr/bin/perl', [join(root, 'Tools/udp_over_pipe.pl'), `${host}:${PORT}`,
+    'docker', 'exec', '-i', 'soren-vm', 'socat', '-', `TCP:127.0.0.1:${BRIDGE}`], { env, stdio: 'inherit' });
+  cleanups.push(() => relay.kill('SIGTERM'));
   // The same code with the relay as the computer's address.
   code = `${code.split('/').slice(0, -1).join('/')}/${host}:${PORT}`;
 
