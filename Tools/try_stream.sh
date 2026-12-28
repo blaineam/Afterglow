@@ -12,9 +12,10 @@ FOLDER=$(mktemp -d)
 # The first run only builds and installs, so that the code is still fresh when it is used.
 zsh $P/Tools/native_build_and_run.sh --sim --ei hands 0 > $OUT/build.txt 2>&1 || { tail -20 $OUT/build.txt; exit 1; }
 # Its input stays open: every line there asks for a new code.
-sleep 600 | $P/streamer/target/release/afterglow-streamer --pattern --text --view-only --port 47931 --folder $FOLDER > $OUT/streamer.txt 2>&1 &
+mkfifo $FOLDER/keys && exec 3<>$FOLDER/keys
+$P/streamer/target/release/afterglow-streamer --pattern --text --view-only --port 47931 --folder $FOLDER <&3 > $OUT/streamer.txt 2>&1 &
 STREAMER=$!
-trap 'kill $STREAMER 2>/dev/null; pkill -f "port 47931" 2>/dev/null; rm -rf $FOLDER' EXIT
+trap 'kill $STREAMER 2>/dev/null; rm -rf $FOLDER' EXIT
 for i in {1..20}; do CODE=$(grep -m1 '^afterglow-pc:' $OUT/streamer.txt) && break; sleep 0.5; done
 [ -n "$CODE" ] || { echo "The streamer gave no code"; cat $OUT/streamer.txt; exit 1; }
 STEPS="wait 5;press win:home:close;open computer;wait 2;shot computer-list;computer $CODE;wait 8;shot computer-screen;look 0 -24;wait 1.5;shot computer-controls;press hide;look 0 0;wait 8;press win:computer:close;open computer;wait 2;shot computer-known"

@@ -88,6 +88,14 @@ jobs:
         run: brew install xcodegen
       - name: Pair, play and take pictures
         run: zsh Tools/try_stream.sh "$RUNNER_TEMP/stream"
+      # Small, in the log, for a reader who can't download the artifact.
+      - name: The pictures as text
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/stream" && for f in computer-*.png; do
+            sips -Z 1100 -s format jpeg -s formatOptions 55 "$f" --out small.jpg > /dev/null
+            base64 -i small.jpg | fold -w 4000 | sed "s/^/PIC ${f%.png} /"; rm small.jpg
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
