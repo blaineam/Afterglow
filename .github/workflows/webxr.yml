@@ -4,6 +4,11 @@ name: WebXR
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Catalog ids to open, with spaces between them (all when empty)"
+        required: false
+        default: ""
   push:
     paths:
       - "app/Afterglow/Browser/web/**"
@@ -57,8 +62,9 @@ jobs:
       - name: Install Playwright
         run: npm ci && npx playwright install webkit
       - name: Open every experience
-        run: node check-catalog.mjs candidates.json catalog-check
+        run: node check-catalog.mjs candidates.json catalog-check $ONLY
         env:
+          ONLY: ${{ inputs.only }}
           PICTURES: "1"
           PART: ${{ matrix.part }}/3
       - name: Keep the pictures

@@ -792,6 +792,8 @@
         return s;
     }
     function restoreState(gl, vao, s) {
+        // A context the system took back answers null to everything; there is nothing to put back.
+        if (!s.viewport || gl.isContextLost()) return;
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, s.texture0);
         gl.activeTexture(s.activeTexture);
@@ -1203,9 +1205,7 @@
     }
     window.addEventListener('resize', swallowIfUnchanged, true);
     window.addEventListener('orientationchange', swallowIfUnchanged, true);
-    // Defined rather than assigned: in an engine with a navigator.xr of its own that is a getter, and
-    // assigning to it does nothing, without a word.
-    var xr = {
+    navigator.xr = {
         isSessionSupported: function (mode) {
             return Promise.resolve(mode === 'immersive-vr' || mode === 'inline' || (mode === 'immersive-ar' && !!cfg.ar));
         },
@@ -1250,7 +1250,6 @@
         removeEventListener: function () {},
         ondevicechange: null
     };
-    Object.defineProperty(navigator, 'xr', { value: xr, configurable: true, enumerable: true, writable: true });
 
     // Pages call this before handing the context to a layer.
     if (window.WebGLRenderingContext && !WebGLRenderingContext.prototype.makeXRCompatible)

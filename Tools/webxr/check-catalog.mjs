@@ -41,11 +41,15 @@ const spread = (l) => { const m = l.reduce((a, b) => a + b) / l.length; return M
 const differ = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;
 
 // The page's own way in: its VR or AR button first, then whatever says start.
-const findButton = ([kind, pressed]) => {
-    const wants = kind === 'ar' ? /\bar\b|passthrough|mixed/i : /\bvr\b|headset/i;
-    const go = /\b(enter|start|begin|play|launch|run|step in|dive|open|explore|immers\w*|xr|tap|click|continue|ok|got it|agree)\b/i;
+const findButton = ([kind, pressed, list]) => {
+    const wants = kind === 'ar' ? /\bar\b|passthrough|mixed|augmented/i : /\bvr\b|headset|virtual reality|goggles/i;
+    const go = /\b(enter|start|begin|play|launch|run|step in|dive|open|explore|jump in\w*|take a seat|sit down|visit|virtual reality|immers\w*|xr|tap|click|continue|ok|got it|agree)\b/i;
     const found = [];
-    for (const el of document.querySelectorAll('button, a, [role=button], input[type=button], .a-enter-vr-button, .a-enter-ar-button, .babylonVRicon, .xr-button, [onclick], canvas ~ div')) {
+    const all = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? all(el.shadowRoot) : [])]);
+    // Anything that says it can be pressed, by what it is or by the pointer it shows; inside shadow roots too.
+    const pressable = all(document).filter((el) => el.matches('button, a, [role=button], input[type=button], .a-enter-vr-button, .a-enter-ar-button, .babylonVRicon, .xr-button, [onclick]')
+        || (getComputedStyle(el).cursor === 'pointer' && el.tagName !== 'CANVAS' && (el.childElementCount === 0 || el.tagName.includes('-'))));
+    for (const el of pressable) {
         const r = el.getBoundingClientRect(), style = getComputedStyle(el);
         if (r.width < 8 || r.height < 8 || r.width > innerWidth * 0.95 && r.height > innerHeight * 0.8 || style.visibility === 'hidden' || style.display === 'none' || el.disabled) continue;
         const words = [el.innerText || '', el.value || '', el.title || '', el.getAttribute('aria-label') || '', el.className?.toString?.() || '', el.id].join(' ').slice(0, 200);
@@ -57,10 +61,12 @@ const findButton = ([kind, pressed]) => {
         if (/\b(xr|immers)/i.test(words)) score += 3;
         if (go.test(words)) score += 2;
         if (/not supported|unsupported|github|sign in|log in|about|credits|share|donate|coffee|settings|exit|quit|close/i.test(text)) score -= 6;
+        if (list) { found.push({ text, words, score, tag: el.tagName }); continue; }
         const key = (el.id || '') + '|' + text + '|' + Math.round(r.x) + ',' + Math.round(r.y);
         score -= 3 * pressed.filter((k) => k === key).length;
         if (score > 1) found.push({ key, text, score, x: r.x + r.width / 2, y: r.y + r.height / 2 });
     }
+    if (list) return found.slice(0, 25).map((f) => `${f.tag} ${f.score} ${(f.text || f.words).replace(/\s+/g, ' ').trim().slice(0, 40)}`);
     return found.sort((a, b) => b.score - a.score)[0] || null;
 };
 
@@ -94,7 +100,7 @@ async function check(entry) {
             } else await page.waitForTimeout(1500);
         }
         result.seconds = Math.round((Date.now() - began) / 1000) + 4;
-        if (!result.started) { const png = await page.screenshot({ timeout: 20000 }); writeFileSync(join(out, entry.id + '-page.png'), png); if (process.env.PICTURES) console.log(`PIC ${entry.id} page ${await small(png)}`); }
+        if (!result.started) { result.offered = await page.evaluate(findButton, [kind, pressed, true]).catch((e) => String(e)); const png = await page.screenshot({ timeout: 20000 }); writeFileSync(join(out, entry.id + '-page.png'), png); if (process.env.PICTURES) console.log(`PIC ${entry.id} page ${await small(png)}`); }
         else {
             result.mode = (await app.messages('sessionstart'))[0]?.mode;
             const shots = {};
@@ -110,7 +116,7 @@ async function check(entry) {
             result.turns = Math.round(differ(shots.ahead, shots.turned) * 10) / 10;
             result.ended = (await app.messages('sessionend')).length > 0;
             result.frames = frames;
-            if (!result.ended) { await app.end(); await page.waitForTimeout(500); result.left = (await app.messages('sessionend')).length > 0; }
+            if (!result.ended) { await app.end(); for (let i = 0; i < 20 && !(await app.messages('sessionend')).length; i++) await page.waitForTimeout(250); result.left = (await app.messages('sessionend')).length > 0; }
         }
     } catch (e) { result.notes.push(String(e.message || e).split('\n')[0].slice(0, 200)); }
     result.megabytes = Math.round(bytes / 1e5) / 10;

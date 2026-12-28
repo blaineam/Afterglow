@@ -190,7 +190,9 @@ final class Plus: ObservableObject {
     /// Every frame, cheaply: opens the plans that were asked for, when the phone is out of the viewer.
     func tick(_ moment: PlansHandoff.Moment, now: Double) {
         guard handoff.waiting, !plansShown else { return }
-        let feature = handoff.wanted
-        if handoff.shouldOpen(moment, now: now) { openPlans(about: feature) }
+        // On a copy, kept only when something changed: every write redraws the phone's controls.
+        var next = handoff
+        let feature = next.wanted
+        if next.shouldOpen(moment, now: now) { openPlans(about: feature) } else if next != handoff { handoff = next }
     }
 }

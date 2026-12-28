@@ -101,19 +101,19 @@ float WAITS=0
 for s in $GO; do [[ $s == wait\ * ]] && WAITS=$(( WAITS + ${s#wait } )); done
 integer SHOTS=$(( WAITS * 1.2 + 40 ))
 echo "== phone-view run, up to $SHOTS seconds"
-zsh $HARNESS --sim --ei view 1 --ei passthrough 0 --ei dump $SHOTS --ei actions "$SCRIPT" | grep -E "error:|gallery" | head
+zsh $HARNESS --sim --ei plus 1 --ei view 1 --ei passthrough 0 --ei dump $SHOTS --ei actions "$SCRIPT" | grep -E "error:|gallery" | head
 if [ -n "$LANGUAGE" ]; then cp $LOGS/gallery/*.png(N) $OUT/; else for f in $LOGS/gallery/*.png(N); do jpeg "$f" "${f:t:r}"; done; fi
 
 # One run through the lenses: the two eyes on the screen, and the WebXR sessions.
 LENS="wait 5; screenshot; wait 2; end"
 echo "== through the lenses"
-zsh $HARNESS --sim --ei view 0 --ei passthrough 0 --ei dump 10 --ei actions "$LENS" | grep -E "error:" | head
+zsh $HARNESS --sim --ei plus 1 --ei view 0 --ei passthrough 0 --ei dump 10 --ei actions "$LENS" | grep -E "error:" | head
 [ -n "$LANGUAGE" ] && [ -f $LOGS/native-sim-screen-1.png ] && cp $LOGS/native-sim-screen-1.png $OUT/through-the-lenses.png
 [ -z "$LANGUAGE" ] && [ -f $LOGS/native-sim-screen-1.png ] && { jpeg $LOGS/native-sim-screen-1.png through-the-lenses; cp $LOGS/native-sim-screen-1.png $LOGS/gallery/through-the-lenses.png; }
 webxr() {  # webxr <url> <name>
     [ -n "$1" ] || return 0
     echo "== WebXR: $2"
-    zsh $HARNESS --sim --ei view 0 --ei passthrough 0 --ei web 1 --ei url "$1" --ei dump 24 --ei actions "wait 8; immersive; wait 6; screenshot; wait 3; look 0 -30; wait 3; screenshot; wait 3; end" | grep -E "error:" | head
+    zsh $HARNESS --sim --ei plus 1 --ei view 0 --ei passthrough 0 --ei web 1 --ei url "$1" --ei dump 24 --ei actions "wait 8; immersive; wait 6; screenshot; wait 3; look 0 -30; wait 3; screenshot; wait 3; end" | grep -E "error:" | head
     # Looking down: the floor's reticle and the Exit VR button are both in view.
     [ -f $LOGS/native-sim-screen-3.png ] && jpeg $LOGS/native-sim-screen-3.png $2
     grep -E "\[WebXR\] (Immersive|Session|Exit|Eyes|The session)|averaged" $LOGS/native-sim-session.log | cut -c1-140 | head -8

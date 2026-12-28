@@ -94,6 +94,10 @@ targets:
       - path: AfterglowTests
         excludes:
           - "**/* 2.*"
+          - "*.storekit"
+      # StoreKit's test store for PlusStoreTests.
+      - path: AfterglowTests/Plus.storekit
+        buildPhase: resources
     dependencies:
       - target: Afterglow
       - package: AfterglowTrackingCore

@@ -32,6 +32,9 @@ export async function openPage(browser, { settings = {}, answer = 'ready', scale
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message ?? e).slice(0, 300)));
     await page.addInitScript(() => {
+        // Chromium has WebXR of its own, which the layer rightly leaves alone; WebKit on an iPhone has none.
+        delete Navigator.prototype.xr;
+        for (const name of Object.getOwnPropertyNames(window)) if (/^XR[A-Z]/.test(name)) delete window[name];
         window.__messages = [];
         const post = (m) => { window.__messages.push(m); };
         window.webkit = window.webkit || {};
