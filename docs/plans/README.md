@@ -2,6 +2,8 @@
 
 Status: plan, 2026-12-16. Written by the completeness review of the four effort plans. Nothing here is built or measured. Afterglow stays open source (AGPL-3.0-or-later) and free; no monetisation design. Third-party sites are described generically everywhere in the repo.
 
+Since 2026-12-28 the app has an optional paid tier, [Afterglow Plus](../PLUS.md): where these plans say "free" or "no monetisation", that is what they were written with.
+
 Plans: [hand-tracking.md](hand-tracking.md), [simulation-loop.md](simulation-loop.md), [own-6dof-tracker.md](own-6dof-tracker.md), [streaming-and-controllers.md](streaming-and-controllers.md).
 
 ## 1. How the efforts fit

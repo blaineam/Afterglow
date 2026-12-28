@@ -38,6 +38,19 @@ export default {
         + 'whole script against a stand-in page (no Simulator, no browser; it cannot speak for WebKit on a phone)',
       tags: ['regression'],
     },
+    'webxr-layer': {
+      type: 'cmd', cmd: 'zsh',
+      args: ['Tools/test_webxr.sh'],
+      description: 'The browser\'s WebXR layer in WebKit through Playwright: sessions, both eyes, head and hands, AR, '
+        + 'leaving, a refused session, and the page\'s GL state (no Simulator; it cannot speak for a phone\'s speed)',
+      tags: ['regression'],
+    },
+    plus: {
+      type: 'cmd', cmd: 'swift',
+      args: ['test', '--package-path', 'app/Packages/AfterglowPlus'],
+      description: 'Who has which feature, the week\'s three WebXR experiences, the catalog file, and when the plans may open',
+      tags: ['regression'],
+    },
     l10n: {
       type: 'cmd', cmd: 'python3',
       args: ['-I', 'Tools/check_l10n.py'],
@@ -65,5 +78,5 @@ export default {
       tags: ['regression'],
     },
   },
-  release: { requireGreen: ['unit', 'l10n', 'languages', 'watch-link'] },
+  release: { requireGreen: ['unit', 'plus', 'webxr-layer', 'l10n', 'languages', 'watch-link'] },
 };

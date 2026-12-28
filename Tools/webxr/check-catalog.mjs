@@ -17,6 +17,15 @@ mkdirSync(out, { recursive: true });
 const browser = await launch();
 const lens = await browser.newPage();   // reads pictures
 
+// A small picture for the log, for looking at a run from anywhere the log can be read.
+async function small(png) {
+    return lens.evaluate(async (data) => {
+        const image = new Image(); image.src = 'data:image/png;base64,' + data; await image.decode();
+        const c = document.createElement('canvas'); c.width = 400; c.height = Math.round(400 * image.height / image.width);
+        c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.55).split(',')[1];
+    }, png.toString('base64'));
+}
 async function look(png) {
     return lens.evaluate(async (data) => {
         const image = new Image(); image.src = 'data:image/png;base64,' + data; await image.decode();
@@ -84,11 +93,11 @@ async function check(entry) {
             } else await page.waitForTimeout(1500);
         }
         result.seconds = Math.round((Date.now() - began) / 1000) + 4;
-        if (!result.started) writeFileSync(join(out, entry.id + '-page.png'), await page.screenshot({ timeout: 20000 }));
+        if (!result.started) { const png = await page.screenshot({ timeout: 20000 }); writeFileSync(join(out, entry.id + '-page.png'), png); if (process.env.PICTURES) console.log(`PIC ${entry.id} page ${await small(png)}`); }
         else {
             result.mode = (await app.messages('sessionstart'))[0]?.mode;
             const shots = {};
-            const shot = async (name) => { const png = await page.screenshot({ timeout: 30000 }); writeFileSync(join(out, `${entry.id}-${name}.png`), png); shots[name] = await look(png); };
+            const shot = async (name) => { const png = await page.screenshot({ timeout: 30000 }); writeFileSync(join(out, `${entry.id}-${name}.png`), png); shots[name] = await look(png); if (process.env.PICTURES) console.log(`PIC ${entry.id} ${name} ${await small(png)}`); };
             await page.waitForTimeout(9000); await shot('ahead');
             await app.look(100, 10); await page.waitForTimeout(2500); await shot('turned');
             await app.look(0, 0);

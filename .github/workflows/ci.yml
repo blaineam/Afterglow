@@ -56,6 +56,14 @@ jobs:
         run: |
           xcrun xccov view --report --files-for-target Afterglow.app Builds/ci.xcresult | sed -E 's#/.*/app/##' > Builds/coverage.txt || true
           head -120 Builds/coverage.txt
+      - name: Say how the committed project differs from project.yml's
+        if: always()
+        run: |
+          git diff --stat -- app/Afterglow.xcodeproj
+          if ! git diff --quiet -- app/Afterglow.xcodeproj/project.pbxproj; then
+            echo "The committed project is out of date; this is the new one (base64, gzip):"
+            gzip -9c app/Afterglow.xcodeproj/project.pbxproj | base64 | sed 's/^/PBX /'
+          fi
       - name: Keep the project, the log and the coverage
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

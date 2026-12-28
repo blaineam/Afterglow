@@ -105,13 +105,22 @@ copies it after a launch and `--log` pulls it any time. Known issues are in
 Everything runs on the phone. The network is used only by the browser, by Apple Music through
 MusicKit when you play it, and by the rhythm game's lookup of a song's tempo, which sends only its
 title and artist to audiometa.io, and only when the song's own audio can't be read. Nothing is sent
-anywhere else.
+anywhere else, except that the browser's start page looks for a newer WebXR catalog on
+wemiller.com, once a day at most and with nothing about you in the request, and that the App Store
+is asked whether you have Afterglow Plus.
 
 The own 6DoF tracker is experimental and off by default. If you switch it on, you may also choose
 to record a debugging session (Settings > Own tracker options) and to send it to the developer:
 that is opt-in at every step, stored only on your phone (not backed up, deleted after 14 days),
 camera images are a separate second choice, and nothing is sent unless you pick where it goes in
 the share sheet. What is recorded and what never is: [docs/TRACKER-RECORDING.md](docs/TRACKER-RECORDING.md).
+
+## Afterglow Plus
+
+Some features are part of Afterglow Plus, an optional purchase: more than three different WebXR
+experiences a week, every bundled place and your own, the Files window, saved logins, the passcode
+lock and the own 6DoF tracker. Nothing is sold inside the viewer. How the locks work, how a feature
+goes behind one and how the WebXR catalog is kept: [docs/PLUS.md](docs/PLUS.md).
 
 ## Sideloading a free build
 

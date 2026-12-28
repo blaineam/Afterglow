@@ -78,7 +78,10 @@ targets:
         # the project-wide value above and the app ships with iPad in UIDeviceFamily.
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: Afterglow/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Afterglow/Afterglow.entitlements
+        # Only for the team that owns the Suite's groups and iCloud container: a build signed by any
+        # other team (a free one can't have iCloud) resolves this to nothing and signs without them.
+        AFTERGLOW_ENTITLEMENTS_8ZVSPZYSVF: Afterglow/Afterglow.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(AFTERGLOW_ENTITLEMENTS_$(DEVELOPMENT_TEAM))
         SWIFT_OBJC_BRIDGING_HEADER: Afterglow/Render/ShaderTypes.h
         MARKETING_VERSION: "1.1.0"
         CURRENT_PROJECT_VERSION: "33"
