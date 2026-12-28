@@ -30,7 +30,10 @@ jobs:
       - name: Build and test
         run: |
           xcodebuild -project app/Afterglow.xcodeproj -scheme Afterglow -configuration Debug \
-            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath Builds/ci CODE_SIGNING_ALLOWED=NO test | tail -40
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath Builds/ci CODE_SIGNING_ALLOWED=NO test > "$RUNNER_TEMP/build.log" 2>&1 && ok=1 || ok=0
+          grep -E "(error|warning):|Test Case.*failed|Executed [0-9]+ tests" "$RUNNER_TEMP/build.log" | sort -u | head -60 || true
+          tail -20 "$RUNNER_TEMP/build.log"
+          [ "$ok" = 1 ]
       - name: Parse the scripts
         run: |
           for script in Tools/*.sh; do zsh -n "$script"; done
@@ -58,7 +61,7 @@ jobs:
       - name: The iPhone player against it
         if: runner.os == 'macOS'
         working-directory: app/Packages/AfterglowStream
-        run: STREAMER="$GITHUB_WORKSPACE/streamer/target/release/afterglow-streamer" swift test 2>&1 | tail -60
+        run: STREAMER="$GITHUB_WORKSPACE/streamer/target/release/afterglow-streamer" swift test
       # What a hosted machine's screen gives says little about a real one, so this only reports.
       - name: This machine's own screen
         if: ${{ !cancelled() }}
@@ -69,3 +72,22 @@ jobs:
           sleep 3
           ./target/release/examples/probe "$(grep afterglow-pc "$RUNNER_TEMP/s.log" | tr -d '\r')" 12 20000 move || true
           grep -v '[█▀▄]' "$RUNNER_TEMP/s.log" | grep -v afterglow-pc | grep .
+
+  # Started by hand: the app in the Simulator showing the streamer's test picture, as pictures.
+  stream:
+    name: Computer window, end to end
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install xcodegen
+        run: brew install xcodegen
+      - name: Pair, play and take pictures
+        run: zsh Tools/try_stream.sh "$RUNNER_TEMP/stream"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stream
+          path: ${{ runner.temp }}/stream
+          retention-days: 7

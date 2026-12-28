@@ -15,6 +15,11 @@ public final class FrameDecoder: @unchecked Sendable {
     /// The decoder lost its state, as it does when the app has been in the background: nothing
     /// shows until the next key frame.
     public private(set) var failures = 0
+    /// The last thing VideoToolbox refused, for the log.
+    public var problem: String? { lock.withLock { said } }
+    private let lock = NSLock()
+    private var said: String?
+    private func say(_ s: String) { lock.withLock { said = s } }
     private var session: VTDecompressionSession?
     private var format: CMVideoFormatDescription?
     private var sets: [Data] = []
@@ -59,12 +64,13 @@ public final class FrameDecoder: @unchecked Sendable {
         var size = count
         guard CMSampleBufferCreateReady(allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: 1, sampleTimingEntryCount: 0, sampleTimingArray: nil,
                                         sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &sample) == noErr, let sample else { return }
-        let captured = f.captured, onPicture = onPicture
-        let status = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [._EnableAsynchronousDecompression, ._1xRealTimePlayback], infoFlagsOut: nil) { status, _, image, _, _ in
-            if status == noErr, let image { onPicture?(Picture(buffer: image, captured: captured)) }
+        let captured = f.captured, onPicture = onPicture, key = f.key
+        let status = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [._EnableAsynchronousDecompression, ._1xRealTimePlayback], infoFlagsOut: nil) { [weak self] status, _, image, _, _ in
+            if status == noErr, let image { onPicture?(Picture(buffer: image, captured: captured)) } else { self?.say("frame \(status), key \(key)") }
         }
         if status != noErr {
             failures += 1
+            say("decode \(status)")
             VTDecompressionSessionInvalidate(session)
             self.session = nil
         }
@@ -84,11 +90,12 @@ public final class FrameDecoder: @unchecked Sendable {
         let status = hevc
             ? CMVideoFormatDescriptionCreateFromHEVCParameterSets(allocator: nil, parameterSetCount: found.count, parameterSetPointers: pointers, parameterSetSizes: sizes, nalUnitHeaderLength: 4, extensions: nil, formatDescriptionOut: &format)
             : CMVideoFormatDescriptionCreateFromH264ParameterSets(allocator: nil, parameterSetCount: found.count, parameterSetPointers: pointers, parameterSetSizes: sizes, nalUnitHeaderLength: 4, formatDescriptionOut: &format)
-        guard status == noErr, let format else { return }
+        guard status == noErr, let format else { return say("format \(status)") }
         let image: [CFString: Any] = [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA, kCVPixelBufferMetalCompatibilityKey: true]
         var made: VTDecompressionSession?
-        guard VTDecompressionSessionCreate(allocator: nil, formatDescription: format, decoderSpecification: nil, imageBufferAttributes: image as CFDictionary,
-                                           outputCallback: nil, decompressionSessionOut: &made) == noErr, let made else { return }
+        let created = VTDecompressionSessionCreate(allocator: nil, formatDescription: format, decoderSpecification: nil, imageBufferAttributes: image as CFDictionary,
+                                                   outputCallback: nil, decompressionSessionOut: &made)
+        guard created == noErr, let made else { return say("session \(created)") }
         VTSessionSetProperty(made, key: kVTDecompressionPropertyKey_RealTime, value: kCFBooleanTrue)
         session = made
     }

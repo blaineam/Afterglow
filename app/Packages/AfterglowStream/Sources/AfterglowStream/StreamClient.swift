@@ -64,7 +64,11 @@ public final class StreamClient: @unchecked Sendable {
     private var hostName = ""
     private var highest: UInt64 = 0, base: UInt64 = 0, mark: UInt64 = 0, counted: UInt64 = 0, later: UInt64 = 0
     private var bytesNow = 0, delays: [Int32] = [], zero: UInt32?, least: (Int32, Int32, UInt64) = (.max, .max, 0)
-    private var roundTrip: UInt64 = 0, offset: (UInt64, Int64)?
+    private var roundTrip: UInt64 = 0
+    private var offset: (UInt64, Int64)? { didSet { clock.withLock { ahead = offset?.1 } } }
+    // The computer's clock less this one's, for any queue: a picture asks from inside its decode.
+    private let clock = NSLock()
+    private var ahead: Int64?
     private var lastPing: UInt64 = 0, lastFeedback: UInt64 = 0, lastNumbers: UInt64 = 0
     private var newest: UInt32 = 0
     private var second = (bytes: 0, frames: 0, expected: UInt64(0), received: UInt64(0), ages: [UInt64]())
@@ -79,7 +83,7 @@ public final class StreamClient: @unchecked Sendable {
     public static func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds / 1000 }
 
     /// The computer's clock, now, in µs.
-    public func hostNow() -> UInt64? { queue.sync { offset.map { UInt64(max(0, Int64(Self.now()) + $0.1)) } } }
+    public func hostNow() -> UInt64? { clock.withLock { ahead }.map { UInt64(max(0, Int64(Self.now()) + $0)) } }
 
     public func start() {
         queue.async { [self] in

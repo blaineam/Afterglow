@@ -74,6 +74,27 @@ fn a_recorded_connection_cannot_be_played_again() {
 }
 
 #[test]
+fn a_copied_question_does_not_aim_the_picture_elsewhere() {
+    let (host, address, phone, public) = paired(Box::new(bytes), Box::new(Recorder::default()));
+    let mut hello = ask(5000);
+    hello.time = afterglow_streamer::unix_us();
+    let (question, state) = crypto::hello(&phone, &public, None, 3, &hello);
+    let (real, thief) = (UdpSocket::bind("127.0.0.1:0").unwrap(), UdpSocket::bind("127.0.0.1:0").unwrap());
+    for s in [&real, &thief] { s.set_read_timeout(Some(Duration::from_millis(300))).unwrap() }
+    let mut b = [0u8; 2048];
+    real.send_to(&question, address).unwrap();
+    let (n, _) = real.recv_from(&mut b).unwrap();
+    let (channel, _) = crypto::finish(state, &b[..n], 3).unwrap();
+    thief.send_to(&question, address).unwrap();
+    assert!(thief.recv_from(&mut b).unwrap().0 <= question.len());
+    real.send_to(&channel.seal(&[wire::PING, 0, 0, 0, 0, 0, 0, 0, 0]), address).unwrap();
+    let mut got = 0;
+    while got < 20_000 { got += real.recv_from(&mut b).unwrap().0 }
+    assert!(thief.recv_from(&mut b).is_err(), "the picture went to the copy");
+    host.stop();
+}
+
+#[test]
 fn pads_and_keys_arrive_once_in_order_and_let_go() {
     let r = Recorder::default();
     let (host, address, phone, public) = paired(Box::new(bytes), Box::new(r.clone()));

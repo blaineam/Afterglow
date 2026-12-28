@@ -11,11 +11,11 @@ struct ComputerStore: Codable {
 
     var key: Curve25519.KeyAgreement.PrivateKey? { try? .init(rawRepresentation: privateKey) }
 
-    private static let item: [String: Any] = [
+    private static var item: [String: Any] { [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "com.wemiller.afterglow.computers",
         kSecAttrAccount as String: "computers",
-    ]
+    ] }
 
     static func load() -> ComputerStore {
         var query = item

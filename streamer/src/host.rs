@@ -139,7 +139,6 @@ impl Host {
         // The same question again, because the answer was lost: the same answer.
         if let Some(p) = self.pending.lock().unwrap().as_ref() {
             if p.question == packet {
-                *p.session.address.lock().unwrap() = from;
                 let _ = self.socket.send_to(&p.answer, from);
                 return Some(());
             }
@@ -209,6 +208,8 @@ impl Host {
             }
             self.say(format!("Paired with {}.", s.name));
         }
+        // Where this packet came from, not where the question did: that one could have been copied.
+        *s.address.lock().unwrap() = from;
         self.end(None);
         *self.current.lock().unwrap() = Some(s.clone());
         self.say(format!("{} is watching from {from}.", s.name));

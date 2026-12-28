@@ -47,6 +47,8 @@ final class StreamerTests: XCTestCase {
         var states: [StreamState] = []
         var sound = 0
         var numbers = StreamNumbers()
+        var frames = 0
+        var problem = ""
         func with<T>(_ f: (Seen) -> T) -> T { lock.withLock { f(self) } }
     }
 
@@ -68,13 +70,14 @@ final class StreamerTests: XCTestCase {
             let n = Self.number(p.buffer)
             seen.with { $0.pictures.append((n, Double(now - min(now, p.captured)) / 1000)); $0.size = CGSize(width: CVPixelBufferGetWidth(p.buffer), height: CVPixelBufferGetHeight(p.buffer)) }
         }
-        c.onFrame = { decoder.decode($0) }
+        c.onFrame = { f in seen.with { $0.frames += 1 }; decoder.decode(f) }
         c.onSound = { _, d in seen.with { $0.sound += d.count } }
         c.onState = { s in seen.with { $0.states.append(s) } }
         c.onNumbers = { n in seen.with { $0.numbers = n } }
         c.start()
         Thread.sleep(forTimeInterval: seconds)
         c.stop()
+        seen.with { $0.problem = "\($0.frames) frames came, \(decoder.failures) refused, \(decoder.problem ?? "no complaint")" }
         Thread.sleep(forTimeInterval: 0.3)
         return seen
     }
@@ -88,7 +91,7 @@ final class StreamerTests: XCTestCase {
         for secret in [i.secret, nil] {
             let s = watch(i, key: phone, secret: secret, wish: wish, seconds: 5)
             let ages = s.pictures.dropFirst(60).map(\.age).sorted()
-            XCTAssertGreaterThan(ages.count, 180, "\(s.states)")
+            XCTAssertGreaterThan(ages.count, 180, "\(s.states), \(s.problem), \(s.numbers)")
             guard !ages.isEmpty else { return }
             XCTAssertEqual(s.size, CGSize(width: 1920, height: 1080))
             XCTAssertEqual(s.states.last, .ended(.byPhone))
