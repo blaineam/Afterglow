@@ -26,15 +26,22 @@ struct ComputerStore: Codable {
         return ComputerStore(privateKey: Curve25519.KeyAgreement.PrivateKey().rawRepresentation)
     }
 
+    /// False, and why in the log, when the Keychain refused.
     @discardableResult
     func save() -> Bool {
-        guard let data = try? JSONEncoder().encode(self) else { return false }
+        let status = write()
+        if status != errSecSuccess { log("[Stream] The computers can't be kept for next time: Keychain error \(status)") }
+        return status == errSecSuccess
+    }
+
+    private func write() -> OSStatus {
+        guard let data = try? JSONEncoder().encode(self) else { return errSecParam }
         let status = SecItemUpdate(Self.item as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        guard status == errSecItemNotFound else { return status == errSecSuccess }
+        guard status == errSecItemNotFound else { return status }
         var new = Self.item
         new[kSecValueData as String] = data
         new[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        return SecItemAdd(new as CFDictionary, nil) == errSecSuccess
+        return SecItemAdd(new as CFDictionary, nil)
     }
 
     /// The most recently used first. A new code for a known computer brings its new addresses.

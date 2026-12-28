@@ -75,6 +75,16 @@ jobs:
           sleep 3
           ./target/release/examples/probe "$(grep afterglow-pc "$RUNNER_TEMP/s.log" | tr -d '\r')" 12 20000 move || true
           grep -v '[█▀▄]' "$RUNNER_TEMP/s.log" | grep -v afterglow-pc | grep .
+      # To try on a real computer. Not signed: Windows and macOS will say so.
+      - name: Keep the program
+        if: github.event_name == 'workflow_dispatch' && runner.os != 'Linux'
+        run: cargo build --locked --release && mkdir -p out && cp target/release/afterglow-streamer* out/ && rm -f out/*.d
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch' && runner.os != 'Linux'
+        with:
+          name: afterglow-streamer-${{ runner.os }}
+          path: streamer/out
+          retention-days: 14
 
   # Started by hand: the app in the Simulator showing the streamer's test picture, as pictures.
   stream:

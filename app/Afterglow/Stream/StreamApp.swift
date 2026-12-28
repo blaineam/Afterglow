@@ -28,7 +28,9 @@ final class StreamApp {
     private(set) var controlsHidden = false
 
     private let device: MTLDevice
-    private var store = ComputerStore.load()
+    private var store = StreamApp.kept ?? ComputerStore.load() { didSet { Self.kept = store } }
+    /// Known until the app quits, even when the Keychain keeps nothing.
+    private static var kept: ComputerStore?
     private var client: StreamClient?
     private var using: Computer?
     private var sound: SoundPlayer?
