@@ -14,7 +14,10 @@ permissions:
 jobs:
   native:
     name: Native app (Simulator build and tests)
-    runs-on: macos-latest
+    # The project needs Xcode 27, which macos-latest does not carry: its older compiler gives up on
+    # a few expressions. The pipe into tail hid that, and the job passed without a build.
+    runs-on: xcode-27
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install xcodegen
@@ -77,7 +80,7 @@ jobs:
   stream:
     name: Computer window, end to end
     if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

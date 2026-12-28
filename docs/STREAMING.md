@@ -85,6 +85,27 @@ Everything held is let go within half a second to a second of silence.
 `streamer/tests/session.rs` tries each of these. A paired phone can do whatever a person at the
 keyboard could, so `--forget` is there for a lost phone.
 
+## What has been measured (28 December 2026)
+
+On made-up networks between two programs on one computer, 60 frames a second, from the moment a
+frame is captured to the moment all of it has arrived. No encoder, decoder, Wi-Fi radio or display:
+
+| Network | Whole frames | Middle | 95% | Ends at |
+| --- | --- | --- | --- | --- |
+| Same computer | 480 of 480 | 3.2 ms | 3.5 ms | 40 Mbit/s |
+| Good Wi-Fi (2 ms jitter, 0.1% loss) | 480 of 480 | 6.1 ms | 6.6 ms | 40 Mbit/s |
+| Busy Wi-Fi (8 ms jitter, 2% loss in bursts) | 479 of 480 | 12.5 ms | 19.3 ms | 40 Mbit/s |
+| Away (40 ms round trip, 0.5% loss) | 480 of 480 | 33.7 ms | 35.0 ms | 30 Mbit/s |
+| Cellular (60 ms round trip, 8 Mbit/s, 1% loss) | 440 of 480 | 46.3 ms | 126 ms | 6.2 Mbit/s |
+
+With encoding and decoding, on the same machine, 1080p, middle values: 14 ms on a hosted Windows
+machine's own screen with Microsoft's software encoder, 3 ms and 8 ms in two runs on a hosted Mac's
+own screen (the second, on a loaded machine, had pauses of up to 0.9 s), and 24 ms for the Swift
+player with the software-encoded test picture.
+
+**Not measured:** a real iPhone, headset, controller, graphics card, Wi-Fi or Tailscale link, and
+the time the phone's display adds.
+
 ## Tests
 
 ```sh
