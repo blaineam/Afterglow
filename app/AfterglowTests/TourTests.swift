@@ -18,7 +18,6 @@ class Tour: XCTestCase {
     private static let gallery = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("gallery")
 
     override func setUp() async throws {
-        continueAfterFailure = false
         renderer = try await Self.running()
         Plus.shared.pretend(true)
         try await play(["end", "look 0 0"] + WindowKind.allCases.map { "press win:\($0.rawValue):close" })
@@ -207,12 +206,19 @@ final class TourTests: Tour {
             Task { @MainActor in try? await Task.sleep(for: .seconds(5)); once.answer(-1) }
         }
     }
-    /// Presses the page's Enter VR button, and answers the question about the hands.
-    private func enter() async throws -> Bool {
+    /// Presses the page's Enter VR button, and answers the question about the hands once its buttons are up.
+    private func enter() async throws {
         try await play(["immersive"])
-        let asked = try await wait { self.renderer.browser?.isImmersive == true || self.renderer.browser?.prompt != nil || self.isOpen(.plus) }
-        if asked, renderer.browser?.prompt != nil { try await play(["press yes"]) }
-        return try await wait(6) { self.renderer.browser?.isImmersive == true }
+        let end = Date().addingTimeInterval(20)
+        while Date() < end {
+            guard let browser = renderer.browser else { break }
+            if browser.isImmersive { return }
+            if browser.prompt != nil { try await play(["wait 0.3", "press yes", "wait 0.2"]) } else { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        let view = renderer.browser?.current?.webView
+        var page = "no page"
+        if let view { page = "\(view.url?.absoluteString ?? "nothing"), loading \(view.isLoading), refused \(await number("pageLog.refused ? 1 : 0", in: view)), frames \(await number("pageLog.frames", in: view))" }
+        throw Stuck.page("no session: \(page); question \(renderer.browser?.prompt.map { "\($0)" } ?? "none"), Plus's window \(isOpen(.plus)), held \(Plus.shared.heldExperiences.map(\.id))")
     }
     private func wait(_ seconds: Double = 12, for what: () async -> Bool) async throws -> Bool {
         let end = Date().addingTimeInterval(seconds)
@@ -224,8 +230,7 @@ final class TourTests: Tour {
         let view = try await openScene("https://one.example/")
         try await picture("tour-browser")
         try await play(["press new", "wait 0.5", "press close", "wait 0.5", "look 10 5", "wait 0.3", "look 0 0"])
-        let entered = try await enter()
-        XCTAssertTrue(entered, "the page's Enter VR button started no session")
+        try await enter()
         let drawing = try await wait { await self.number("pageLog.frames", in: view) > 20 }
         XCTAssertTrue(drawing, "the page is not drawing")
         try await play(["look 90 0", "wait 1", "tap", "wait 0.5"])
@@ -246,8 +251,7 @@ final class TourTests: Tour {
         Plus.shared.pretend(false)
         for site in ["one", "two", "three"] {
             _ = try await openScene("https://\(site).example/")
-            let entered = try await enter()
-            XCTAssertTrue(entered, site)
+            try await enter()
             try await play(["wait 0.5", "end"])
             _ = try await wait { self.renderer.browser?.isImmersive == false }
         }
@@ -263,8 +267,7 @@ final class TourTests: Tour {
         try await picture("tour-lock-experiences")
         XCTAssertEqual(renderer.plusWindow?.page, .experiences)
         try await play(["press swap:0", "wait 0.5"])
-        let entered = try await enter()
-        XCTAssertTrue(entered, "the swapped-in experience did not start")
+        try await enter()
         XCTAssertFalse(Plus.shared.plansShown, "the plans interrupted the viewer")
     }
 
