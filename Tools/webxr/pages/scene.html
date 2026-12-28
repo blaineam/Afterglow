@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8"><title>Fixture</title>
+<style>body { margin: 0; background: #202020; } #stage { position: relative; z-index: 0; width: 400px; height: 300px; }</style>
+<h1 id="words">A page around the scene</h1>
+<div id="stage"><canvas id="c" width="400" height="300"></canvas></div>
+<div id="after">After the canvas</div>
+<script>
+// A page as a WebXR page is written: it asks for a session, draws a color per eye (green ahead,
+// blue behind, so a turned head shows), and writes down what it was given.
+var log = window.pageLog = { frames: 0, events: [], refused: null, views: [], heads: [], state: null };
+var canvas = document.getElementById('c'), gl = canvas.getContext('webgl2', { alpha: true }), session, space, floor;
+var query = new URLSearchParams(location.search);
+var program = gl.createProgram(), pageBuffer = gl.createBuffer(), pageTexture = gl.createTexture();
+function shader(type, text) { var s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(program, s); }
+shader(gl.VERTEX_SHADER, 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }');
+shader(gl.FRAGMENT_SHADER, 'precision mediump float; void main() { gl_FragColor = vec4(1.0); }');
+gl.linkProgram(program);
+
+async function enter(mode, options) {
+    try {
+        await gl.makeXRCompatible();
+        session = window.session = await navigator.xr.requestSession(mode || 'immersive-vr', options || { optionalFeatures: ['local-floor', 'hand-tracking'] });
+    } catch (e) { log.refused = { name: e.name, message: e.message }; return; }
+    for (const type of ['selectstart', 'select', 'selectend', 'inputsourceschange', 'end'])
+        session.addEventListener(type, (e) => log.events.push(type + (e.inputSource ? ':' + e.inputSource.handedness : '')));
+    session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
+    space = await session.requestReferenceSpace('local');
+    floor = await session.requestReferenceSpace('local-floor');
+    session.requestAnimationFrame(draw);
+}
+function draw(time, frame) {
+    if (query.has('stop') && log.frames >= Number(query.get('stop'))) return;
+    session.requestAnimationFrame(draw);
+    log.frames++;
+    var layer = session.renderState.baseLayer, viewer = frame.getViewerPose(space);
+    // The state a page leaves set and trusts to find again.
+    gl.useProgram(program); gl.bindBuffer(gl.ARRAY_BUFFER, pageBuffer); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, pageTexture);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+    gl.enable(gl.SCISSOR_TEST);
+    log.views = viewer.views.map((view) => {
+        var v = layer.getViewport(view), m = viewer.transform.matrix;
+        gl.viewport(v.x, v.y, v.width, v.height); gl.scissor(v.x, v.y, v.width, v.height);
+        gl.clearColor(view.eye === 'right' ? 0.2 : 0, m[10] > 0 ? 0.8 : 0, m[10] > 0 ? 0 : 0.8, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        return { eye: view.eye, x: view.transform.position.x, y: view.transform.position.y, z: view.transform.position.z, viewport: [v.x, v.y, v.width, v.height], projection: Array.from(view.projectionMatrix) };
+    });
+    gl.disable(gl.SCISSOR_TEST);
+    var o = viewer.transform.orientation, p = viewer.transform.position, f = frame.getViewerPose(floor).transform.position;
+    log.head = { p: [p.x, p.y, p.z], q: [o.x, o.y, o.z, o.w], floor: f.y };
+    log.sources = Array.from(session.inputSources).map((s) => {
+        var ray = frame.getPose(s.targetRaySpace, space), tip = s.hand && frame.getJointPose(s.hand.get('index-finger-tip'), space);
+        return { hand: s.handedness, mode: s.targetRayMode, ray: ray && [ray.transform.position.x, ray.transform.position.y, ray.transform.position.z],
+                 forward: ray && [-ray.transform.matrix[8], -ray.transform.matrix[9], -ray.transform.matrix[10]],
+                 tip: tip && [tip.transform.position.x, tip.transform.position.y, tip.transform.position.z], radius: tip && tip.radius, joints: s.hand ? s.hand.size : 0 };
+    });
+    // What the app's own drawing left behind since the last callback is read at the next one.
+    log.error = gl.getError();
+}
+// After the app has composited: is the page's state as the page left it?
+setInterval(function () {
+    if (!session || log.frames < 2) return;
+    log.state = { program: gl.getParameter(gl.CURRENT_PROGRAM) === program, buffer: gl.getParameter(gl.ARRAY_BUFFER_BINDING) === pageBuffer,
+                  unit: gl.getParameter(gl.ACTIVE_TEXTURE) === gl.TEXTURE3, texture: gl.getParameter(gl.TEXTURE_BINDING_2D) === pageTexture, scissor: gl.isEnabled(gl.SCISSOR_TEST) };
+}, 50);
+</script>
+<button id="vr" onclick="enter()">Enter VR</button>
+<button id="ar" onclick="enter('immersive-ar', { requiredFeatures: ['hit-test'] })">Enter AR</button>

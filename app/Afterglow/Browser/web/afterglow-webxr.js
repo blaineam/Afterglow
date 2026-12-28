@@ -1230,9 +1230,13 @@
             // broke sessions), then says ready; the resize lands before there is a session for it
             // to end. A second without even a hold from the app starts the session anyway.
             if (!cfg.prepareSession || !post) return Promise.resolve(start());
-            return new Promise(function (resolve) {
+            return new Promise(function (resolve, reject) {
                 var done = false, timer = null;
-                function go() { if (done) return; done = true; window.__afterglowSessionReady = null; window.__afterglowSessionHold = null; resolve(start()); }
+                function answered() { done = true; clearTimeout(timer); window.__afterglowSessionReady = null; window.__afterglowSessionHold = null; window.__afterglowSessionRefuse = null; }
+                function go() { if (done) return; answered(); resolve(start()); }
+                // The app won't start this one (the week's experiences are taken): the page hears
+                // what a browser says when the wearer declines.
+                window.__afterglowSessionRefuse = function () { if (done) return; answered(); reject(new DOMException('The session was not allowed', 'NotAllowedError')); };
                 window.__afterglowSessionReady = function () { requestAnimationFrame(function () { requestAnimationFrame(go); }); };
                 // The app holds the request while the wearer answers whether the page may have their hands.
                 window.__afterglowSessionHold = function () { clearTimeout(timer); };

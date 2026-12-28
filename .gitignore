@@ -27,3 +27,7 @@ ExportedObj/
 
 # The tempo catalogue's key, written by Xcode Cloud's ci_pre_xcodebuild.sh
 /app/.audiometa-key
+
+# Playwright and what it writes
+node_modules/
+/Tools/webxr/catalog-check/

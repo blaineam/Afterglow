@@ -1,0 +1,329 @@
+{
+ "experiences": [
+  {
+   "id": "total-eclipse-2027",
+   "url": "https://vrtor.io/ecl/?enter",
+   "kind": "vr"
+  },
+  {
+   "id": "the-universe",
+   "url": "https://vrtor.io/uni/?enter",
+   "kind": "vr"
+  },
+  {
+   "id": "iss-spacewalk",
+   "url": "https://vrtor.io/iss/?enter",
+   "kind": "vr"
+  },
+  {
+   "id": "black-hole",
+   "url": "https://vrtor.io/hole/?enter",
+   "kind": "vr"
+  },
+  {
+   "id": "deep-sea-dive",
+   "url": "https://vrtor.io/deep/?enter",
+   "kind": "vr"
+  },
+  {
+   "id": "swim-with-orcas",
+   "url": "https://vrtor.io/orca/?enter",
+   "kind": "vr"
+  },
+  {
+   "id": "sistine-chapel",
+   "url": "https://vrtor.io/sistine/?enter",
+   "kind": "vr"
+  },
+  {
+   "id": "starry-night-up-close",
+   "url": "https://vrtor.io/starry/?enter",
+   "kind": "vr"
+  },
+  {
+   "id": "everest-summit",
+   "url": "https://vrtor.io/peak/?enter",
+   "kind": "vr"
+  },
+  {
+   "id": "aurora-drift",
+   "url": "https://abdulsalam-create.github.io/aurora-drift/",
+   "kind": "vr"
+  },
+  {
+   "id": "wings-murmuration",
+   "url": "https://unfriend.github.io/funpark/",
+   "kind": "both"
+  },
+  {
+   "id": "butterfly",
+   "url": "https://smrghsh.github.io/butterfly/",
+   "kind": "vr"
+  },
+  {
+   "id": "blue-hollow",
+   "url": "https://ironhacker.github.io/blue-hollow/",
+   "kind": "vr"
+  },
+  {
+   "id": "bloom-break",
+   "url": "https://broder893.github.io/zen-garden-vr/",
+   "kind": "vr"
+  },
+  {
+   "id": "planets-by-earth",
+   "url": "https://app-planetsbyearth.kodub.com/1.00.1/",
+   "kind": "vr"
+  },
+  {
+   "id": "solar-system-toy",
+   "url": "https://de-panther.itch.io/solar-system-webxr",
+   "kind": "both"
+  },
+  {
+   "id": "heart-and-circulation",
+   "url": "https://3dhermit.github.io/VR-Heart-App/",
+   "kind": "vr"
+  },
+  {
+   "id": "physics-in-18-steps",
+   "url": "https://chhavi-gg.github.io/xr-physics-sandbox/",
+   "kind": "vr"
+  },
+  {
+   "id": "xr-dinosaurs",
+   "url": "https://www.xrdinosaurs.com/",
+   "kind": "both"
+  },
+  {
+   "id": "lap-planet",
+   "url": "https://playlapplanet.com/",
+   "kind": "both"
+  },
+  {
+   "id": "anvropomotron",
+   "url": "https://www.anvropomotron.com/",
+   "kind": "vr"
+  },
+  {
+   "id": "astronomical-clock-1592",
+   "url": "https://superspl.at/scene/2c11a903",
+   "kind": "both"
+  },
+  {
+   "id": "weft",
+   "url": "https://harithnabilf.github.io/weft/",
+   "kind": "vr"
+  },
+  {
+   "id": "chronophase",
+   "url": "https://chronophase.vercel.app/",
+   "kind": "vr"
+  },
+  {
+   "id": "encore",
+   "url": "https://www.nxtwebxr.com/encore/",
+   "kind": "ar"
+  },
+  {
+   "id": "piece-by-piece",
+   "url": "https://www.nxtwebxr.com/piece-by-piece/",
+   "kind": "ar"
+  },
+  {
+   "id": "finger-paint-vr",
+   "url": "https://fingerpaint.fern.solutions/",
+   "kind": "vr"
+  },
+  {
+   "id": "ai-art-gallery",
+   "url": "https://corpusfrisky.github.io/vr-art-gallery/",
+   "kind": "vr"
+  },
+  {
+   "id": "panorama-with-depth",
+   "url": "https://threejs.org/examples/webxr_vr_panorama_depth.html",
+   "kind": "vr"
+  },
+  {
+   "id": "air-drawing",
+   "url": "https://webxr-handtracking.vercel.app/3d-drawing.html",
+   "kind": "vr"
+  },
+  {
+   "id": "palmlight",
+   "url": "https://palmlight.vercel.app/",
+   "kind": "vr"
+  },
+  {
+   "id": "rhythm-catcher",
+   "url": "https://ygmackilla.github.io/rhythm-catcher/",
+   "kind": "vr"
+  },
+  {
+   "id": "shadowfolk",
+   "url": "https://shadowfolk.vercel.app/",
+   "kind": "vr"
+  },
+  {
+   "id": "between-hands",
+   "url": "https://zhengdaodegul.github.io/between-hands/",
+   "kind": "vr"
+  },
+  {
+   "id": "cube-minesweeper",
+   "url": "https://minesweeper.doncarrot.com/",
+   "kind": "vr"
+  },
+  {
+   "id": "rebound",
+   "url": "https://dmnshd.gg/games/rebound",
+   "kind": "both"
+  },
+  {
+   "id": "ball-shooter",
+   "url": "https://threejs.org/examples/webxr_xr_ballshooter.html",
+   "kind": "both"
+  },
+  {
+   "id": "oche",
+   "url": "https://www.nxtwebxr.com/oche/",
+   "kind": "ar"
+  },
+  {
+   "id": "backgammon-360",
+   "url": "https://dmnshd.gg/games/backgammon-360",
+   "kind": "both"
+  },
+  {
+   "id": "abyss",
+   "url": "https://shogunace.github.io/abyss-vr/",
+   "kind": "ar"
+  },
+  {
+   "id": "roomloom",
+   "url": "https://mimimoneydev.github.io/roomloom-the-last-firefly/",
+   "kind": "ar"
+  },
+  {
+   "id": "ar-butterflies",
+   "url": "https://ar-butterflies.vercel.app/",
+   "kind": "ar"
+  },
+  {
+   "id": "monster-hands",
+   "url": "https://monster-hands.needle.tools/",
+   "kind": "both"
+  },
+  {
+   "id": "3d-tic-tac-toe",
+   "url": "https://webxr-tictactoe.vercel.app/",
+   "kind": "ar"
+  },
+  {
+   "id": "dog-daycare",
+   "url": "https://www.nxtwebxr.com/mofu/",
+   "kind": "ar"
+  },
+  {
+   "id": "shadow-zoo",
+   "url": "https://ankitlade12.github.io/shadow-zoo/",
+   "kind": "ar"
+  },
+  {
+   "id": "foldlings",
+   "url": "https://yy5652-hash.github.io/foldlings/",
+   "kind": "both"
+  },
+  {
+   "id": "cones-in-your-room",
+   "url": "https://threejs.org/examples/webxr_ar_cones.html",
+   "kind": "ar"
+  },
+  {
+   "id": "ten-hand-tricks",
+   "url": "https://webxrhandinteractionsdemo.vercel.app/",
+   "kind": "both"
+  },
+  {
+   "id": "airmotion",
+   "url": "https://hyuma7.github.io/air-motion/",
+   "kind": "vr"
+  },
+  {
+   "id": "aframe-hand-tracking",
+   "url": "https://aframe.io/aframe/examples/showcase/hand-tracking/",
+   "kind": "vr"
+  },
+  {
+   "id": "hand-cubes",
+   "url": "https://threejs.org/examples/webxr_vr_handinput_cubes.html",
+   "kind": "vr"
+  },
+  {
+   "id": "rollercoaster",
+   "url": "https://threejs.org/examples/webxr_vr_rollercoaster.html",
+   "kind": "vr"
+  },
+  {
+   "id": "threejs-dragging",
+   "url": "https://threejs.org/examples/webxr_xr_dragging.html",
+   "kind": "both"
+  },
+  {
+   "id": "threejs-sandbox",
+   "url": "https://threejs.org/examples/webxr_vr_sandbox.html",
+   "kind": "vr"
+  },
+  {
+   "id": "threejs-cubes",
+   "url": "https://threejs.org/examples/webxr_xr_cubes.html",
+   "kind": "both"
+  },
+  {
+   "id": "threejs-panorama",
+   "url": "https://threejs.org/examples/webxr_vr_panorama.html",
+   "kind": "vr"
+  },
+  {
+   "id": "threejs-video",
+   "url": "https://threejs.org/examples/webxr_vr_video.html",
+   "kind": "vr"
+  },
+  {
+   "id": "threejs-paint",
+   "url": "https://threejs.org/examples/webxr_xr_paint.html",
+   "kind": "both"
+  },
+  {
+   "id": "threejs-handinput-pointerdrag",
+   "url": "https://threejs.org/examples/webxr_vr_handinput_pointerdrag.html",
+   "kind": "vr"
+  },
+  {
+   "id": "threejs-handinput-pressbutton",
+   "url": "https://threejs.org/examples/webxr_vr_handinput_pressbutton.html",
+   "kind": "vr"
+  },
+  {
+   "id": "threejs-ar-hittest",
+   "url": "https://threejs.org/examples/webxr_ar_hittest.html",
+   "kind": "ar"
+  },
+  {
+   "id": "threejs-teleport",
+   "url": "https://threejs.org/examples/webxr_vr_teleport.html",
+   "kind": "vr"
+  },
+  {
+   "id": "threejs-sculpt",
+   "url": "https://threejs.org/examples/webxr_xr_sculpt.html",
+   "kind": "both"
+  },
+  {
+   "id": "wemiller-xr",
+   "url": "https://wemiller.com/xr/",
+   "kind": "vr"
+  }
+ ]
+}
