@@ -118,7 +118,9 @@ async function check(entry) {
             result.turns = Math.round(differ(shots.ahead, shots.turned) * 10) / 10;
             result.ended = (await app.messages('sessionend')).length > 0;
             result.frames = frames;
-            if (!result.ended) { await app.end(); for (let i = 0; i < 20 && !(await app.messages('sessionend')).length; i++) await page.waitForTimeout(250); result.left = (await app.messages('sessionend')).length > 0; }
+            if (!result.ended) { await app.end(); for (let i = 0; i < 20 && !(await app.messages('sessionend')).length; i++) await page.waitForTimeout(250); 
+                // A page that went to another of its pages on the tap has left the session behind with it.
+                result.left = (await app.messages('sessionend')).length > 0 || !(await app.messages('sessionstart')).length; }
         }
     } catch (e) { result.notes.push(String(e.message || e).split('\n')[0].slice(0, 200)); }
     if (result.started) delete result.said; else result.said = result.said?.slice(0, 12);
@@ -136,7 +138,9 @@ const queue = [...entries], results = [];
 await Promise.all(Array.from({ length: Math.min(lanes, queue.length) }, async () => {
     for (let entry = queue.shift(); entry; entry = queue.shift()) {
         const limit = new Promise((resolve) => setTimeout(() => resolve({ id: entry.id, ok: false, notes: ['over three minutes'] }), 180000).unref());
-        const result = await Promise.race([check(entry), limit]);
+        let result = await Promise.race([check(entry), limit]);
+        // Other people's servers have slow moments: one more look before saying it doesn't work.
+        if (!result.ok && !entry.retried) { entry.retried = true; queue.push(entry); console.log(`again ${entry.id}`); continue; }
         results.push(result);
         console.log(`${result.ok ? 'ok  ' : 'FAIL'} ${JSON.stringify(result)}`);
     }
