@@ -1,0 +1,29 @@
+#!/bin/zsh
+# The Windows programs for `soren run Afterglow stream-windows`, built by CI from the streamer
+# sources checked out here: kept builds are used again, and a missing one is asked for and waited
+# on. The sources must be committed, and pushed when CI has not built them yet.
+set -eu
+cd ${0:A:h:h}
+OUT=$HOME/Library/Developer/Afterglow/stream-check
+[[ -z "$(git status --porcelain -- streamer)" ]] || { echo "streamer/ has uncommitted changes: commit them first"; exit 1; }
+SOURCES=$(git rev-parse HEAD:streamer)
+[[ -f $OUT/sources && "$(<$OUT/sources)" == $SOURCES ]] && { echo "already here: $SOURCES"; exit 0; }
+REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+NAME=afterglow-checkup-$SOURCES
+run_of() { gh api "repos/$REPO/actions/artifacts?name=$NAME" -q '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty' }
+RUN=$(run_of)
+if [[ -z $RUN ]]; then
+  BRANCH=$(git branch --show-current)
+  git fetch -q origin $BRANCH
+  [[ "$(git rev-parse FETCH_HEAD:streamer)" == $SOURCES ]] || { echo "push these streamer sources first"; exit 1; }
+  echo "asking CI to build them on $BRANCH"
+  gh workflow run ci.yml --ref $BRANCH -f only=streamer
+  sleep 15
+  ID=$(gh run list --workflow ci.yml --branch $BRANCH --event workflow_dispatch -L1 --json databaseId -q '.[0].databaseId')
+  gh run watch $ID --interval 30 > /dev/null || true
+  RUN=$(run_of)
+  [[ -n $RUN ]] || { echo "CI run $ID kept no Windows build"; exit 1; }
+fi
+rm -rf $OUT
+gh run download $RUN -R $REPO -n $NAME -D $OUT
+print -r -- $SOURCES > $OUT/sources

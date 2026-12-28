@@ -4,6 +4,12 @@ name: CI
 
 on:
   workflow_dispatch:   # also started by dependabot-automerge.yml after it merges
+    inputs:
+      only:
+        description: "streamer: build and test the computer programs, and nothing else"
+        type: choice
+        options: [everything, streamer]
+        default: everything
   push:
     branches: [main]
   pull_request:
@@ -14,6 +20,7 @@ permissions:
 jobs:
   native:
     name: Native app (Simulator build and tests)
+    if: inputs.only != 'streamer'
     # The project needs Xcode 27, which macos-latest does not carry: its older compiler gives up on
     # a few expressions. The pipe into tail hid that, and the job passed without a build.
     runs-on: xcode-27
@@ -84,12 +91,27 @@ jobs:
         with:
           name: afterglow-streamer-${{ runner.os }}
           path: streamer/out
+      # For `soren run Afterglow stream-windows`: the released program, the check that drives it on a
+      # real desktop, and the window it looks at. Named by the sources they were built from.
+      - name: Keep the desktop check
+        id: check
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
+        run: |
+          cargo build --locked --release --features software-encoder --example checkup
+          mkdir -p check && cp out/afterglow-streamer.exe target/release/examples/checkup.exe examples/scene.ps1 check/
+          echo "sources=$(git rev-parse HEAD:streamer)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.check.outcome == 'success'
+        with:
+          name: afterglow-checkup-${{ steps.check.outputs.sources }}
+          path: streamer/check
+          retention-days: 30
           retention-days: 14
 
   # Started by hand: the app in the Simulator showing the streamer's test picture, as pictures.
   stream:
     name: Computer window, end to end
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.only != 'streamer'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:

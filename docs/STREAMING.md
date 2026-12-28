@@ -114,4 +114,14 @@ cargo test --release --test networks -- --nocapture --test-threads 1   # made-up
 cargo build --release --features software-encoder
 cd ../app/Packages/AfterglowStream && STREAMER=../../../streamer/target/release/afterglow-streamer swift test
 zsh Tools/try_stream.sh                                        # the app itself, in the Simulator
+node ../_shared/soren/soren.mjs run Afterglow stream-windows   # the streamer on Windows 11, on the NAS
 ```
+
+`stream-windows` boots a fresh Windows 11 VM on the NAS and runs `streamer/examples/checkup.rs`
+there against the released program: pairing, the decoded picture's colours, every controller input
+as the keys and mouse a window receives, the keyboard, letting go when a phone goes quiet, and the
+time from a button to the changed picture. CI builds the two programs; the VM has no network, so
+both ends run inside it. It does not try sound (the VM has no sound card), a graphics card's
+encoder, a network, or the iPhone app. `checkup.exe` also runs on a real PC, with `scene.ps1` and
+`afterglow-streamer.exe` beside it, where it tries the sound as well; it takes over the screen,
+keyboard and mouse for half a minute.

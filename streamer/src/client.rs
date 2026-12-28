@@ -16,6 +16,8 @@ pub struct Numbers {
     pub asked_again: u64,
     pub lost_frames: u64,
     pub audio: u64,
+    /// The largest sample heard, to tell sound from silence.
+    pub loudest: u16,
     pub round_trip: u64,
     pub host_kbps: u32,
     pub bytes: u64,
@@ -179,7 +181,13 @@ impl Client {
                 self.delays.push(delay);
                 self.assembler.push(s, bytes, now);
             }
-            wire::AUDIO => self.numbers.audio += 1,
+            wire::AUDIO => {
+                self.numbers.audio += 1;
+                // After the kind and the packet's place, 16-bit samples.
+                for s in m.get(5..).unwrap_or_default().chunks_exact(2) {
+                    self.numbers.loudest = self.numbers.loudest.max(i16::from_le_bytes([s[0], s[1]]).unsigned_abs());
+                }
+            }
             wire::PONG => {
                 let mut r = Reader(&m[1..]);
                 let (Some(sent), Some(there)) = (r.u64(), r.u64()) else { return };

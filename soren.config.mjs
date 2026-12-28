@@ -2,6 +2,8 @@ import { homedir } from 'node:os';
 
 // QA gates for Afterglow XR — resolved by: node ../_shared/soren/soren.mjs run Afterglow
 // Build products live under ~/Library, off iCloud, as in Tools/native_build_and_run.sh.
+// Where Tools/fetch_stream_check.sh puts the Windows programs.
+const streamCheck = `${homedir()}/Library/Developer/Afterglow/stream-check`;
 const dd = (suite) => `${homedir()}/Library/Developer/Afterglow/soren-${suite}`;
 
 export default {
@@ -63,6 +65,21 @@ export default {
       args: ['Tools/test_watch_link.sh'], lease: 'sim',
       description: 'A watch Select and crown scroll reach the phone\'s frame loop over paired Simulators',
       tags: ['regression'],
+    },
+    // The computer's side of game streaming on a real Windows desktop: the throwaway VM on the NAS.
+    // Needs SOREN_VM_DOCKER_HOST, and the branch pushed (CI builds the Windows programs).
+    'stream-windows': {
+      type: 'nas-desktop',
+      desktop: 'windows11',
+      prepare: 'zsh Tools/fetch_stream_check.sh',
+      put: ['afterglow-streamer.exe', 'checkup.exe', 'scene.ps1']
+        .map((f) => ({ from: `${streamCheck}/${f}`, to: `C:/Users/qa/afterglow/${f}` })),
+      run: 'C:\\Users\\qa\\afterglow\\checkup.exe',
+      timeoutMs: 10 * 60_000,
+      screenshot: 'failure',
+      description: 'The released streamer on Windows 11: pairing, the screen\'s picture, the controller as keys '
+        + 'and mouse, the keyboard, and button-to-picture time (software encoder; no sound card, no radio)',
+      tags: ['regression', 'streaming'],
     },
   },
   release: { requireGreen: ['unit', 'l10n', 'languages', 'watch-link'] },
