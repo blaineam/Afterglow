@@ -1,3 +1,4 @@
+import AfterglowPlus
 import SwiftUI
 
 /// The stereo view with one thing over it: a cog in the top-right corner, outside what the lenses
@@ -9,6 +10,7 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var settings = Settings.shared
     @StateObject private var model = StereoModel()
+    @ObservedObject private var plus = Plus.shared
 
     var body: some View {
         // An overlay, so its size never changes the Metal view's: as a sibling in a stack the old
@@ -16,18 +18,35 @@ struct ContentView: View {
         MetalView(model: model)
             .ignoresSafeArea()
             .contentShape(Rectangle())
-            .overlay(alignment: .topTrailing) { cog }
+            .overlay(alignment: .topTrailing) { HStack(spacing: 0) { waitingPlans; cog } }
             .background(Color.black)
+            .fullScreenCover(isPresented: $plus.plansShown) { PlusPaywall() }
+            .task { plus.start() }
+    }
+
+    /// The plans asked for inside the viewer, waiting for the phone to come out of it. They open by
+    /// themselves once it plainly has (PlansHandoff); this is for when it is held sideways in the hand.
+    @ViewBuilder private var waitingPlans: some View {
+        if plus.handoff.waiting {
+            Button { plus.openPlans(about: plus.handoff.wanted) } label: {
+                Text("See the plans").font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 7).background(Color(red: 0.75, green: 0.2, blue: 0.6), in: Capsule())
+            }
+            .padding(.top, 4)
+            .accessibilityIdentifier("PlusWaiting")
+        }
     }
 
     private var cog: some View {
         Menu {
+            Button { plus.openPlans() } label: { Label { Text(verbatim: "Afterglow Plus") } icon: { Image(systemName: "sparkles") } }
             Toggle("Passthrough", isOn: $settings.passthrough)
             Toggle("3DoF", isOn: Binding(get: { settings.degreesOfFreedom == 3 },
                                          set: { settings.degreesOfFreedom = $0 ? 3 : 6 }))
                 .disabled(settings.ownTracker)
             Toggle("Phone view", isOn: $settings.phoneView)
-            Toggle("Own tracker", isOn: $settings.ownTracker)
+            Toggle("Own tracker", isOn: Binding(get: { settings.ownTracker },
+                                                set: { if !$0 || plus.allows(.ultraWideTracking) { settings.ownTracker = $0 } else { plus.openPlans(about: .ultraWideTracking) } }))
         } label: {
             Image(systemName: "gearshape.fill")
                 .font(.system(size: 18, weight: .medium))

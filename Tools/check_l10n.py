@@ -80,12 +80,62 @@ def check_source(known, problems):
                         problems.append(f"{os.path.relpath(path, APP)}:{number}: {text!r} isn't localized")
 
 
+def check_keys(known, problems):
+    """Every String(localized:) key of the app is in a catalog. Xcode would add it, but only as English."""
+    def literals(text):
+        start = 'String(localized: "'
+        at = text.find(start)
+        while at >= 0:
+            i = begin = at + len(start)
+            depth = 0
+            while i < len(text) and (text[i] != '"' or depth):
+                if text.startswith("\\(", i):
+                    depth += 1
+                    i += 2
+                    continue
+                if text[i] == "\\":
+                    i += 2
+                    continue
+                if depth:
+                    depth += {"(": 1, ")": -1}.get(text[i], 0)
+                i += 1
+            yield text[begin:i]
+            at = text.find(start, i)
+    shape = lambda text: SPEC.sub("%", text)
+    shapes = {shape(key) for key in known}
+    # Interpolations are found by counting brackets: a pattern can't follow them to any depth.
+    def with_holes(text):
+        out, i = "", 0
+        while i < len(text):
+            if text.startswith("\\(", i):
+                depth, i = 1, i + 2
+                while depth and i < len(text):
+                    depth += {"(": 1, ")": -1}.get(text[i], 0)
+                    i += 1
+                out += "\0"
+            else:
+                out += text[i]
+                i += 1
+        return out
+
+    for root, _, names in os.walk(os.path.join(APP, "Afterglow")):
+        for name in sorted(names):
+            if not name.endswith(".swift"):
+                continue
+            path = os.path.join(root, name)
+            for key in literals(open(path, encoding="utf-8").read()):
+                holes = with_holes(key)
+                if shape(holes.replace("%", "%%").replace("\0", "%@")) not in shapes and shape(holes.replace("\0", "%@")) not in shapes:
+                    problems.append(f"{os.path.relpath(path, APP)}: {key!r} is not in the catalog")
+
+
 def main():
     problems = []
     known = {}
     for path in CATALOGS:
         known.update(check_catalog(path, problems))
     check_source(known, problems)
+    check_keys(known, problems)
     for problem in problems[:80]:
         print(problem)
     if problems:

@@ -397,7 +397,7 @@ final class ChromePanel {
             buttons.append(.init(id: "no", rect: CGRect(x: 0.84, y: row2, width: 0.15, height: h), label: String(localized: "No"), wide: true, style: .pill))
         } else if let notice = browser.notice {
             // A notice floats on the tabs' row for a few seconds; a pinch dismisses it.
-            buttons.append(.init(id: "notice", rect: CGRect(x: 0.01, y: row2, width: 0.98, height: h), label: notice, wide: true, icon: "lock.fill", style: .pill))
+            buttons.append(.init(id: "notice", rect: CGRect(x: 0.01, y: row2, width: 0.98, height: h), label: notice, wide: true, icon: browser.noticeIcon, style: .pill))
         } else {
             var tx: CGFloat = 0.01
             for (i, tab) in browser.tabs.prefix(4).enumerated() {

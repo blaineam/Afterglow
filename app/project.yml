@@ -16,6 +16,10 @@ packages:
     path: Packages/AfterglowTrackingCore
   AfterglowPoseSeam:
     path: Packages/AfterglowPoseSeam
+  AfterglowPlus:
+    path: Packages/AfterglowPlus
+  MillerSuite:
+    path: Packages/MillerSuite
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -52,10 +56,17 @@ targets:
       - target: AfterglowWatch
       - package: AfterglowTrackingCore
       - package: AfterglowPoseSeam
+      - package: AfterglowPlus
+      - package: MillerSuite
     # The tempo catalogue's key, from the builder's Keychain into the app, never into the repo.
     postCompileScripts:
       - name: Embed the tempo catalogue key
         path: ../Tools/embed_tempo_key.sh
+        basedOnDependencyAnalysis: false
+        showEnvVars: false
+      # Which apps may sell Player Won and Miller Ultimate: a private list, never in the repo.
+      - name: Embed the Suite registry
+        path: ../Tools/embed_suite_registry.sh
         basedOnDependencyAnalysis: false
         showEnvVars: false
     settings:
@@ -67,9 +78,10 @@ targets:
         # the project-wide value above and the app ships with iPad in UIDeviceFamily.
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: Afterglow/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Afterglow/Afterglow.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: Afterglow/Render/ShaderTypes.h
-        MARKETING_VERSION: "1.0.5"
-        CURRENT_PROJECT_VERSION: "32"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "33"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
   AfterglowTests:
@@ -83,6 +95,8 @@ targets:
       - target: Afterglow
       - package: AfterglowTrackingCore
       - package: AfterglowPoseSeam
+      - package: AfterglowPlus
+      - package: MillerSuite
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wemiller.afterglow.tests
@@ -98,8 +112,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.wemiller.afterglow.watchkitapp
         PRODUCT_NAME: AfterglowWatch
         INFOPLIST_FILE: AfterglowWatch/Info.plist
-        MARKETING_VERSION: "1.0.5"
-        CURRENT_PROJECT_VERSION: "32"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "33"
         SWIFT_VERSION: "6.0"
         TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: YES

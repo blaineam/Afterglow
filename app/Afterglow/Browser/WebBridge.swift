@@ -86,6 +86,7 @@ enum WebBridge {
         guard var html = try? String(contentsOf: bundled, encoding: .utf8) else { return bundled }
         let strings: [(String, String)] = [
             ("Pinch the <b>address pill</b> above and type, or pick a page below.", String(localized: "Pinch the <b>address pill</b> above and type, or pick a page below.")),
+            ("<h2>WebXR to try</h2>", "<h2>" + String(localized: "WebXR to try") + "</h2>"),
             ("<h2>Bookmarks</h2>", "<h2>" + String(localized: "Bookmarks") + "</h2>"),
             ("Pages you star appear here.", String(localized: "Pages you star appear here.")),
             ("<h2>History ", "<h2>" + String(localized: "History") + " "),
@@ -132,6 +133,8 @@ enum WebBridge {
         "window.__afterglowPlanes&&window.__afterglowPlanes([" + values.map { String(format: "%.4f", $0) }.joined(separator: ",") + "])"
     }
     static let sessionHold = "window.__afterglowSessionHold&&window.__afterglowSessionHold()"
+    /// Turns a held request down: the page hears NotAllowedError, as when a wearer says no in any browser.
+    static let sessionRefuse = "window.__afterglowSessionRefuse&&window.__afterglowSessionRefuse()"
     static let sessionReady = "window.__afterglowSessionReady&&window.__afterglowSessionReady()"
     static func click(_ u: Float, _ v: Float) -> String { String(format: "window.__afterglowClick&&window.__afterglowClick(%.5f,%.5f)", u, v) }
     static func hover(_ u: Float, _ v: Float) -> String { String(format: "window.__afterglowHover&&window.__afterglowHover(%.5f,%.5f)", u, v) }

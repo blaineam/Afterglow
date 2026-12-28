@@ -25,6 +25,7 @@ final class PoseSourceSettingsTests: XCTestCase {
         let s = Settings(launchOptions: [:], persist: false)
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
         let window = SettingsWindow(device: device, settings: s)
+        window.allows = { _ in true }
         window.press("toggle:tracker")
         XCTAssertTrue(s.ownTracker)
         XCTAssertEqual(PoseSourceKind.resolve(requested: s.poseSourceOption, degreesOfFreedom: s.degreesOfFreedom, ownTracker: s.ownTracker), .vio)
@@ -70,6 +71,7 @@ final class PoseSourceSettingsTests: XCTestCase {
         let s = Settings(launchOptions: [:], persist: false)
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
         let window = SettingsWindow(device: device, settings: s)
+        window.allows = { _ in true }
         XCTAssertNil(window.panel.buttons.first { $0.id == "nav:tracker" }, "no tracker page while the own tracker is off")
         window.press("nav:tracker")
         XCTAssertEqual(window.page, .main)

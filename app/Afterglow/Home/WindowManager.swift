@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The kinds of window the app opens; each app is one, and several can be open at once.
 enum WindowKind: String, CaseIterable, Sendable {
-    case home, browser, media, files, games, places, settings, music, gameControls
+    case home, browser, media, files, games, places, settings, music, gameControls, plus
     var title: String {
         switch self {
         case .home: return "Afterglow"
@@ -16,6 +16,7 @@ enum WindowKind: String, CaseIterable, Sendable {
         case .settings: return String(localized: "Settings")
         case .music: return String(localized: "Music")
         case .gameControls: return String(localized: "Controls")
+        case .plus: return "Plus"
         }
     }
     var icon: String {
@@ -29,6 +30,7 @@ enum WindowKind: String, CaseIterable, Sendable {
         case .settings: return "⚙"
         case .music: return "🎵"
         case .gameControls: return "🎛"
+        case .plus: return "✨"
         }
     }
 }
@@ -283,13 +285,13 @@ final class HomeMenu {
         openKinds = open
         var b: [ScenePanel.Button] = []
         let apps: [(WindowKind, String)] = [(.browser, "safari.fill"), (.media, "photo.on.rectangle.angled"), (.files, "folder.fill"), (.games, "gamecontroller.fill"),
-                                            (.places, "mountain.2.fill"), (.music, "music.note"), (.settings, "gearshape.fill")]
+                                            (.places, "mountain.2.fill"), (.music, "music.note"), (.settings, "gearshape.fill"), (.plus, "sparkles")]
+        // Five across, two down, Lock last: one place is left for an app to come.
+        func place(_ i: Int) -> CGRect { CGRect(x: 0.025 + CGFloat(i % 5) * 0.191, y: 0.06 + CGFloat(i / 5) * 0.47, width: 0.184, height: 0.44) }
         for (i, (app, icon)) in apps.enumerated() {
-            let col = i % 4, row = i / 4
-            b.append(.init(id: "app:\(app.rawValue)", rect: CGRect(x: 0.03 + CGFloat(col) * 0.2375, y: 0.06 + CGFloat(row) * 0.47, width: 0.2275, height: 0.44),
-                           label: app.title, wide: true, icon: icon, style: .tile, accent: open.contains(app)))
+            b.append(.init(id: "app:\(app.rawValue)", rect: place(i), label: app.title, wide: true, icon: icon, style: .tile, accent: open.contains(app)))
         }
-        b.append(.init(id: "lock", rect: CGRect(x: 0.03 + 3 * 0.2375, y: 0.53, width: 0.2275, height: 0.44), label: String(localized: "Lock"), wide: true, icon: "lock.fill", style: .tile))
+        b.append(.init(id: "lock", rect: place(9), label: String(localized: "Lock"), wide: true, icon: "lock.fill", style: .tile))
         panel.set(buttons: b, version: "home|\(open.map(\.rawValue).joined())")
     }
 

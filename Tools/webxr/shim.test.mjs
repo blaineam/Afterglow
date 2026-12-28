@@ -125,8 +125,8 @@ test('leaving puts the page back', async () => {
     assert.equal(await app.page.evaluate(() => document.body.lastElementChild.id), 'c');
     await app.end();
     await app.page.waitForFunction(() => window.pageLog.events.includes('end'));
-    const page = await app.page.evaluate(() => ({ parent: c.parentNode.id, width: c.width, height: c.height, style: c.getAttribute('style') }));
-    assert.deepEqual(page, { parent: 'stage', width: 400, height: 300, style: null });
+    const page = await app.page.evaluate(() => ({ parent: c.parentNode.id, width: c.width, height: c.height, style: c.getAttribute('style') || '' }));
+    assert.deepEqual(page, { parent: 'stage', width: 400, height: 300, style: '' });
     assert.equal((await app.messages('sessionend')).length, 1);
     // And it can start again.
     await app.page.evaluate(() => { window.__messages = []; }); app.answered = 0;
@@ -138,8 +138,8 @@ test('leaving puts the page back', async () => {
 
 test('AR shows the room: the page steps aside and comes back', async () => {
     const app = await inSession({}, '#ar');
-    const seen = () => app.page.evaluate(() => [getComputedStyle(words).visibility, document.body.style.background, session.environmentBlendMode]);
-    assert.deepEqual(await seen(), ['hidden', 'transparent', 'alpha-blend']);
+    const seen = () => app.page.evaluate(() => [getComputedStyle(words).visibility, getComputedStyle(document.body).backgroundColor, session.environmentBlendMode]);
+    assert.deepEqual(await seen(), ['hidden', 'rgba(0, 0, 0, 0)', 'alpha-blend']);
     await app.end();
     await app.page.waitForFunction(() => window.pageLog.events.includes('end'));
     assert.equal((await seen())[0], 'visible');

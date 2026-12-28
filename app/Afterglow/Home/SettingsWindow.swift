@@ -1,3 +1,4 @@
+import AfterglowPlus
 import AfterglowPoseSeam
 import Metal
 import QuartzCore
@@ -14,6 +15,10 @@ final class SettingsWindow {
     var onSetPasscode: (() -> Void)?
     var onRemovePasscode: (() -> Void)?
     var hasPasscode: () -> Bool = { false }
+    /// A row that needs Plus was pressed without it.
+    var onLocked: ((PlusFeature) -> Void)?
+    /// Whether the wearer has a feature; tests answer for themselves.
+    var allows: (PlusFeature) -> Bool = { Plus.shared.allows($0) }
     /// Hand-trace recording: its numbers for the rows, and the share sheet.
     var recording: HandRecording?
     /// Shares the traces and says what happened (the share sheet shows on the phone's screen, not in the viewer).
@@ -133,9 +138,11 @@ final class SettingsWindow {
             // While the own tracker is on it is the pose source whatever the DoF setting says: the
             // DoF row says so and does nothing (no accent), rather than look like it works.
             let overridden = id == "dof" && settings.ownTracker
-            let value = overridden ? String(localized: "Own tracker") : on ? String(localized: "On") : String(localized: "Off")
+            // A row that is part of Plus says so until the wearer has it (one that is on stays as it is).
+            let locked = !on && (id == "tracker" && !allows(.ultraWideTracking) || id == "passcode" && !allows(.passcodeLock))
+            let value = overridden ? String(localized: "Own tracker") : on ? String(localized: "On") : locked ? "Plus" : String(localized: "Off")
             m.append(.init(id: "toggle:\(id)", rect: CGRect(x: 0.03 + CGFloat(i % 2) * 0.485, y: y(660 + CGFloat(i / 2) * 104.5), width: 0.465, height: y(96.8)),
-                           label: label, wide: true, style: .row, value: value, accent: on && !overridden))
+                           label: label, wide: true, icon: locked ? "lock.fill" : nil, style: .row, value: value, accent: on && !overridden))
         }
         // What the own tracker's switch means, under it: a line that only shows.
         m.append(.init(id: "caption:tracker", rect: CGRect(x: 0.05, y: y(660 + 5 * 104.5), width: 0.92, height: y(96.8)),
@@ -154,7 +161,7 @@ final class SettingsWindow {
             m.append(.init(id: "nav:tracker", rect: CGRect(x: 0.03, y: y(660 + 8 * 104.5), width: 0.95, height: y(96.8)),
                            label: String(localized: "Own tracker options"), wide: true, icon: "scope", style: .row, value: "›"))
         }
-        panel.set(buttons: m, version: "settings|\(rows.map { $0.2 }.joined())|\(toggles.map { "\($0.2)" }.joined())|\(settings.ownTracker)|\(saved)|\(confirmingDelete)|\(shareNote ?? "")")
+        panel.set(buttons: m, version: "settings|\(rows.map { $0.2 }.joined())|\(toggles.map { "\($0.2)" }.joined())|\(settings.ownTracker)|\(allows(.ultraWideTracking))\(allows(.passcodeLock))|\(saved)|\(confirmingDelete)|\(shareNote ?? "")")
     }
 
     // MARK: Own tracker page
@@ -362,7 +369,7 @@ final class SettingsWindow {
         case "toggle:phone": settings.phoneView.toggle()
         case "toggle:passcode": if hasPasscode() { onRemovePasscode?() } else { onSetPasscode?() }
         case "toggle:trackrec": settings.trackRecording.toggle()
-        case "toggle:tracker": settings.ownTracker.toggle()
+        case "toggle:tracker": if settings.ownTracker || allows(.ultraWideTracking) { settings.ownTracker.toggle() } else { onLocked?(.ultraWideTracking) }
         case "traces:share":
             switch onShareTraces?() {
             case .presented: shareNote = String(localized: "Sheet is on the phone screen")
