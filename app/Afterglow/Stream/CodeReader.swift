@@ -12,6 +12,9 @@ final class CodeReader: @unchecked Sendable {
     private var found: (@Sendable (Invitation) -> Void)?
     private var busy = false
     private var next = 0.0
+    private var trouble: String?
+    /// What Vision last refused, if it did.
+    var problem: String? { lock.withLock { trouble } }
     private let queue = DispatchQueue(label: "afterglow.code", qos: .userInitiated)
 
     /// Looks until a code is found, or `stop`.
@@ -28,8 +31,14 @@ final class CodeReader: @unchecked Sendable {
         let boxed = Unchecked(picture)
         queue.async { [self] in
             let request = VNDetectBarcodesRequest()
+            #if targetEnvironment(simulator)
+            // The later ones need a neural engine, which the Simulator has not.
+            if VNDetectBarcodesRequest.supportedRevisions.contains(1) { request.revision = 1 }
+            #endif
             request.symbologies = [.qr]
-            try? VNImageRequestHandler(cvPixelBuffer: boxed.value).perform([request])
+            do { try VNImageRequestHandler(cvPixelBuffer: boxed.value).perform([request]) } catch {
+                lock.withLock { trouble = "\(error)" }
+            }
             let code = (request.results ?? []).lazy.compactMap { $0.payloadStringValue.flatMap(Invitation.init) }.first
             lock.lock()
             busy = false

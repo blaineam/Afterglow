@@ -49,7 +49,9 @@ final class StreamTests: XCTestCase {
         filter.setValue(Data(link.utf8), forKey: "inputMessage")
         filter.setValue("L", forKey: "inputCorrectionLevel")
         let code = try XCTUnwrap(filter.outputImage).samplingNearest().transformed(by: .init(scaleX: 7, y: 7)).transformed(by: .init(translationX: 700, y: 500))
-        let scene = code.composited(over: CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 1920, height: 1440)))
+        // With the white margin the streamer draws around it.
+        let paper = CIImage(color: .white).cropped(to: code.extent.insetBy(dx: -28, dy: -28))
+        let scene = code.composited(over: paper).composited(over: CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 1920, height: 1440)))
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(nil, 1920, 1440, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
         let picture = try XCTUnwrap(buffer)
@@ -61,7 +63,7 @@ final class StreamTests: XCTestCase {
             if i.addresses == ["192.168.1.5:47811"] { read.fulfill() }
         }
         reader.offer(picture, at: 1)
-        wait(for: [read], timeout: 20)
+        if XCTWaiter().wait(for: [read], timeout: 20) != .completed { XCTFail("Not read; Vision said \(reader.problem ?? "nothing")") }
     }
 
     func testTheWindowOffersPairingAndSaysWhatWentWrong() throws {
