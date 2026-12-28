@@ -27,6 +27,26 @@ tested on the **iPhone 18 Pro Max** with its own printed viewer.
 
 **Get it**: [Afterglow XR on the App Store](https://apps.apple.com/us/app/afterglow-xr/id6832358037), or build it yourself below.
 
+## Scope
+
+Afterglow XR is free, open source and privacy-first. A few standing limits, so they are easy to find:
+
+- **New experiences through WebXR.** The built-in browser is a full WebXR browser and can load
+  any web-based WebXR experience. New content can be built and shared as a web page, without a
+  pull request or an App Store review.
+- **Languages.** The app is in English, German, Spanish, French, Italian, Japanese, Korean,
+  Brazilian Portuguese and Simplified Chinese. There are no plans to add more languages, or
+  right-to-left (RTL) layout.
+- **No SteamVR or game streaming.** No 6DoF controllers pair to an iPhone, which most VR games
+  need, and Moonlight and similar streaming stacks are proprietary. There are no plans for SteamVR
+  or similar game streaming apps beyond what the browser may already support.
+- **Original games.** Afterglow will not copy other games' intellectual property or ship clones of
+  popular titles.
+
+Pull requests are welcome regardless of how they were built, as long as a human has tested the
+change and verified it is reliable before merge. Details are in [CONTRIBUTING.md](CONTRIBUTING.md).
+The plan is in [ROADMAP.md](ROADMAP.md).
+
 ## Gallery
 
 From inside the viewer, one eye without the lens warp, except where it says through the lenses.
@@ -56,6 +76,8 @@ has no camera, so the app's synthwave surroundings stand in for your room's pass
 | [`Tools/`](Tools/) | `native_build_and_run.sh` (build, install, launch, log, test, Simulator harness), the fixture-media makers and the EXR converter. |
 | [`Hardware/`](Hardware/) | The printed viewer: OpenSCAD source, STLs, bill of materials, listing text. Doors for the other LiDAR Pro iPhones come from the [door generator](https://wemiller.com/apps/afterglow/door/). |
 | [`docs/`](docs/) | The project site and its images. |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to propose a change, and the standing scope for contributions. |
+| [`ROADMAP.md`](ROADMAP.md) | The plan, the honest state, and the standing scope. |
 
 ## Start here
 
@@ -98,7 +120,8 @@ the Simulator with warnings as errors, runs the tests and parses the tools.
 The app writes `Documents/session.log` (`[Frames]`, `[Thermal]`, `[Pose]`, `[Hands]`,
 `[Pinch]`, `[WebXR]`, `[Media]`, `[Games]` and the rest, one line each); the build script
 copies it after a launch and `--log` pulls it any time. Known issues are in
-[KNOWN_ISSUES.md](KNOWN_ISSUES.md), the plan in [ROADMAP.md](ROADMAP.md).
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md), the plan in [ROADMAP.md](ROADMAP.md), and how to contribute
+in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Privacy and the network
 

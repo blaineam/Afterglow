@@ -2,6 +2,18 @@
 
 Afterglow is a native Swift, Metal and ARKit app that turns an iPhone and a printed Cardboard-style viewer into a phone VR headset: 3D photos, panoramas, a WebXR browser, and games. Thank you for thinking about helping. Small fixes, bug reports and good questions are all welcome.
 
+## Scope
+
+Please read this before opening an issue or a pull request. Afterglow is open source and stays free and privacy-first.
+
+- **Original work.** Afterglow XR will not copy other games' IP or accept clones of popular game titles. Original games and experiences are welcome.
+- **Pull requests.** Afterglow accepts pull requests regardless of how they were built, as long as a human has properly tested and verified that the change is reliable before merge. Please say in the pull request how you tested it.
+- **Languages.** The supported languages are English, German, Spanish, French, Italian, Japanese, Korean, Brazilian Portuguese and Simplified Chinese. There are no plans to expand beyond these, or to add right-to-left (RTL) language support. Please keep translations complete for the languages already in the catalogs, and do not add new ones.
+- **New content through WebXR.** Afterglow has a full WebXR browser that can load any web-based WebXR experience. New content and experiences can be built and distributed through WebXR without a pull request or App Store review. That is the path for extra experiences that live on the web.
+- **No SteamVR or game streaming.** There are no 6DoF controllers that can pair to an iPhone, which most VR experiences require, and Moonlight and similar solutions have proprietary licensing. There are no plans for SteamVR or similar game streaming apps beyond what the browser may already support. Please do not open pull requests for those.
+
+The same standing scope is summarised for users in [README.md](README.md) and recorded with the plan in [ROADMAP.md](ROADMAP.md).
+
 ## Before you start
 
 - Please read our [Code of Conduct](CODE_OF_CONDUCT.md). Be kind; assume good intent.
@@ -23,13 +35,14 @@ Continuous integration generates the project, builds for the Simulator with warn
 
 ## Style
 
-Follow what the code around your change already does: Swift and Metal, small focused files, and clear names. Keep everything on the phone unless a feature truly needs the network, and say so in the pull request if it does. New visible text needs its translations; `Tools/check_l10n.py` checks them. Printable-viewer changes live in `Hardware/`.
+Follow what the code around your change already does: Swift and Metal, small focused files, and clear names. Keep everything on the phone unless a feature truly needs the network, and say so in the pull request if it does. New visible text needs its translations in the languages already supported; `Tools/check_l10n.py` checks them. Printable-viewer changes live in `Hardware/`.
 
 ## Proposing a change
 
 1. Fork the repository and make a branch.
 2. Keep the change focused: one idea per pull request, with the tests that go with it.
-3. Run the checks above, then open a pull request that says what changed and why.
+3. Have a human test the change and verify that it is reliable, then run the checks above.
+4. Open a pull request that says what changed, why, and how it was tested.
 
 ## License of your contribution
 
