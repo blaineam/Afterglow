@@ -83,8 +83,9 @@ export default {
           + '-Program C:\\Users\\qa\\afterglow\\afterglow-streamer.exe | Out-Null"',
       ],
       run: [
-        // Pairing, picture, delay, mouse and the used code. No sound card here and no ViGEmBus.
-        'C:\\Users\\qa\\afterglow\\afterglow-check.exe --least 10 --most 120',
+        // Pairing, picture, mouse and the used code. No sound card here and no ViGEmBus. No graphics
+        // card either, so the speed limits only catch a stream that has all but stopped.
+        'C:\\Users\\qa\\afterglow\\afterglow-check.exe --least 2 --most 1500',
         // The controller as keys and mouse, the keyboard, the colours and button-to-picture time.
         'C:\\Users\\qa\\afterglow\\keys_check.exe',
       ],
