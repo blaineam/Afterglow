@@ -1,0 +1,20 @@
+# Afterglow's store pictures: made for every release candidate, shown on the store-pictures branch, uploaded nowhere.
+# The setup is shared by every app: blaineam/ark, screenshots/ci/README.md.
+name: store pictures
+on:
+  push: { tags: ['v*-rc.*', 'apple-v*-rc.*'] }
+  workflow_dispatch: { inputs: { version: { required: true, description: 1.2.3 } } }
+permissions: { contents: write, actions: read }   # write: only for the job that puts the page on its branch
+jobs:
+  pictures:
+    uses: blaineam/ark/.github/workflows/store-pictures.yml@1fe111018735253961dbf21cee44725ff7a23da7
+    with:
+      app: Afterglow
+      ark-ref: 1fe111018735253961dbf21cee44725ff7a23da7
+      version: ${{ inputs.version }}
+      reuse: false
+      dir: app
+      legs: '["iphone+watch"]'
+      timeout: 240
+      before-capture: ../Tools/ci/prepare-screenshots.sh
+      before-frame: python3 -I ../Tools/make_store_monkr.py
