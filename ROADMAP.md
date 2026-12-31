@@ -19,7 +19,7 @@ and the gap between them is most of the work.
 ## Standing scope
 
 These standing decisions bound the plan below. Users see the same limits in
-[README.md](README.md); contributors see them in [CONTRIBUTING.md](CONTRIBUTING.md).
+[How Afterglow works](docs/HOW-IT-WORKS.md#scope); contributors see them in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - **Original games.** Afterglow XR will not copy other games' IP or make clones of popular game
   titles. New bundled games stay original.

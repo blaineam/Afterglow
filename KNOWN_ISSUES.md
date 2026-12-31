@@ -197,7 +197,7 @@ before looking for a bug.
 ### CI's Unity jobs have never run
 
 `ci.yml`'s EditMode tests and all of `release.yml` need a Unity licence in the repository's secrets
-(README, "Continuous integration") and are skipped — or, for a release, fail at once — without one.
+([How Afterglow works](docs/HOW-IT-WORKS.md#tests-and-continuous-integration)) and are skipped — or, for a release, fail at once — without one.
 They have never run, so expect a first round of fixes when the secrets arrive: the iOS step in
 particular builds Unity's Xcode project unsigned on a `macos-26` runner, which has only been
 reasoned about, not tried. The *Checks* job needs no licence and does run.

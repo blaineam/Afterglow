@@ -1,6 +1,8 @@
-# Contributing to Afterglow
+# Come and help
 
-Afterglow is a native Swift, Metal and ARKit app that turns an iPhone and a printed Cardboard-style viewer into a phone VR headset: 3D photos, panoramas, a WebXR browser, and games. Thank you for thinking about helping. Small fixes, bug reports and good questions are all welcome.
+Thanks for looking behind the lenses. Afterglow is a native Swift, Metal and ARKit app that turns an iPhone and a printed Cardboard-style viewer into a phone VR headset. Small fixes, bug reports, ideas and good questions are all welcome, and you don't need to be an expert.
+
+**Found a bug or have an idea?** [Open an issue](https://github.com/blaineam/Afterglow/issues). The rest of this page is for changing the code.
 
 ## Scope
 
@@ -12,7 +14,7 @@ Please read this before opening an issue or a pull request. Afterglow is open so
 - **New content through WebXR.** Afterglow has a full WebXR browser that can load any web-based WebXR experience. New content and experiences can be built and distributed through WebXR without a pull request or App Store review. That is the path for extra experiences that live on the web.
 - **No SteamVR or game streaming.** There are no 6DoF controllers that can pair to an iPhone, which most VR experiences require, and Moonlight and similar solutions have proprietary licensing. There are no plans for SteamVR or similar game streaming apps beyond what the browser may already support. Please do not open pull requests for those.
 
-The same standing scope is summarised for users in [README.md](README.md) and recorded with the plan in [ROADMAP.md](ROADMAP.md).
+The same standing scope is summarised for users in [How Afterglow works](docs/HOW-IT-WORKS.md#scope) and recorded with the plan in [ROADMAP.md](ROADMAP.md).
 
 ## Before you start
 
@@ -49,6 +51,13 @@ Follow what the code around your change already does: Swift and Metal, small foc
 Contributions are accepted under the project's [GNU AGPL-3.0-or-later](LICENSE). Sign off your commits (`git commit -s`) to
 certify the [Developer Certificate of Origin](https://developercertificate.org/): that you wrote the change,
 or have the right to submit it under these terms. Do not paste in code under an incompatible license.
+
+Outside contributions also need the [contributor agreement](CLA.md), so the app can stay on the App Store. Tick its box in
+your pull request. Changes to the printable viewer in `Hardware/upstream-stretch` and `Hardware/focus-brake` stay under
+CC BY-NC-SA 4.0, like the files they build on.
+
+If any part comes from someone else, say so, and say under which license. The name, icon and artwork are not licensed: see
+[TRADEMARKS.md](TRADEMARKS.md).
 
 ## Reporting a bug
 
