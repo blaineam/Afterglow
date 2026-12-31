@@ -54,7 +54,7 @@ final class PlusShowcaseTests: XCTestCase {
 
     private let own = Set(PlusProducts.all)
     private let playerWon = Set(["monthly", "yearly"].map { PlusShowcaseTests.suite + "playerwon." + $0 })
-    private let ultimate = Set(["monthly", "yearly", "lifetime"].map { PlusShowcaseTests.suite + "ultimate." + $0 })
+    private let ultimate = Set(["monthly2", "yearly2", "lifetime"].map { PlusShowcaseTests.suite + "ultimate." + $0 })
 
     // MARK: Every purchase
 

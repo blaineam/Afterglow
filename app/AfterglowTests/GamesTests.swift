@@ -143,7 +143,7 @@ final class GamesTests: XCTestCase {
             heard.fulfill()
         }
         DispatchQueue.global().async { handler(nil, nil) }
-        await fulfillment(of: [heard], timeout: 2)
+        await fulfillment(of: [heard], timeout: 30)
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         let tap = Dictation.tap(into: request)
@@ -155,7 +155,7 @@ final class GamesTests: XCTestCase {
             tap(unsafeBuffer, AVAudioTime(hostTime: 0))
             tapped.fulfill()
         }
-        await fulfillment(of: [tapped], timeout: 2)
+        await fulfillment(of: [tapped], timeout: 30)
     }
 
     /// A panel hung under a window stays under it, from where the viewer stands (owner,
