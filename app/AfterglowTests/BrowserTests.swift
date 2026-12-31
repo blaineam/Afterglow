@@ -275,4 +275,36 @@ final class BrowserTests: XCTestCase {
         XCTAssertEqual(VideoPlayer.formatWithoutTrack(remote: true), "a stream, its format not known before it plays")
         XCTAssertEqual(VideoPlayer.formatWithoutTrack(remote: false), "no video track")
     }
+
+    // MARK: What the log says about a page
+
+    func testThePrivateTabLeavesNothingInTheLog() {
+        let secret = "https://example.com/search?q=private+words"
+        let error = NSError(domain: NSURLErrorDomain, code: -1003, userInfo: [NSLocalizedDescriptionKey: "Can't open \(secret)"])
+        for line in [PageLogText.site("example.com", isPrivate: true), PageLogText.failure(error, isPrivate: true)] {
+            XCTAssertFalse(line.contains("example"), line)
+            XCTAssertFalse(line.contains("private+words"), line)
+        }
+        XCTAssertTrue(PageLogText.failure(error, isPrivate: true).contains("-1003"))
+    }
+
+    func testANormalTabLeavesOnlyTheSite() {
+        XCTAssertEqual(PageLogText.site(URL(string: "https://example.com/a?q=words")?.host, isPrivate: false), "example.com")
+        XCTAssertEqual(PageLogText.site(nil, isPrivate: false), "a page with no site")
+    }
+
+    func testPrivateLinesFromEarlierVersionsAreTakenOut() {
+        let old = """
+        10:00:00.000 Log [WebXR] New private tab 2
+        10:00:01.000 Log [WebXR] Loaded https://example.com/?q=words (private)
+        10:00:02.000 Log [WebXR] Loaded https://example.org/
+
+        """
+        XCTAssertEqual(PageLogText.withoutPrivatePages(old), """
+        10:00:00.000 Log [WebXR] New private tab 2
+        10:00:02.000 Log [WebXR] Loaded https://example.org/
+
+        """)
+        XCTAssertNil(PageLogText.withoutPrivatePages("10:00:00.000 Log [AR] World tracking started\n"))
+    }
 }

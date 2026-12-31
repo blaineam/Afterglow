@@ -348,7 +348,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     func toggleBookmark() {
         guard let tab = current, let url = tab.url?.absoluteString, url.hasPrefix("http") else { return }
         let added = BrowserStore.toggleBookmark(BrowserRecord(url: url, title: tab.title), in: &state)
-        log("[WebXR] \(added ? "Bookmarked" : "Unbookmarked") \(url)")
+        log("[WebXR] \(added ? "Bookmarked" : "Unbookmarked") \(PageLogText.site(tab.url?.host, isPrivate: tab.isPrivate))")
         persistSoon()
     }
 
@@ -384,6 +384,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         state.history.removeAll()
         persist()
         sendLists()
+        SessionLog.shared.clear()
         log("[WebXR] History cleared")
     }
 
@@ -416,7 +417,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         case .save(let credential):
             if yes {
                 let ok = CredentialStore.save(credential)
-                log("[WebXR] Password for \(credential.host) \(ok ? "saved" : "not saved")")
+                log("[WebXR] Password for \(PageLogText.site(credential.host, isPrivate: current?.isPrivate == true)) \(ok ? "saved" : "not saved")")
             }
         case .fill(_, let credentials):
             // Only into the page the login belongs to: the tab may have moved on since it was offered.
@@ -425,7 +426,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             }
         case .hands(let host, let ar):
             // "Not now": the session goes ahead, with the head pose and a plain select only.
-            log("[WebXR] \(host): hand positions \(yes ? "allowed" : "not allowed") for this session")
+            log("[WebXR] \(PageLogText.site(host, isPrivate: current?.isPrivate == true)): hand positions \(yes ? "allowed" : "not allowed") for this session")
             handsAllowed = yes
             startPreparedSession(ar: ar)
         }
@@ -436,7 +437,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         guard case .hands(let host, let ar)? = prompt else { return }
         prompt = nil
         if current?.isPrivate != true { HandAccess.set(.always, for: host) }
-        log("[WebXR] \(host): hand positions always allowed")
+        log("[WebXR] \(PageLogText.site(host, isPrivate: current?.isPrivate == true)): hand positions always allowed")
         handsAllowed = true
         startPreparedSession(ar: ar)
     }
@@ -680,7 +681,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         case .ask:
             handsAllowed = false
             prompt = .hands(host: host, ar: ar)
-            log("[WebXR] Asking whether \(host) may have the hand positions")
+            log("[WebXR] Asking whether \(PageLogText.site(host, isPrivate: current?.isPrivate == true)) may have the hand positions")
         }
     }
 
@@ -793,6 +794,8 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             if event == "videomirror" || event == "videoprotected" {
                 guard message.webView === self.current?.webView else { return }
             }
+            // These only write the page's own words to the log, and a private tab leaves none there.
+            if ["console", "click", "typed", "key"].contains(event), self.tabs.first(where: { $0.webView === message.webView })?.isPrivate != false { return }
             self.handle(event, body)
         }
     }
@@ -851,7 +854,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             }
             if !CredentialStore.credentials(for: host).contains(credential) {
                 prompt = .save(credential)
-                log("[WebXR] Offering to save the password for \(host)")
+                log("[WebXR] Offering to save the password for \(PageLogText.site(host, isPrivate: current?.isPrivate == true))")
             }
         case "login":
             guard let host = body["host"] as? String, !announcedHosts.contains(host) else { return }
@@ -865,7 +868,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             announcedHosts.insert(host)
             if !saved.isEmpty {
                 prompt = .fill(host: host, credentials: saved)
-                log("[WebXR] Offering the saved login for \(host)")
+                log("[WebXR] Offering the saved login for \(PageLogText.site(host, isPrivate: current?.isPrivate == true))")
             }
         case "focus":
             let has = (body["has"] as? Int ?? 0) != 0
@@ -895,7 +898,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     /// cookie storage, which AVURLAsset reads, for streams that need the page's session; a private
     /// tab's stay in the tab.
     private func playNatively(_ url: URL, title: String, hint: String) {
-        log("[WebXR] Video to the player: \(url.host() ?? "?")")
+        log("[WebXR] Video to the player: \(PageLogText.site(url.host(), isPrivate: current?.isPrivate == true))")
         guard let tab = current, !tab.isPrivate else { onPlayVideo?(url, title, hint); return }
         let store = tab.webView.configuration.websiteDataStore.httpCookieStore
         Task { @MainActor [weak self] in

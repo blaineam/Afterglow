@@ -207,16 +207,16 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         url = webView.url
         title = webView.title ?? ""
-        log("[WebXR] Loaded \(url?.absoluteString ?? "?")\(isPrivate ? " (private)" : "")")
+        log("[WebXR] Loaded \(PageLogText.site(url?.host, isPrivate: isPrivate))")
         onChange?(self)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        log("[WebXR] Failed: \(error.localizedDescription)")
+        log("[WebXR] Failed: \(PageLogText.failure(error, isPrivate: isPrivate))")
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { log("[WebXR] Failed to load: \(error.localizedDescription)") }
+        if (error as NSError).code != NSURLErrorCancelled { log("[WebXR] Failed to load: \(PageLogText.failure(error, isPrivate: isPrivate))") }
     }
 
     // Links that want a new window open in this tab instead.
