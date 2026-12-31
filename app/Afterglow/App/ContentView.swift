@@ -1,4 +1,5 @@
 import AfterglowPlus
+import MillerSuite
 import SwiftUI
 
 /// The stereo view with one thing over it: a cog in the top-right corner, outside what the lenses
@@ -18,7 +19,7 @@ struct ContentView: View {
         MetalView(model: model)
             .ignoresSafeArea()
             .contentShape(Rectangle())
-            .overlay(alignment: .topTrailing) { HStack(spacing: 0) { waitingPlans; cog } }
+            .overlay(alignment: .topTrailing) { HStack(spacing: 0) { waitingPlans; plansButton; cog } }
             .background(Color.black)
             .fullScreenCover(isPresented: $plus.plansShown) { PlusPaywall() }
             .task {
@@ -40,6 +41,13 @@ struct ContentView: View {
             .padding(.top, 4)
             .accessibilityIdentifier("PlusWaiting")
         }
+    }
+
+    /// Outside what the lenses show, like the cog. Quiet once anything is owned.
+    private var plansButton: some View {
+        SuitePlansButton(owned: plus.standing.ownPlan || plus.standing.bundle || PlusOwned.hadItAll(plus.standing),
+                         colors: [Color(red: 0.75, green: 0.2, blue: 0.6)], still: !settings.phoneView) { plus.openPlans() }
+            .padding(.top, 4)
     }
 
     private var cog: some View {
