@@ -23,6 +23,7 @@ jobs:
         run: |
           in="$RUNNER_TEMP/inputs"; mkdir -p "$in"
           echo '{"games":["com.wemiller.afterglow"],"utilities":[]}' > "$in/miller-suite-registry.json"
+          python3 .github/ci/stand-ins.py "$in/miller-suite-registry.json" "app/Afterglow/Bundle icons.xcassets"
           echo "MILLER_SUITE_REGISTRY=$in/miller-suite-registry.json" >> "$GITHUB_ENV"
       - name: Generate the project
         working-directory: app
@@ -77,6 +78,13 @@ jobs:
           [ -d /Applications/Xcode.app ] || sudo ln -s "$(dirname "$(dirname "$(xcode-select -p)")")" /Applications/Xcode.app
           bash tools/ci/pipeline/install-xcodegen.sh
           xcrun simctl create "Afterglow UI iPhone 18 Pro Max" "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro-Max" >/dev/null
+      - name: Stand-in registry and icons
+        working-directory: Afterglow
+        run: |
+          in="$RUNNER_TEMP/inputs"; mkdir -p "$in"
+          echo '{"games":["com.wemiller.afterglow"],"utilities":[]}' > "$in/miller-suite-registry.json"
+          python3 .github/ci/stand-ins.py "$in/miller-suite-registry.json" "app/Afterglow/Bundle icons.xcassets"
+          echo "MILLER_SUITE_REGISTRY=$in/miller-suite-registry.json" >> "$GITHUB_ENV"
       - name: Every suite the release asks for
         working-directory: Afterglow
         env:
