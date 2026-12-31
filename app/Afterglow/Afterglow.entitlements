@@ -10,6 +10,6 @@
 <!-- The same purchase from the person's other devices, in their own private iCloud database. -->
 <key>com.apple.developer.icloud-services</key><array><string>CloudKit</string></array>
 <key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.com.blainemiller.suite</string></array>
-<!-- The Suite's code asks the system for this container before it uses it, and that question is answered only with this key. -->
+<!-- What build 33 was signed with. The shared code no longer asks for it: it goes by MillerSuiteCloudKit in Info.plist. -->
 <key>com.apple.developer.ubiquity-container-identifiers</key><array><string>iCloud.com.blainemiller.suite</string></array>
 </dict></plist>

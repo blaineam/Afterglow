@@ -1,21 +1,20 @@
 import CryptoKit
 import Foundation
 import MillerSuite
-import Security
 
 /// Player Won, Miller Ultimate and Ultimate Lifetime: bought in this app or any other of the
 /// Suite's, and shared between them through the Keychain and the person's own iCloud. Afterglow is
 /// one of the games, so all three include Plus.
+///
+/// Where the purchase is kept is the shared code's choice (`SuiteSharing`), worked out from
+/// `MillerSuiteIdentifier` in Info.plist, so every app looks in the same places. iCloud is asked
+/// only when `MillerSuiteCloudKit` says so, which only builds signed with its entitlement do.
 ///
 /// Which apps may sell those plans is a private list (`MillerSuiteRegistry.json`, put into the app
 /// by Tools/embed_suite_registry.sh). A build without it only knows Afterglow's own plans.
 final class SuiteLink: Sendable {
     private let access: SuiteAccess
     static let bundleID = "com.wemiller.afterglow"
-    static let cloudContainer = "iCloud.com.blainemiller.suite"
-    /// The Suite's apps keep the shared purchase in one of two places; both are read, and what is found is written to both.
-    static let keychains = [(group: "com.blainemiller.suite", service: "com.blainemiller.suite.entitlement"),
-                            (group: "com.blainemiller.suite.entitlement", service: "suite")]
 
     init(bundle: Bundle = .main) {
         let trust: any SuiteTrust
@@ -25,17 +24,14 @@ final class SuiteLink: Sendable {
             log("[Plus] Apple's root certificate is missing from the bundle: bundles bought elsewhere are not recognised")
             trust = NoTrust()
         }
-        let catalog = Self.catalog(registry: bundle.url(forResource: "MillerSuiteRegistry", withExtension: "json").flatMap { try? Data(contentsOf: $0) })
-        let verifier = SuiteVerifier.forThisBuild(trust: trust, allowedBundleIDs: catalog.sellingBundleIDs.union([Self.bundleID]))
-        var stores: [any SuiteEntitlementStore] = []
-        if let team = Self.teamPrefix() {
-            stores = Self.keychains.map { KeychainEntitlementStore(accessGroup: "\(team).\($0.group)", service: $0.service) }
-        }
-        #if !targetEnvironment(simulator)
-        stores.append(CloudKitEntitlementStore(containerID: Self.cloudContainer))
+        let catalog = Self.catalog(registry: Self.registryURL(in: bundle).flatMap { try? Data(contentsOf: $0) })
+        access = .standard(bundleID: Self.bundleID, catalog: catalog, trust: trust)
+        #if DEBUG
+        for problem in SuiteSharing.configurationProblems() { log("[Plus] Sharing with the other apps: \(problem)") }
         #endif
-        access = SuiteAccess(verifier: verifier, stores: stores, own: StoreKitSuiteSource(bundleID: Self.bundleID), catalog: catalog)
     }
+
+    static func registryURL(in bundle: Bundle = .main) -> URL? { bundle.url(forResource: "MillerSuiteRegistry", withExtension: "json") }
 
     /// The Suite's apps, with Afterglow among the games whether or not the list has caught up.
     static func catalog(registry: Data?) -> SuiteCatalog {
@@ -52,29 +48,24 @@ final class SuiteLink: Sendable {
         return Self.unread(await access.lastErrors) ? nil : false
     }
 
+    /// The bundle that covers Afterglow, as the last `covers()` found it.
+    func held() async -> HeldBundle? {
+        guard await access.covers(bundleID: Self.bundleID), let found = await access.current else { return nil }
+        return HeldBundle(tier: found.tier, forGood: found.isLifetime)
+    }
+
     /// Whether any of a refresh's errors is a store that could not be read, rather than a purchase
     /// that was read and is over or not valid (`verify: ...`) or one that could not be passed on.
-    static func unread(_ errors: [String]) -> Bool { errors.contains { !$0.hasPrefix("verify:") && !$0.contains(" save: ") } }
-
-    /// The team's prefix, which the shared groups start with: read off an item of the app's own. Nil
-    /// when the build has none (an unsigned build), and then there is no shared Keychain either.
-    private static func teamPrefix() -> String? {
-        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                   kSecAttrService as String: "com.wemiller.afterglow.prefix", kSecAttrAccount as String: "probe"]
-        var query = base
-        query[kSecReturnAttributes as String] = true
-        var found: CFTypeRef?
-        var status = SecItemCopyMatching(query as CFDictionary, &found)
-        if status == errSecItemNotFound {
-            var add = base
-            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-            add[kSecReturnAttributes as String] = true
-            status = SecItemAdd(add as CFDictionary, &found)
-        }
-        guard status == errSecSuccess, let attributes = found as? [String: Any], let group = attributes[kSecAttrAccessGroup as String] as? String,
-              let team = group.split(separator: ".").first, team.count == 10 else { return nil }
-        return String(team)
+    /// Nobody signed in to iCloud is an answer too: there is no copy there.
+    static func unread(_ errors: [String]) -> Bool {
+        errors.contains { !$0.hasPrefix("verify:") && !$0.contains(" save: ") && !($0.hasPrefix("cloudkit:") && $0.contains("Not Authenticated")) }
     }
+}
+
+/// A bundle someone has: Player Won or Ultimate, and whether it is Ultimate Lifetime.
+struct HeldBundle: Equatable, Sendable {
+    var tier: SuiteTier
+    var forGood = false
 }
 
 private struct NoTrust: SuiteTrust {

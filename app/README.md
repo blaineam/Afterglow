@@ -705,6 +705,7 @@ screen shows a control strip for the first four, whose values are kept between r
 |---|---|---|
 | `passthrough` | 0 | 1 shows the camera, 0 the synthwave surroundings |
 | `plus` | | Debug builds only: 1 has Afterglow Plus, 0 meets every lock; left out, the App Store is asked |
+| `plans` | | Debug builds only: opens the plans' screen on this product id, with list prices, for `Tools/capture_plans.sh` |
 | `dof` | 6 | 6: ARKit on the wide camera; 3: the ultra-wide with rotation-only tracking |
 | `renderScale` | 100 | eye texture size relative to half the screen, percent (25–200) |
 | `fps` | 60 | the display link's rate (30, 60, 90, 120) |

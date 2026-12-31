@@ -21,7 +21,12 @@ struct ContentView: View {
             .overlay(alignment: .topTrailing) { HStack(spacing: 0) { waitingPlans; cog } }
             .background(Color.black)
             .fullScreenCover(isPresented: $plus.plansShown) { PlusPaywall() }
-            .task { plus.start() }
+            .task {
+                plus.start()
+                #if DEBUG
+                if PlusCapture.product != nil { plus.openPlans() }
+                #endif
+            }
     }
 
     /// The plans asked for inside the viewer, waiting for the phone to come out of it. They open by

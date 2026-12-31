@@ -82,9 +82,13 @@ targets:
         # other team (a free one can't have iCloud) resolves this to nothing and signs without them.
         AFTERGLOW_ENTITLEMENTS_8ZVSPZYSVF: Afterglow/Afterglow.entitlements
         CODE_SIGN_ENTITLEMENTS: $(AFTERGLOW_ENTITLEMENTS_$(DEVELOPMENT_TEAM))
+        # MillerSuiteCloudKit in Info.plist: YES only where those entitlements are, and empty for any other
+        # team. The shared code opens iCloud on this word, and CKContainer stops an app that isn't entitled.
+        AFTERGLOW_SUITE_ICLOUD_8ZVSPZYSVF: "YES"
+        AFTERGLOW_SUITE_ICLOUD: $(AFTERGLOW_SUITE_ICLOUD_$(DEVELOPMENT_TEAM))
         SWIFT_OBJC_BRIDGING_HEADER: Afterglow/Render/ShaderTypes.h
         MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "33"
+        CURRENT_PROJECT_VERSION: "34"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
   AfterglowTests:
@@ -126,7 +130,7 @@ targets:
         PRODUCT_NAME: AfterglowWatch
         INFOPLIST_FILE: AfterglowWatch/Info.plist
         MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "33"
+        CURRENT_PROJECT_VERSION: "34"
         SWIFT_VERSION: "6.0"
         TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: YES

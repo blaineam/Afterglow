@@ -159,6 +159,18 @@ final class Plus: ObservableObject {
         }
     }
 
+    /// Which of Afterglow's own plans the App Store names right now, for the plans' screen.
+    static func ownPlansHeld() async -> Set<String> {
+        var held: Set<String> = []
+        for await result in Transaction.currentEntitlements {
+            if case .verified(let bought) = result, PlusProducts.all.contains(bought.productID), bought.revocationDate == nil { held.insert(bought.productID) }
+        }
+        return held
+    }
+
+    /// Which bundle was found the last time everything was asked, for the plans' screen.
+    static func bundleHeld() async -> HeldBundle? { await suite.held() }
+
     // MARK: The week's WebXR experiences
 
     /// Whether a page's WebXR session may start. False when the week's three are others: the page is

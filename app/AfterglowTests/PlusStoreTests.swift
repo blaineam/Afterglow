@@ -70,12 +70,30 @@ final class PlusStoreTests: XCTestCase {
         XCTAssertFalse(plus.isPaid)
     }
 
-    func testThePlansScreenLoadsTheThreePlans() async {
-        let model = SuitePaywallModel(bundleID: PlusProducts.bundleID, family: .game, lifetimeProductID: PlusProducts.lifetime,
-                                      ownSubscriptionIDs: PlusProducts.subscriptions, ownName: "Afterglow Plus")
-        await model.load()
-        XCTAssertEqual(Set(model.plans.map(\.id)), Set(PlusProducts.all))
-        XCTAssertTrue(model.plans.allSatisfy { !$0.displayPrice.isEmpty })
-        XCTAssertEqual(model.plans.first { $0.id == PlusProducts.yearly }.flatMap(model.savings(for:)), 50)
+    func testThePlansScreenOffersEveryPurchase() async {
+        let plus = plus()
+        let sources = PlusShowcaseStore.Sources(standing: { plus.standing }, ownPlans: { await Plus.ownPlansHeld() }, bundle: { nil }, refresh: { await plus.refresh() })
+        let store = PlusShowcaseStore(sources: sources)
+        await store.load()
+        XCTAssertEqual(Set(store.offers.map(\.id)), Set(PlusCapture.purchases.map(\.id)))
+        XCTAssertTrue(store.offers.allSatisfy { !$0.displayPrice.isEmpty && !$0.owned })
+        let yearly = store.offers.first { $0.id == PlusProducts.yearly }
+        XCTAssertEqual(yearly.map { SuiteShowcaseCopy.detail($0, among: store.offers) }?.contains("50"), true, "six a year is half of one a month")
+        for bundle in store.offers where bundle.bundle != nil {
+            XCTAssertEqual(bundle.price, PlusCapture.purchases.first { $0.id == bundle.id }?.price, bundle.id)
+        }
+    }
+
+    /// Bought on the screen itself: Plus opens, and that plan is no longer for sale.
+    func testBuyingOnThePlansScreen() async {
+        let plus = plus()
+        let sources = PlusShowcaseStore.Sources(standing: { plus.standing }, ownPlans: { await Plus.ownPlansHeld() }, bundle: { nil }, refresh: { await plus.refresh() })
+        let store = PlusShowcaseStore(sources: sources)
+        await store.load()
+        let outcome = await store.buy(PlusProducts.lifetime)
+        XCTAssertEqual(outcome, .bought)
+        XCTAssertTrue(plus.isPaid)
+        XCTAssertTrue(store.offers.filter { $0.bundle == nil }.allSatisfy(\.owned))
+        XCTAssertFalse(store.offers.contains { $0.bundle != nil && $0.owned })
     }
 }

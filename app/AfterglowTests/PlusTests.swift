@@ -305,6 +305,8 @@ final class PlusTests: XCTestCase {
         XCTAssertFalse(SuiteLink.unread([]))
         XCTAssertFalse(SuiteLink.unread(["verify: expired", "keychain save: -34018"]))
         XCTAssertTrue(SuiteLink.unread(["verify: expired", "keychain: -25308"]))
+        XCTAssertTrue(SuiteLink.unread(["cloudkit: <CKError 0x1: \"Network Unavailable\" (3)>"]))
+        XCTAssertFalse(SuiteLink.unread(["cloudkit: <CKError 0x1: \"Not Authenticated\" (9)>"]), "nobody is signed in to iCloud: no copy is there")
     }
 
     func testAfterglowIsOneOfTheGames() {
@@ -322,12 +324,37 @@ final class PlusTests: XCTestCase {
         XCTAssertEqual(SecCertificateCopySubjectSummary(certificate) as String?, "Apple Root CA - G3")
     }
 
-    func testPlanNames() {
-        XCTAssertEqual(PlusPaywall.name(tier: .playerWon, kind: .yearly), "Player Won Yearly")
-        XCTAssertEqual(PlusPaywall.name(tier: .ultimate, kind: .lifetime), "Miller Ultimate Lifetime")
-        XCTAssertEqual(PlusPaywall.name(tier: nil, kind: .monthly), "Monthly")
-        XCTAssertEqual(PlusPaywall.localized("Purchases restored."), "Purchases restored.")
-        XCTAssertEqual(PlusPaywall.localized("Something new"), "Something new")
+    /// The shared code finds the other apps' purchases from these two words in Info.plist.
+    func testPurchasesAreSharedTheStandardWay() throws {
+        XCTAssertEqual(SuiteSharing.identifiers?.base, "com.blainemiller.suite")
+        XCTAssertEqual(SuiteSharing.keychainGroup, "com.blainemiller.suite")
+        XCTAssertEqual(SuiteSharing.legacyKeychainGroup, "com.blainemiller.suite.entitlement")
+        XCTAssertEqual(SuiteSharing.cloudContainer, "iCloud.com.blainemiller.suite")
+        // Filled in by project.yml for the team that has the iCloud entitlement, and empty for any other.
+        let cloud = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: SuiteSharing.cloudInfoKey) as? String)
+        XCTAssertTrue(["YES", ""].contains(cloud), "MillerSuiteCloudKit is \(cloud)")
+        // A build from TestFlight or App Review buys in the sandbox and must unlock; one from the App Store takes real purchases only.
+        XCTAssertEqual(SuiteEnvironment.accepted(isDebug: false, receiptFileName: "sandboxReceipt"), [.production, .sandbox])
+        XCTAssertEqual(SuiteEnvironment.accepted(isDebug: false, receiptFileName: "receipt"), [.production])
+    }
+
+    /// The shared code says these in English; the app's catalog has them in its languages.
+    func testTheStoresMessagesAreInEveryLanguage() throws {
+        let german = try XCTUnwrap(Bundle.main.url(forResource: "de", withExtension: "lproj").flatMap(Bundle.init(url:)))
+        for message in ["Purchases are not available right now.", "Could not reach the App Store. Try again later.", "The purchase could not be verified.",
+                        "The purchase is waiting for approval.", "The purchase did not complete.", "Purchases restored.", "Could not restore purchases."] {
+            XCTAssertNotEqual(german.localizedString(forKey: message, value: nil, table: nil), message)
+        }
+    }
+
+    func testThePlansPicturesAreInTheApp() {
+        for name in ["hero", "every-place", "your-own-360-pictures", "unlimited-webxr", "your-files-on-a-giant-screen", "saved-passwords", "keep-it-to-yourself", "walk-around"] {
+            XCTAssertNotNil(UIImage(named: "Paywall-\(name)"), name)
+            XCTAssertNotNil(UIImage(named: "Paywall-\(name)-wide"), name)
+        }
+        XCTAssertNotNil(UIImage(named: "SuiteIcon-" + PlusProducts.bundleID))
+        // The plans' screen says twelve games, and that they are free.
+        XCTAssertEqual(GameHost(device: device).games.count, 12)
     }
 
     // MARK: The catalog's file

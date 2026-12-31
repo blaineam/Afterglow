@@ -26,6 +26,21 @@
       "productID": "com.wemiller.afterglow.plus.lifetime",
       "referenceName": "Lifetime",
       "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "800.00",
+      "familyShareable": false,
+      "internalID": "7D10B2E5",
+      "localizations": [
+        {
+          "description": "Every app and every game",
+          "displayName": "Ultimate Lifetime",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.wemiller.afterglow.suite.ultimate.lifetime",
+      "referenceName": "Ultimate Lifetime",
+      "type": "NonConsumable"
     }
   ],
   "settings": {
@@ -79,6 +94,108 @@
           "recurringSubscriptionPeriod": "P1Y",
           "referenceName": "Yearly",
           "subscriptionGroupID": "33A0F1C2",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    },
+    {
+      "id": "33A0F1C3",
+      "localizations": [],
+      "name": "Player Won",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "7.00",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "5B7C9A03",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Afterglow and every game",
+              "displayName": "Player Won Monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.wemiller.afterglow.suite.playerwon.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Player Won Monthly",
+          "subscriptionGroupID": "33A0F1C3",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "70.00",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "5B7C9A04",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Afterglow and every game",
+              "displayName": "Player Won Yearly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.wemiller.afterglow.suite.playerwon.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Player Won Yearly",
+          "subscriptionGroupID": "33A0F1C3",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    },
+    {
+      "id": "33A0F1C4",
+      "localizations": [],
+      "name": "Ultimate",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "8.00",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "5B7C9A05",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Every app and every game",
+              "displayName": "Ultimate Monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.wemiller.afterglow.suite.ultimate.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Ultimate Monthly",
+          "subscriptionGroupID": "33A0F1C4",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "80.00",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "5B7C9A06",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Every app and every game",
+              "displayName": "Ultimate Yearly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.wemiller.afterglow.suite.ultimate.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Ultimate Yearly",
+          "subscriptionGroupID": "33A0F1C4",
           "type": "RecurringSubscription",
           "winbackOffers": []
         }

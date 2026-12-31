@@ -124,6 +124,7 @@ def check_keys(known, problems):
                 continue
             path = os.path.join(root, name)
             for key in literals(open(path, encoding="utf-8").read()):
+                key = key.replace("\\n", "\n")   # a line break, as the catalog has it
                 holes = with_holes(key)
                 if shape(holes.replace("%", "%%").replace("\0", "%@")) not in shapes and shape(holes.replace("\0", "%@")) not in shapes:
                     problems.append(f"{os.path.relpath(path, APP)}: {key!r} is not in the catalog")

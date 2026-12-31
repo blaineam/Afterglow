@@ -1,8 +1,8 @@
 # Afterglow Plus
 
 The optional paid tier: monthly, yearly, or once for good. Prices live in App Store Connect and are
-shown from StoreKit, never written here or in the app. Player Won, Miller Ultimate and Ultimate
-Lifetime include it.
+shown from StoreKit. The only ones in the app are the stand-ins a Debug build shows for App Review's
+pictures. Player Won, Ultimate and Ultimate Lifetime include it.
 
 ## What is free, what is Plus
 
@@ -26,7 +26,8 @@ seven rows. That is one line to change: `Plus.earlyUsers`.
 1. Add a case to `PlusFeature` (`app/Packages/AfterglowPlus`), and to `existedBeforePlus` if people
    already have it. If it isn't finished, add it to `notBuiltYet`, so it is not offered for sale.
 2. Give it a title, a sentence and a symbol in `app/Afterglow/Plus/PlusWords.swift`, with the eight
-   translations in `Localizable.xcstrings`.
+   translations in `Localizable.xcstrings`, and a picture on the plans' screen in
+   `PaywallContent.swift` (`rows()`; a test fails while a paid feature has none).
 3. Where the feature starts, ask, and otherwise open the headset's window:
 
    ```swift
@@ -47,6 +48,25 @@ until the phone is plainly out of the viewer (upright for a second, the app left
 the phone view), and until no WebXR session, lock or game is running. The plans (`PlusPaywall`) open
 on the phone's own screen. They are also under the cog, always.
 
+## The plans' screen
+
+`PlusPaywall` is the Suite's shared screen (`SuiteShowcaseView` in the MillerSuite package): a
+picture for each paid feature, with the one that was asked for first, and beside them the plans, the
+price, the renewal terms, Restore, Terms and Privacy. Afterglow brings three things to it:
+
+- `PaywallContent.swift`: its colours, words and pictures (`Afterglow XR paywall.xcassets`).
+- `PlusShowcaseStore.swift`: what is for sale. The buying is the shared `SuitePaywallModel`'s, as
+  before; the store marks what the person has, and nobody is sold that again. Player Won stays off
+  for someone who has a bundle, Ultimate stays on for someone with only Player Won, and after Ultimate
+  Lifetime nothing is left. People from before Plus have all that Plus holds today, so its three plans
+  are marked theirs with a word of thanks; a feature that comes to Plus later puts them back on sale.
+- `PaywallArt.swift`: the bundles' pictures. They show the icons (`Bundle icons.xcassets`) of the apps
+  in the private registry, so a build without it shows only Afterglow's.
+
+Eight purchases are on it: `com.wemiller.afterglow.plus.monthly`, `.yearly` and `.lifetime`, and
+`com.wemiller.afterglow.suite.playerwon.monthly` and `.yearly`, `.suite.ultimate.monthly`, `.yearly`
+and `.lifetime`. `Tools/capture_plans.sh` takes App Review's picture of each.
+
 ## Who has Plus
 
 `Plus` asks three sources and keeps the last answer for being offline: Afterglow's own plans
@@ -55,8 +75,10 @@ whether the first install came before Plus (Apple's signed `AppTransaction`). Te
 Review have no such record, so there everyone is new and purchases are the sandbox's.
 
 A bundle bought in another app is recognised through the shared Keychain groups and the person's own
-iCloud. Which apps may sell one is a private list that `Tools/embed_suite_registry.sh` puts into the
-build. A build without it, such as one from this public source, knows only Afterglow's own plans.
+iCloud. The shared code finds both from `MillerSuiteIdentifier` in Info.plist. `MillerSuiteCloudKit`
+turns iCloud on; `project.yml` fills it in only for the team whose builds carry the iCloud entitlement,
+because an app without it is stopped by the system when it opens the container. Which apps may sell
+one is a private list that `Tools/embed_suite_registry.sh` puts into the build. A build without it, such as one from this public source, knows only Afterglow's own plans.
 
 To try either side in a Debug build: `--ei plus 1` or `--ei plus 0`.
 
@@ -86,8 +108,10 @@ name there, and only there.
 - `swift test --package-path app/Packages/AfterglowPlus`: the rules.
 - `AfterglowTests/PlusTests.swift`: each lock, the window, the handoff and the catalog's loader in the app.
 - `AfterglowTests/PlusTests.swift` also covers buying, a plan ending and a refund, from the answers the App Store gives.
-- `AfterglowTests/PlusStoreTests.swift`: the same against StoreKit's own test store. Run it from Xcode: from the command
-  line recent simulators never get that store (a known fault of Apple's), and there these four tests skip themselves.
+- `AfterglowTests/PlusShowcaseTests.swift`: the plans' screen: every purchase on it, what is owned not for sale, and its words
+  against what is really locked. The buttons and the layout are tested with the shared package, in Ark.
+- `AfterglowTests/PlusStoreTests.swift`: buying against StoreKit's own test store. Run it from Xcode: from the command
+  line recent simulators never get that store (a known fault of Apple's), and there these tests skip themselves.
 - `AfterglowTests/TourTests.swift`: the running app driven by its own test script: every window, every game, a WebXR
   session, the passcode, and each lock met in the viewer.
 - `Tools/test_webxr.sh`: the browser's WebXR layer in WebKit; with `--catalog`, every experience in the

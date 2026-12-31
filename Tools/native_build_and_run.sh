@@ -43,8 +43,8 @@ OPTIONS=("$@")
 while [ $# -gt 0 ]; do
     if [ "$1" != "--ei" ] || [ $# -lt 3 ]; then echo "Launch options are \"--ei name value\" pairs; got: $*"; exit 1; fi
     case "$2" in (''|*[!A-Za-z0-9]*) echo "Option names are letters and digits, got \"$2\""; exit 1 ;; esac
-    # Numbers, except "url" (an address) and "actions" (a test script).
-    if [ "$2" != url ] && [ "$2" != actions ]; then
+    # Numbers, except "url" (an address), "actions" (a test script) and "plans" (a product id).
+    if [ "$2" != url ] && [ "$2" != actions ] && [ "$2" != plans ]; then
         case "$3" in (-|'') echo "Option $2 needs a whole number, got \"$3\""; exit 1 ;; (*[!0-9-]*) echo "Option $2 needs a whole number, got \"$3\""; exit 1 ;; esac
     fi
     ENVIRONMENT+="${ENVIRONMENT:+, }\"AFTERGLOW_$2\": \"$3\""
