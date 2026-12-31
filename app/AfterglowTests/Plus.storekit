@@ -170,7 +170,7 @@
               "locale": "en_US"
             }
           ],
-          "productID": "com.wemiller.afterglow.suite.ultimate.monthly",
+          "productID": "com.wemiller.afterglow.suite.ultimate.monthly2",
           "recurringSubscriptionPeriod": "P1M",
           "referenceName": "Ultimate Monthly",
           "subscriptionGroupID": "33A0F1C4",
@@ -192,7 +192,7 @@
               "locale": "en_US"
             }
           ],
-          "productID": "com.wemiller.afterglow.suite.ultimate.yearly",
+          "productID": "com.wemiller.afterglow.suite.ultimate.yearly2",
           "recurringSubscriptionPeriod": "P1Y",
           "referenceName": "Ultimate Yearly",
           "subscriptionGroupID": "33A0F1C4",

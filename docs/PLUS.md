@@ -64,7 +64,7 @@ price, the renewal terms, Restore, Terms and Privacy. Afterglow brings three thi
   in the private registry, so a build without it shows only Afterglow's.
 
 Eight purchases are on it: `com.wemiller.afterglow.plus.monthly`, `.yearly` and `.lifetime`, and
-`com.wemiller.afterglow.suite.playerwon.monthly` and `.yearly`, `.suite.ultimate.monthly`, `.yearly`
+`com.wemiller.afterglow.suite.playerwon.monthly` and `.yearly`, `.suite.ultimate.monthly2`, `.yearly2` (the unnumbered ids can not be used again)
 and `.lifetime`. `Tools/capture_plans.sh` takes App Review's picture of each.
 
 ## Who has Plus

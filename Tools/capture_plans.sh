@@ -8,7 +8,7 @@ P=${0:A:h:h}
 BUNDLE=${AFTERGLOW_NATIVE_BUNDLE_ID:-com.wemiller.afterglow}
 OUT=$P/app/screenshots/plans
 PLANS=(plus.monthly plus.yearly plus.lifetime suite.playerwon.monthly suite.playerwon.yearly
-       suite.ultimate.monthly suite.ultimate.yearly suite.ultimate.lifetime)
+       suite.ultimate.monthly2 suite.ultimate.yearly2 suite.ultimate.lifetime)
 rm -rf $OUT; mkdir -p $OUT
 
 # Builds, installs and runs it once.

@@ -82,7 +82,22 @@ public struct SuiteProductID: Equatable, Sendable {
     }
     /// ASC product ids allow only letters, digits, underscores and periods, so hyphens in a bundle id become underscores.
     public static func safe(_ bundleID: String) -> String { bundleID.replacingOccurrences(of: "-", with: "_") }
-    public var string: String { "\(Self.safe(bundleID)).suite.\(tier.rawValue).\(period.rawValue)" }
+    public var string: String { "\(Self.safe(bundleID)).suite.\(tier.rawValue).\(period.rawValue)\(Self.reissue(bundleID, tier, period))" }
+
+    /// App Store Connect never lets a product id be used twice. Where one was lost, the plan is sold under the same id with a
+    /// number after its period (`…suite.ultimate.monthly2`). `string` gives the id on sale; `parse` accepts both forms, so a
+    /// purchase of either unlocks the same tier. An app built before this can't read a numbered id.
+    private static func reissue(_ bundleID: String, _ tier: SuiteTier, _ period: SuitePeriod) -> String {
+        bundleID == "com.wemiller.afterglow" && tier == .ultimate && period != .lifetime ? "2" : ""
+    }
+
+    /// `monthly`, `yearly` or `lifetime`; a subscription's may carry a number from 2 up.
+    private static func period(_ word: String) -> SuitePeriod? {
+        if let plain = SuitePeriod(rawValue: word) { return plain }
+        let name = word.prefix { !$0.isNumber }, number = word.dropFirst(name.count)
+        guard let n = Int(number), n >= 2, String(n) == number, let p = SuitePeriod(rawValue: String(name)), p != .lifetime else { return nil }
+        return p
+    }
     /// Does this product belong to the app with this (real) bundle id?
     public func belongs(to realBundleID: String) -> Bool { Self.safe(bundleID) == Self.safe(realBundleID) }
 
@@ -90,7 +105,7 @@ public struct SuiteProductID: Equatable, Sendable {
         let parts = id.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard parts.count >= 5, parts[parts.count - 3] == "suite",
               let tier = SuiteTier(rawValue: parts[parts.count - 2]),
-              let period = SuitePeriod(rawValue: parts[parts.count - 1]) else { return nil }
+              let period = Self.period(parts[parts.count - 1]) else { return nil }
         let bundle = parts.dropLast(3).joined(separator: ".")
         guard !bundle.isEmpty, !parts.dropLast(3).contains("") else { return nil }
         guard period != .lifetime || tier == .ultimate else { return nil } // Lifetime exists for Ultimate only
