@@ -1,0 +1,17 @@
+{
+  "versions": [
+    { "file": "app/project.yml", "match": "MARKETING_VERSION: \"([\\d.]+)\"" },
+    { "file": "app/Afterglow.xcodeproj/project.pbxproj", "match": "MARKETING_VERSION = (\\d+\\.\\d+\\.\\d+);" }
+  ],
+  "workflows": ["apple-release.yml"],
+  "stages": "pipeline",
+  "storeText": {"apple": ["app/appstore-metadata*.md"]},
+  "apple": {
+    "bundleId": "com.wemiller.afterglow",
+    "platforms": ["IOS"],
+    "builder": "xcode-cloud",
+    "storeText": "app",
+    "project": "app/Afterglow.xcodeproj",
+    "scheme": "Afterglow"
+  }
+}
