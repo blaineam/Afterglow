@@ -82,13 +82,29 @@ public struct SuiteProductID: Equatable, Sendable {
     }
     /// ASC product ids allow only letters, digits, underscores and periods, so hyphens in a bundle id become underscores.
     public static func safe(_ bundleID: String) -> String { bundleID.replacingOccurrences(of: "-", with: "_") }
-    public var string: String { "\(Self.safe(bundleID)).suite.\(tier.rawValue).\(period.rawValue)\(Self.reissue(bundleID, tier, period))" }
+    public var string: String { "\(Self.safe(bundleID)).suite.\(tier.rawValue).\(period.rawValue)\(Self.reissueSuffix(bundleID, tier, period))" }
 
-    /// App Store Connect never lets a product id be used twice. Where one was lost, the plan is sold under the same id with a
-    /// number after its period (`…suite.ultimate.monthly2`). `string` gives the id on sale; `parse` accepts both forms, so a
-    /// purchase of either unlocks the same tier. An app built before this can't read a numbered id.
-    private static func reissue(_ bundleID: String, _ tier: SuiteTier, _ period: SuitePeriod) -> String {
-        bundleID == "com.wemiller.afterglow" && tier == .ultimate && period != .lifetime ? "2" : ""
+    /// App Store Connect never lets a product id be used twice. An app that lost one sells that plan under the same id with a
+    /// number after its period (`…suite.ultimate.monthly2`) and says so in its Info.plist: `MillerSuiteReissuedPlans`, an
+    /// array of entries like `ultimate.monthly2`. `string` then gives the app's id on sale. `parse` reads a numbered id from
+    /// any app, so a purchase of either form unlocks the same tier. A build without that reading can't use a numbered id.
+    static let reissuedKey = "MillerSuiteReissuedPlans"
+    private static let declared = Bundle.main.object(forInfoDictionaryKey: reissuedKey) as? [String] ?? []
+
+    /// The number this app declares for a plan, or nothing.
+    static func reissueSuffix(_ declared: [String], tier: SuiteTier, period: SuitePeriod) -> String {
+        let plain = "\(tier.rawValue).\(period.rawValue)"
+        for entry in declared where entry.hasPrefix(plain) {
+            let number = entry.dropFirst(plain.count)
+            if let n = Int(number), n >= 2, String(n) == number, period != .lifetime { return String(number) }
+        }
+        return ""
+    }
+
+    /// Only the running app's own ids are renumbered: what it declares says nothing about another app's.
+    private static func reissueSuffix(_ bundleID: String, _ tier: SuiteTier, _ period: SuitePeriod) -> String {
+        guard let own = Bundle.main.bundleIdentifier, safe(own) == safe(bundleID) else { return "" }
+        return reissueSuffix(declared, tier: tier, period: period)
     }
 
     /// `monthly`, `yearly` or `lifetime`; a subscription's may carry a number from 2 up.

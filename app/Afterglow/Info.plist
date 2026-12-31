@@ -25,6 +25,11 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!-- The Suite's shared identifier: the shared code works out its Keychain groups and iCloud container from it. -->
+	<key>MillerSuiteReissuedPlans</key>
+	<array>
+		<string>ultimate.monthly2</string>
+		<string>ultimate.yearly2</string>
+	</array>
 	<key>MillerSuiteIdentifier</key>
 	<string>com.blainemiller.suite</string>
 	<!-- YES only in builds signed with the iCloud entitlement (project.yml), empty in all others. -->
