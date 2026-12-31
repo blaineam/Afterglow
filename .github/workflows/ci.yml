@@ -15,38 +15,47 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - name: Install xcodegen
+        timeout-minutes: 35
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
       - name: Stand-in registry
+        timeout-minutes: 15
         run: |
           in="$RUNNER_TEMP/inputs"; mkdir -p "$in"
           echo '{"games":["com.wemiller.afterglow"],"utilities":[]}' > "$in/miller-suite-registry.json"
           echo "MILLER_SUITE_REGISTRY=$in/miller-suite-registry.json" >> "$GITHUB_ENV"
       - name: Generate the project
         working-directory: app
+        timeout-minutes: 35
         run: |
           xcodegen generate
       - name: Pick a simulator
+        timeout-minutes: 35
         run: |
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
           echo "IPHONE=$udid" >> "$GITHUB_ENV"
       - name: Plan rules package
+        timeout-minutes: 35
         run: |
           swift test --package-path app/Packages/AfterglowPlus 2>&1 | tail -40
       - name: Languages
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: |
           python3 -I Tools/check_l10n.py
       - name: Plans, purchases, earlier owners
         if: ${{ !cancelled() }}
+        timeout-minutes: 75
         run: |
           "$GITHUB_WORKSPACE/.github/ci/run.sh" unit test -project app/Afterglow.xcodeproj -scheme Afterglow -destination "id=$IPHONE" CODE_SIGNING_ALLOWED=NO -derivedDataPath "$RUNNER_TEMP/dd" -skip-testing:AfterglowTests/TourTests -skip-testing:AfterglowTests/TourGamesTests
       - name: Tour of the windows
         if: ${{ !cancelled() }}
+        timeout-minutes: 75
         run: |
           "$GITHUB_WORKSPACE/.github/ci/run.sh" tour test -project app/Afterglow.xcodeproj -scheme Afterglow -destination "id=$IPHONE" CODE_SIGNING_ALLOWED=NO -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:AfterglowTests/TourTests
       - name: Tour of the games
         if: ${{ !cancelled() }}
+        timeout-minutes: 75
         run: |
           "$GITHUB_WORKSPACE/.github/ci/run.sh" games test -project app/Afterglow.xcodeproj -scheme Afterglow -destination "id=$IPHONE" CODE_SIGNING_ALLOWED=NO -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:AfterglowTests/TourGamesTests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
