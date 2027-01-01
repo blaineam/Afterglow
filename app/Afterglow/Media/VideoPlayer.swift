@@ -83,7 +83,7 @@ final class VideoPlayer: @unchecked Sendable {
             }
             avAsset = boxed.value
         } else if let url = item.fileURL {
-            avAsset = AVURLAsset(url: url)
+            avAsset = AVURLAsset(url: url, options: item.cookies.isEmpty ? nil : [AVURLAssetHTTPCookiesKey: item.cookies])
         }
         guard let avAsset else { log("[Video] Nothing to play"); return }
         let playerItem = AVPlayerItem(asset: avAsset)

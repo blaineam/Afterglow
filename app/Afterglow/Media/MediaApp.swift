@@ -606,12 +606,13 @@ final class MediaApp {
     /// ("360", "180", "SBS", "3D", "over-under"); the Format button corrects a wrong guess.
     /// `hint` is "vr" when the page or its site looked like VR video: 180-degree side by side then,
     /// unless the title says otherwise.
-    func playStream(_ url: URL, title: String, hint: String = "") {
+    func playStream(_ url: URL, title: String, hint: String = "", cookies: [HTTPCookie] = []) {
         let name = title.lowercased()
         let vr = hint == "vr"
         let kind: MediaItem.Kind = name.contains("360") ? .video360 : (name.contains("180") || vr) ? .video180 : .video
         var item = MediaItem(id: "web:" + url.absoluteString, kind: kind, title: title, date: nil, pixelSize: .zero,
                              duration: 0, asset: nil, fileURL: url)
+        item.cookies = cookies
         if ["over-under", "over under", "top-bottom", "top bottom", "top/bottom"].contains(where: { name.contains($0) }) {
             item.fileLayout = .topBottom
         } else if vr || ["sbs", "side by side", "side-by-side", "3d"].contains(where: { name.contains($0) }) {

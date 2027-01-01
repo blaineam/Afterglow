@@ -38,6 +38,36 @@ final class BrowserTests: XCTestCase {
         XCTAssertNil(Browser.loginHost(of: nil))
     }
 
+    @MainActor func testClearingWebsiteDataSignsOutEverywhere() async throws {
+        let cookie = try XCTUnwrap(HTTPCookie(properties: [.name: "session", .value: "1", .domain: "site.example", .path: "/", .expires: Date().addingTimeInterval(3600)]))
+        let pages = WKWebsiteDataStore.default().httpCookieStore
+        await pages.setCookie(cookie)
+        HTTPCookieStorage.shared.setCookie(cookie)
+        await Browser.clearWebsiteData()
+        let left = await pages.allCookies()
+        XCTAssertFalse(left.contains { $0.domain == "site.example" })
+        XCTAssertFalse((HTTPCookieStorage.shared.cookies ?? []).contains { $0.domain == "site.example" })
+    }
+
+    /// The start page's button reaches the app.
+    @MainActor func testTheStartPageAsksForWebsiteDataToBeCleared() async throws {
+        final class Heard: NSObject, WKScriptMessageHandler {
+            var events: [String] = []
+            func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+                if let event = (message.body as? [String: Any])?["event"] as? String { events.append(event) }
+            }
+        }
+        let heard = Heard(), configuration = WKWebViewConfiguration()
+        configuration.userContentController.add(heard, name: "afterglow")
+        let page = try XCTUnwrap(WebBridge.startPage)
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
+        web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+        for _ in 0..<100 where !heard.events.contains("startpage") { try await Task.sleep(for: .milliseconds(100)) }
+        _ = try await web.evaluateJavaScript("document.getElementById('cleardata').click();0")
+        for _ in 0..<50 where !heard.events.contains("clearwebsitedata") { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertTrue(heard.events.contains("clearwebsitedata"))
+    }
+
     func testShorten() {
         XCTAssertEqual(WebBridge.shorten("https://www.example.com/"), "example.com")
         XCTAssertEqual(WebBridge.shorten("afterglow://start"), "Start")

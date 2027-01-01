@@ -17,6 +17,7 @@
   .hint b { color: var(--accent); font-weight: 600; }
   h2 { font-size: 24px; font-weight: 600; color: var(--dim); margin: 34px 0 14px; display: flex; align-items: center; justify-content: space-between; }
   h2 button { font: inherit; color: var(--pink); background: transparent; border: 0; padding: 6px 12px; border-radius: 12px; }
+  h2 button:disabled { opacity: 0.4; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
   .tile { display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-radius: 24px; background: linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.05)); border: 1.5px solid var(--rim); text-decoration: none; color: var(--text); min-height: 92px; }
   .tile:active { background: rgba(255,77,191,0.35); }
@@ -57,6 +58,8 @@
 <div id="bookmarks" class="grid"><div class="empty">Pages you star appear here.</div></div>
 <h2>History <button id="clear" style="display:none">Clear</button></h2>
 <div id="history" class="grid"><div class="empty">Pages you visit appear here.</div></div>
+<h2>Website data <button id="cleardata">Clear</button></h2>
+<div class="hint">Clearing it signs you out of every website.</div>
 <h2>In the viewer</h2>
 <div class="tips">
   <div class="tip"><b>Pinch</b> to select what the cursor is on; hold it on the window's name to move the window.</div>
@@ -111,6 +114,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     // The app clears the history on this address, and sends the lists when told the page is up.
     document.getElementById('clear').addEventListener('click', function () { window.webkit.messageHandlers.afterglow.postMessage({ event: 'clearhistory' }); });
+    document.getElementById('cleardata').addEventListener('click', function () { this.disabled = true; window.webkit.messageHandlers.afterglow.postMessage({ event: 'clearwebsitedata' }); });
     document.getElementById('catalog-tabs').addEventListener('click', function (e) {
       var button = e.target.closest ? e.target.closest('button') : null;
       if (button) { shownCategory = Number(button.getAttribute('data-category')) || 0; drawCatalog(); }

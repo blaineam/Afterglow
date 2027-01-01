@@ -215,6 +215,8 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
     /// A page asked for full screen on a video with an http(s) source: the app's own player shows it
     /// (with its stereo and 360 formats), since the page's picture never carries hardware video.
     var onPlayVideo: ((URL, String, String) -> Void)?
+    /// The page's cookies for the video being handed over, for the player's asset alone. Empty except while `onPlayVideo` runs.
+    private(set) var videoCookies: [HTTPCookie] = []
     /// A page filled its window with a video (its full screen): true to make the window as large
     /// as it goes, false to put it back.
     var onTheater: ((Bool) -> Void)?
@@ -228,6 +230,8 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         veil.alpha = 0.01
         veil.isUserInteractionEnabled = false
         veil.backgroundColor = .black
+        // Earlier versions kept a copy of the pages' cookies here for the player.
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
     }
 
     // MARK: Opening and closing
@@ -379,6 +383,13 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         log("[WebXR] Text scale \(percent)%")
     }
     func toggleKeyboard() { keyboardShown.toggle() }
+
+    /// Cookies, sign-ins and everything else sites have stored. Logins saved in the Keychain stay.
+    static func clearWebsiteData() async {
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
+        await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        log("[WebXR] Website data cleared")
+    }
 
     func clearHistory() {
         state.history.removeAll()
@@ -782,7 +793,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             }
             // The lists hold where the wearer has been: only the app's own start page gets them.
             // The frame's own address: the view's is already the next page's while this one is still up.
-            if event == "startpage" || event == "clearhistory" {
+            if event == "startpage" || event == "clearhistory" || event == "clearwebsitedata" {
                 guard message.frameInfo.isMainFrame, message.webView === self.current?.webView, message.frameInfo.request.url?.isFileURL == true else { return }
             }
             // A session belongs to the page in the window, not to a frame in it or to another tab.
@@ -821,6 +832,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
             }
             sessionEnded(why: (body["why"] as? String).map { String($0.prefix(120)) } ?? "the page ended it")
         case "clearhistory": clearHistory()
+        case "clearwebsitedata": Task { await Self.clearWebsiteData() }
         case "startpage":
             sendLists()
             refreshCatalog()
@@ -894,7 +906,7 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
 
     // MARK: Store
 
-    /// Hands a page's video to the app's player. A normal tab's cookies go along through the shared
+    /// Hands a page's video to the app's player. A normal tab's cookies go along in `videoCookies`, not in the shared
     /// cookie storage, which AVURLAsset reads, for streams that need the page's session; a private
     /// tab's stay in the tab.
     private func playNatively(_ url: URL, title: String, hint: String) {
@@ -903,8 +915,9 @@ final class Browser: NSObject, WKScriptMessageHandler, ObservableObject {
         let store = tab.webView.configuration.websiteDataStore.httpCookieStore
         Task { @MainActor [weak self] in
             let cookies = await store.allCookies()
-            for cookie in cookies { HTTPCookieStorage.shared.setCookie(cookie) }
+            self?.videoCookies = cookies
             self?.onPlayVideo?(url, title, hint)
+            self?.videoCookies = []
         }
     }
 

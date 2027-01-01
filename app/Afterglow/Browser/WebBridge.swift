@@ -92,6 +92,8 @@ enum WebBridge {
             ("<h2>History ", "<h2>" + String(localized: "History") + " "),
             (">Clear</button>", ">" + String(localized: "Clear") + "</button>"),
             ("Pages you visit appear here.", String(localized: "Pages you visit appear here.")),
+            ("<h2>Website data ", "<h2>" + String(localized: "Website data") + " "),
+            ("Clearing it signs you out of every website.", String(localized: "Clearing it signs you out of every website.")),
             ("<h2>In the viewer</h2>", "<h2>" + String(localized: "In the viewer") + "</h2>"),
             ("<b>Pinch</b> to select what the cursor is on; hold it on the window's name to move the window.", String(localized: "<b>Pinch</b> to select what the cursor is on; hold it on the window's name to move the window.")),
             ("<b>Look at the page's edge</b> to scroll; the keyboard key brings the keys up under the window.", String(localized: "<b>Look at the page's edge</b> to scroll; the keyboard key brings the keys up under the window.")),

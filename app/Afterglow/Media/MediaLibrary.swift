@@ -21,6 +21,8 @@ struct MediaItem: Identifiable, Sendable {
     /// What a file's metadata or name said about its stereo layout and a panorama's span.
     var fileLayout: MediaMetadata.VideoFormat.Layout? = nil
     var fileSpan: Float? = nil
+    /// A web video's cookies: sent only to the hosts they belong to, and gone with the item.
+    var cookies: [HTTPCookie] = []
 
     var isVideo: Bool { [.video, .spatialVideo, .video360, .video180].contains(kind) }
     var isSpatial: Bool { kind == .spatialPhoto || kind == .spatialVideo }

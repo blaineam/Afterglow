@@ -338,8 +338,9 @@ final class Renderer {
         self.browser = browser
         browser.onPlayVideo = { [weak self] url, title, hint in
             guard let self else { return }
+            let cookies = self.browser?.videoCookies ?? []
             self.launch(WindowKind.media)
-            self.media?.playStream(url, title: title, hint: hint)
+            self.media?.playStream(url, title: title, hint: hint, cookies: cookies)
         }
         browser.onLocked = { [weak self] feature in self?.showPlus(for: feature) }
         browser.onTheater = { [weak self] on in
