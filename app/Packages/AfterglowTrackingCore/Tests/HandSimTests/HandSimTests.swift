@@ -206,6 +206,22 @@ final class HandEvalTests: XCTestCase {
         let offset = (0..<90).map { k in Frame(time: Double(k) / 60, truth: [truth(0, x: x(k))], output: [out(0, x: x(k) + 0.05)]) }
         XCTAssertEqual(HandEval.evaluate(offset)["lagMs"]!, 0, accuracy: 1e-6)
     }
+
+    func testTrailIsHowLongAgoTheHandWasWhereItIsDrawnAndShakeIsTheStepsInIt() {
+        // A steady 0.6 m/s, 1 cm a frame, drawn 5 frames late: 83 ms behind and perfectly even.
+        func x(_ k: Int) -> Float { 0.01 * Float(k) }
+        let late = (0..<60).map { k in Frame(time: Double(k) / 60, truth: [truth(0, x: x(k))], output: [out(0, x: x(k - 5))]) }
+        XCTAssertEqual(HandEval.evaluate(late)["trailMs"]!, 5.0 / 60 * 1000, accuracy: 0.01)
+        XCTAssertEqual(HandEval.evaluate(late)["shakeMm"]!, 0, accuracy: 0.001)
+        // The same hand drawn only at every third frame: it stands for two and jumps 3 cm. The step changes by +3 cm, -3 cm and 0 in turn.
+        let stepped = (0..<60).map { k in Frame(time: Double(k) / 60, truth: [truth(0, x: x(k))], output: [out(0, x: x(k / 3 * 3))]) }
+        XCTAssertEqual(HandEval.evaluate(stepped)["shakeMm"]!, (30.0 * 30 * 2 / 3).squareRoot(), accuracy: 0.3)
+        XCTAssertEqual(HandEval.evaluate(stepped)["trailMs"]!, 1.0 / 60 * 1000, accuracy: 0.5, "0, 1 and 2 frames behind in turn")
+        // A hand standing still has neither.
+        let still = (0..<60).map { k in Frame(time: Double(k) / 60, truth: [truth(0, x: 0)], output: [out(0, x: k % 2 == 0 ? 0 : 0.001)]) }
+        XCTAssertNil(HandEval.evaluate(still)["shakeMm"])
+        XCTAssertNil(HandEval.evaluate(still)["trailMs"])
+    }
 }
 
 final class ScorerTests: XCTestCase {

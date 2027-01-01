@@ -11,7 +11,7 @@ public enum Better: Sendable { case lower, higher }
 public enum HandEval {
     /// Which way is better, for the regression check. Metrics not listed are reported and not gated.
     public static let direction: [String: Better] = [
-        "trackedFraction": .higher, "jointErrP50Mm": .lower, "jointErrP95Mm": .lower, "jitterMm": .lower, "lagMs": .lower, "lostRunMeanMs": .lower,
+        "trackedFraction": .higher, "jointErrP50Mm": .lower, "jointErrP95Mm": .lower, "jitterMm": .lower, "shakeMm": .lower, "trailMs": .lower, "lagMs": .lower, "lostRunMeanMs": .lower,
         "handednessCorrect": .higher, "slotSwaps": .lower, "ghostSeconds": .lower,
         "reacquireMeanMs": .lower, "reacquireNever": .lower,
         "pinchPrecision": .higher, "pinchRecall": .higher, "pinchF1": .higher,
@@ -93,6 +93,8 @@ public enum HandEval {
         var errors: [Double] = []
         var detectable = 0, tracked = 0, handedOK = 0, handedN = 0
         var jitterSquares = 0.0, jitterN = 0
+        var shakeSquares = 0.0, shakeN = 0
+        var trailNumerator = 0.0, trailSquares = 0.0
         var lagNumerator = 0.0, lagCount = 0
         for id in ids {
             let s = series[id]!
@@ -114,6 +116,28 @@ public enum HandEval {
                     sum += simd_length_squared(d)
                 }
                 jitterSquares += Double(sum / 21) * 1e6; jitterN += 1
+            }
+            // Shake: how unevenly a moving hand is drawn. The change of each joint's frame-to-frame step (its second difference)
+            // against the truth's, where the wrist moves over 10 cm/s: a hand drawn late but evenly scores near zero, one that
+            // jumps at each detector result does not. `jitterMm` leaves a moving hand out, so nothing measured this (2027-01-01).
+            for k in 2..<max(2, s.count) where (k - 2...k).allSatisfy({ s[$0].matched && s[$0].slot == s[k].slot })
+                && Double(simd_distance(s[k].truthJoints[0], s[k - 1].truthJoints[0])) * renderHz > 0.1 {
+                var sum: Float = 0
+                for j in 0..<21 {
+                    let out = s[k].outJoints[j] - 2 * s[k - 1].outJoints[j] + s[k - 2].outJoints[j]
+                    let truth = s[k].truthJoints[j] - 2 * s[k - 1].truthJoints[j] + s[k - 2].truthJoints[j]
+                    sum += simd_length_squared(out - truth)
+                }
+                shakeSquares += Double(sum / 21) * 1e6; shakeN += 1
+            }
+            // Trail: how long ago a moving hand was where it is drawn: the distance it is behind along its path, over its speed (least
+            // squares, over 10 cm/s). `lagMs` lines up steps, not places, so one frame's jump onto the hand reads as no lag there: it
+            // gave a hand leaving the picture 0 ms, less than the detector's own 80 (2027-01-01).
+            for k in 1..<max(1, s.count) where s[k].matched && s[k].inView && s[k - 1].present {
+                let velocity = (s[k].truthJoints[0] - s[k - 1].truthJoints[0]) * Float(renderHz)
+                guard simd_length(velocity) > 0.1 else { continue }
+                trailNumerator += Double(simd_dot(s[k].truthJoints[0] - s[k].outJoints[0], velocity))
+                trailSquares += Double(simd_length_squared(velocity))
             }
             // Lag: how many frames behind the truth the output runs, from the wrist's frame-to-frame
             // displacement (so a constant placement bias does not count), when the hand really moves.
@@ -157,6 +181,8 @@ public enum HandEval {
         }
         if handedN > 0 { m["handednessCorrect"] = Double(handedOK) / Double(handedN) }
         if jitterN > 0 { m["jitterMm"] = (jitterSquares / Double(jitterN)).squareRoot() }
+        if shakeN > 0 { m["shakeMm"] = (shakeSquares / Double(shakeN)).squareRoot() }
+        if trailSquares > 0 { m["trailMs"] = trailNumerator / trailSquares * 1000 }
         if lagCount > 0 { m["lagMs"] = lagNumerator / Double(lagCount) }
 
         // Reacquisition: from a hand becoming visible to the first result that tracks it.

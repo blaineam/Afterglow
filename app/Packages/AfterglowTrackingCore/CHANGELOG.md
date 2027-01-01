@@ -7,6 +7,33 @@ evidence until recorded phone traces agree.
 
 ## Unreleased
 
+- **A moving hand is drawn evenly between the detector's results, and followed more closely (2027-01-01).** Nothing measured how a
+  *moving* hand is drawn: `jitterMm` leaves out anything over 3 cm/s. Two metrics were added. `shakeMm` is the change of each joint's
+  step from one drawn frame to the next, against the hand's own; `trailMs` is how long ago the hand was where it is drawn. The first
+  showed what people call shaky: twenty times a second the result corrected the guess the hand had been moved on by, all in one frame
+  (22 mm RMS over the moving rows, 17 mm on two hands sweeping at 0.7 m/s). What changed:
+  1. *The correction is eased.* `ingest(shownAt:)` takes the time the hands were last drawn for; what was drawn then stays put, and the
+     difference fades over about 60 ms (critically damped, 12 ms). It is passed in and stored in the trace (`sh`), not noted when the
+     hands are read, so a recording still replays exactly. The pinch is judged on the detector's own landmarks, as before.
+  2. *The palm and the hand's shape have a filter each* (`palmFilter` 1.2 Hz / beta 40, `shapeFilters` 0.8 Hz / beta 8), where each joint
+     had one in the world: the sweep is followed closely while the fingers are held steady.
+  3. *The palm's speed comes from where the palm was placed*, not from the smoothed joints, with the part along the line of sight (mostly
+     depth noise) trusted less, and under about 4 cm/s it fades out. This is what M2 fix 5 wanted and could not have without 1 and 2.
+  Seeds 701-704, never looked at before and read once, old solver to new, mean change over the rows: **shake -62 %** (22.4 to 8.0 mm;
+  every moving row between -55 and -70 %), **still-hand jitter -25 %** (every row lower, by 8 to 49 %), **trail 91 to 82 ms**, joint error
+  unchanged (P50 +0.3 %, P95 -1.6 %), pinch F1, false pinches, onset and release unchanged. The same shape holds with twice the
+  noise, with a 50 or 120 ms delay, and at 10 and 30 results a second. **Worse:** a hand waved at 1.7 m/s is 7 % further off at the
+  median (131 to 141 mm), and `edge_on_pitch` without depth is called lost more often (its error sits at 290 mm, on the scorer's
+  300 mm match limit). `lagMs` moved both ways (two hands sweeping 146 to 72 ms; a hand leaving the picture "0" to about 45): it lines up
+  steps, and a jump onto the hand read as no lag; `trailMs` has neither fault and is gated now. Same caveat as always: this is the
+  simulator ("optimistic detector v0"), nothing here ran on a phone, and dropouts are the detector's, which no solver change moves.
+
+- **`ImageCadence`: the detector gets the images a second it is asked for.** "Not before the last one plus 50 ms" asked three 60 Hz
+  images to take at least 50 ms, which hangs on a hair: a recording a tester sent has an image every 16.673 ms (the third at 50.019 ms,
+  taken), and a camera 0.06 % quicker than 60 would have had its third refused and given 15 a second instead of 20. It also gave 20 for 25, and
+  15 for 20 when a warm phone's camera drops to 30. An image is now taken when it is the nearest to its turn, and turns keep their own beat.
+  What 15 instead of 20 cost, in the simulator: shake +22 %, trail +11 ms, a pinch 47 ms later. `handeval heldout --hz 15` shows it.
+
 - **`HandStartGate`: no camera image goes to the hand tracker until ARKit first reports normal tracking, or 5 s have passed.** A
   mitigation for the App Store abort in ARKit's semantic segmentation set-up, which in 9 of 13 logs ran alongside Vision loading
   the hand-pose model. Not proven to be the cause; nothing here ran on a phone. The solver is unchanged.

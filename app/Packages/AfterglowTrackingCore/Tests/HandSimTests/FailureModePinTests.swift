@@ -90,8 +90,11 @@ final class FailureModePinTests: XCTestCase {
         for depth in ["none", "lidar"] {
             let m = row("two_hands_sweep|\(depth)|native")
             XCTAssertEqual(m["slotSwaps"] ?? -1, 0, depth)
-            XCTAssertGreaterThan(m["lagMs"] ?? 0, 100, "a lag figure exists, \(depth)")
-            XCTAssertLessThan(m["lagMs"] ?? .infinity, 200, depth)
+            // Was 100 to 200 while every result moved the hands at once: the steps of a jump line up late (see CHANGELOG, `trailMs`).
+            XCTAssertGreaterThan(m["lagMs"] ?? 0, 40, "a lag figure exists, \(depth)")
+            XCTAssertLessThan(m["lagMs"] ?? .infinity, 100, depth)
+            XCTAssertGreaterThan(m["trailMs"] ?? 0, 50, "a trail figure exists, \(depth)")
+            XCTAssertLessThan(m["trailMs"] ?? .infinity, 110, depth)
         }
     }
 

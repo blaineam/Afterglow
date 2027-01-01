@@ -31,10 +31,11 @@ final class TraceRecorderTests: XCTestCase {
             let t = 100 + Double(i) / 20
             let given = TraceInput.quantized(hands(i), frame: Rig.frame(t, depth: depth))   // what the app gives the solver while recording
             let (seen, ctx) = (given.seen, given.frame)
-            solver.ingest(seen, frame: ctx, detectorMs: 5)
             let arrival = TraceInput.time(t + 0.08)
+            let shownAt = TraceInput.time(arrival + Double(i % 3) * 0.011)   // the newest frame's display time: at the arrival or a little after
+            solver.ingest(seen, frame: ctx, detectorMs: 5, shownAt: shownAt)
             rec.record(seen, frame: ctx, arrivalTime: arrival, trackingState: "normal", thermalState: i < n / 2 ? "nominal" : "fair",
-                       fused: solver.handsWithSlots(at: arrival))
+                       fused: solver.handsWithSlots(at: arrival), shownAt: shownAt)
         }
         return solver
     }
@@ -65,6 +66,8 @@ final class TraceRecorderTests: XCTestCase {
         XCTAssertEqual(trace.frames[0].thermalState, "nominal")
         XCTAssertEqual(trace.frames[99].thermalState, "fair")
         XCTAssertEqual(trace.frames[0].handDepth[0]?.palmMedian, 0.46)
+        XCTAssertNil(trace.frames[0].shownMicros, "drawn for the arrival itself: nothing to store")
+        XCTAssertEqual(trace.frames[1].shownMicros.map { $0 - trace.frames[1].arrivalMicros }, 11_000)
         // The recorded fused stream is what the solver made; replaying the recording through a fresh solver gives it back.
         let replayed = ReplayDriver.replay(trace)
         XCTAssertEqual(ReplayDriver.mismatches(trace, replayed: replayed), [])
@@ -421,7 +424,7 @@ final class TraceRecorderTests: XCTestCase {
             let t = 100 + Double(i) / 20
             let hand = Rig.hand(at: SIMD2(960.037 + 40.0123 * sinf(Float(i) * 0.1), 720.0449), tipGapPx: 13.0371)
             let ctx = Rig.frame(t + 0.00000049, depth: FlatDepth(near: 0.45049, median: 0.46049))
-            solver.ingest([hand], frame: ctx, detectorMs: 5)
+            solver.ingest([hand], frame: ctx, detectorMs: 5, shownAt: t + 0.08)
             rec.record([hand], frame: ctx, arrivalTime: t + 0.08, trackingState: "normal", thermalState: "nominal", fused: solver.handsWithSlots(at: t + 0.08))
         }
         rec.stop()

@@ -12,10 +12,13 @@ public enum HandScorer {
     /// 301-304: confirmed the deadband of M2b C after it was chosen on 11-44 and 101-104; burned for judging new work.
     /// 401-404: read for M2b D (nothing was chosen on them: the 1.5 cm contact distance is the scorer's own truth distance), so used, not tuned on.
     /// D itself is held (not in the solver) until a recorded WebXR session can judge it.
-    /// 501-504: untouched; the next change's fresh seeds.
+    /// 501-504: read once at the end of M2b.
+    /// 2027-01-01 (the drawn hand's shake, the palm and shape filters, the palm's own speed): tuned on 11-44 alone. 601-604 read a first
+    /// version with a mistake in it; 701-704 read the landed one, once.
+    /// 801-804: untouched; the next change's fresh seeds.
     public static let freshSeeds: [UInt64] = [201, 202, 203, 204]
     public static let confirmationSeeds: [UInt64] = [301, 302, 303, 304]
-    public static let cleanSeeds: [UInt64] = [501, 502, 503, 504]
+    public static let cleanSeeds: [UInt64] = [801, 802, 803, 804]
     /// Hand sizes against the template (palm about 6 cm at 1.0; the solver assumes 5.5 cm).
     public static let subjectScales: [Float] = [0.88, 1.0, 1.12]
     static let version = 2
@@ -99,6 +102,7 @@ public enum HandScorer {
     /// Event-driven and quantised metrics move with where a few events land, so they get a wider band.
     static func relativeTolerance(_ metric: String, base: Double) -> Double {
         switch metric {
+        case "shakeMm": return max(base, 0.1)
         case "jitterMm", "lagMs", "onsetLatencyMeanMs", "onsetLatencyP95Ms", "releaseLatencyMeanMs", "lostRunMeanMs", "reacquireMeanMs": return max(base, 0.25)
         default: return base
         }
@@ -111,6 +115,8 @@ public enum HandScorer {
         case "falsePinchesPerMin": return 0.2
         case "stuckPinchSeconds", "ghostSeconds": return 0.03
         case "jitterMm": return 0.1
+        case "shakeMm": return 0.5
+        case "trailMs": return 5
         case "lagMs", "onsetLatencyMeanMs", "onsetLatencyP95Ms", "releaseLatencyMeanMs", "lostRunMeanMs", "reacquireMeanMs": return 20
         default: return 0.5   // millimetres and milliseconds
         }

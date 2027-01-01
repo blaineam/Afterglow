@@ -47,7 +47,7 @@ public enum ReplayDriver {
     /// One step: ingest the frame, read the output at its arrival.
     public static func step(_ frame: TraceFrame, header: TraceHeader, solver: HandSolver) -> [(slot: Int, state: TrackedHandState)] {
         let i = input(frame, header: header)
-        solver.ingest(i.hands, frame: i.context, detectorMs: 0)
+        solver.ingest(i.hands, frame: i.context, detectorMs: 0, shownAt: frame.shownTime)
         return solver.handsWithSlots(at: frame.arrivalTime)
     }
 

@@ -203,6 +203,9 @@ public struct TraceFrame: Equatable, Sendable {
     /// device's (or sim's) clock. A replay runs on these and nothing else.
     public var captureMicros: Int64
     public var arrivalMicros: Int64
+    /// The time the hands had last been drawn for when the result arrived (`HandSolver.ingest`'s `shownAt`): the display time of the
+    /// newest frame, a little after the arrival. nil: the arrival itself (the sim, and files from before this was kept).
+    public var shownMicros: Int64?
     /// ARKit's camera axes at capture (x right, y up, -z forward), column-major, 4 decimals.
     public var cameraToWorld: [Float]
     /// ARKit's tracking state ("normal", "limited", "notAvailable") and the thermal state
@@ -220,9 +223,11 @@ public struct TraceFrame: Equatable, Sendable {
     public var truth: [TraceTruth]?
 
     public init(captureMicros: Int64, arrivalMicros: Int64, cameraToWorld: [Float], trackingState: String = "normal", thermalState: String = "nominal",
-                depthSummary: String? = nil, hands: [TraceHand], handDepth: [TraceHandDepth?] = [], fused: [TraceFused]? = nil, truth: [TraceTruth]? = nil) {
+                depthSummary: String? = nil, hands: [TraceHand], handDepth: [TraceHandDepth?] = [], fused: [TraceFused]? = nil, truth: [TraceTruth]? = nil,
+                shownMicros: Int64? = nil) {
         self.captureMicros = captureMicros
         self.arrivalMicros = arrivalMicros
+        self.shownMicros = shownMicros == arrivalMicros ? nil : shownMicros
         self.cameraToWorld = cameraToWorld
         self.trackingState = trackingState
         self.thermalState = thermalState
@@ -235,6 +240,7 @@ public struct TraceFrame: Equatable, Sendable {
 
     public var captureTime: Double { Double(captureMicros) / 1_000_000 }
     public var arrivalTime: Double { Double(arrivalMicros) / 1_000_000 }
+    public var shownTime: Double { Double(shownMicros ?? arrivalMicros) / 1_000_000 }
 
     /// Builds the frame the recorder stores from what the detector gave the solver: landmarks to
     /// 0.1 px, confidences to 1/100, the pose to 0.1 mm, and the scene depth read at exactly the

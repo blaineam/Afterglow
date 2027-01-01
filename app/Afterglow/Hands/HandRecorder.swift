@@ -80,10 +80,11 @@ final class HandRecorder: @unchecked Sendable {
     /// The time to read the solver's output at and to record as the result's arrival, on the capture clock, rounded as the file stores it.
     func arrivalTime() -> Double { TraceInput.time(clock()) }
 
-    /// Hands queue, after `solver.ingest`: the result and what the solver made of it.
-    func tap(seen: [RawHand], frame: FrameContext, arrival: Double, fused: [(slot: Int, state: TrackedHandState)], trackingState: String) {
+    /// Hands queue, after `solver.ingest`: the result and what the solver made of it. `shownAt` is the time the solver was told the hands
+    /// were last drawn for, as the file stores it (`TraceInput.time`).
+    func tap(seen: [RawHand], frame: FrameContext, arrival: Double, fused: [(slot: Int, state: TrackedHandState)], trackingState: String, shownAt: Double? = nil) {
         let t0 = clock()
-        core.record(seen, frame: frame, arrivalTime: arrival, trackingState: trackingState, thermalState: ThermalLog.name(ProcessInfo.processInfo.thermalState), fused: fused)
+        core.record(seen, frame: frame, arrivalTime: arrival, trackingState: trackingState, thermalState: ThermalLog.name(ProcessInfo.processInfo.thermalState), fused: fused, shownAt: shownAt)
         let micros = (clock() - t0) * 1_000_000
         lock.lock()
         tapMicros += micros

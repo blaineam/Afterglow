@@ -114,15 +114,15 @@ public enum Runner {
                     // The same path the device recorder takes: the solver is given the rounded input, the depth it reads is logged, and
                     // the frame stored is built from what it was given and asked.
                     let given = TraceInput.quantized(first.raws, frame: first.context)
-                    solver.ingest(given.seen, frame: given.frame, detectorMs: 5)
                     let arrival = TraceInput.time(epoch + t)
+                    solver.ingest(given.seen, frame: given.frame, detectorMs: 5, shownAt: arrival)
                     var frame = TraceFrame.capture(given.seen, frame: given.frame, arrivalTime: arrival)
                     let output = solver.handsWithSlots(at: arrival)
                     frame.fused = output.map { TraceFused(slot: $0.slot, state: $0.state) }
                     frame.truth = first.truth.map { TraceTruth(id: $0.id, isRight: $0.isRight, inView: $0.inView, pinched: $0.pinched, depth: $0.depth, joints: $0.joints) }
                     recorder!.add(frame)
                 } else {
-                    solver.ingest(first.raws, frame: first.context, detectorMs: 5)
+                    solver.ingest(first.raws, frame: first.context, detectorMs: 5, shownAt: epoch + t)
                 }
                 pending.removeFirst()
             }

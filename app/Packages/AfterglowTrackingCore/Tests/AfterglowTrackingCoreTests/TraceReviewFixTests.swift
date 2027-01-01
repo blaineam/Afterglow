@@ -14,8 +14,8 @@ final class TraceReviewFixTests: XCTestCase {
         for i in 0..<n {
             let t = 100 + Double(i) / 20
             let given = TraceInput.quantized(hands(i), frame: Rig.frame(t, depth: depth))
-            solver.ingest(given.seen, frame: given.frame, detectorMs: 1)
             let arrival = TraceInput.time(t + 0.08)
+            solver.ingest(given.seen, frame: given.frame, detectorMs: 1, shownAt: arrival)
             var f = TraceFrame.capture(given.seen, frame: given.frame, arrivalTime: arrival)
             f.fused = solver.handsWithSlots(at: arrival).map { TraceFused(slot: $0.slot, state: $0.state) }
             trace.entries.append(.frame(f))
@@ -52,8 +52,8 @@ final class TraceReviewFixTests: XCTestCase {
             let given = TraceInput.quantized(wristFlips(i), frame: Rig.frame(t, depth: nil))
             let live = FrameContext(timestamp: given.frame.timestamp, width: Rig.width, height: Rig.height, focalLength: Rig.focal, principalPoint: Rig.principal,
                                     cameraToWorld: given.frame.cameraToWorld, depth: PointDepth())
-            solver.ingest(given.seen, frame: live, detectorMs: 1)
             let arrival = TraceInput.time(t + 0.08)
+            solver.ingest(given.seen, frame: live, detectorMs: 1, shownAt: arrival)
             var f = TraceFrame.capture(given.seen, frame: live, arrivalTime: arrival)   // a plain grid: sampled where the format predicts
             f.fused = solver.handsWithSlots(at: arrival).map { TraceFused(slot: $0.slot, state: $0.state) }
             trace.entries.append(.frame(f))

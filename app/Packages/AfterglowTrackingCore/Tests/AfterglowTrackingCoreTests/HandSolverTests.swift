@@ -251,7 +251,7 @@ final class HandSolverTests: XCTestCase {
         let solver = HandSolver()
         var t = R.feed(solver, [R.hand(at: SIMD2(300, 720)), R.hand(at: SIMD2(900, 720))], count: 4)
         t = R.feed(solver, [R.hand(at: SIMD2(780, 720)), R.hand(at: SIMD2(930, 720))], count: 1, from: t)   // one result: the filters have not caught up
-        let states = solver.hands(at: t)
+        let states = solver.hands(at: t - 0.05)   // at the result's own time: moved on by its 10 m/s, slot 0 would be past slot 1
         XCTAssertEqual(states.count, 2)
         XCTAssertLessThan(states[0].joints[HandGeometry.wrist].x, states[1].joints[HandGeometry.wrist].x, "slot 0 kept the left hand")
     }

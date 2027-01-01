@@ -137,7 +137,7 @@ public final class TraceRecorder: @unchecked Sendable {
     /// Offers one detector result. Never blocks. `seen` is what the solver was given, `fused` what it produced after it (read at
     /// `arrivalTime`); both are copied before this returns, so the caller may go on.
     public func record(_ seen: [RawHand], frame: FrameContext, arrivalTime: Double, trackingState: String, thermalState: String,
-                       fused: [(slot: Int, state: TrackedHandState)]) {
+                       fused: [(slot: Int, state: TrackedHandState)], shownAt: Double? = nil) {
         lock.lock()
         // Stopped, or the file failed (disk full, folder gone): nothing more is captured, so a dead recording costs the caller nothing.
         if stopped || shared.failure != nil { lock.unlock(); return }
@@ -151,6 +151,7 @@ public final class TraceRecorder: @unchecked Sendable {
         lock.unlock()
         var captured = TraceFrame.capture(seen, frame: frame, arrivalTime: arrivalTime, trackingState: trackingState, thermalState: thermalState)
         captured.fused = fused.map { TraceFused(slot: $0.slot, state: $0.state) }
+        captured.shownMicros = shownAt.map(TraceFixed.micros).flatMap { $0 == captured.arrivalMicros ? nil : $0 }
         let geometry = Geometry(width: frame.width, height: frame.height,
                                 focal: TraceFixed.quantize(frame.focalLength, 2), principal: TraceFixed.quantize(frame.principalPoint, 2))
         let item = Item.frame(captured, geometry)

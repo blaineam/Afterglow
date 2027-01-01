@@ -32,7 +32,7 @@ final class TraceReplayTests: XCTestCase {
     private func direct(_ trace: HandTrace, depth: DepthGrid?) -> [[(slot: Int, state: TrackedHandState)]] {
         let solver = ReplayDriver.makeSolver(trace.header)
         return trace.frames.map { f in
-            solver.ingest(f.hands.map(\.rawHand), frame: Rig.frame(f.captureTime, depth: depth), detectorMs: 0)
+            solver.ingest(f.hands.map(\.rawHand), frame: Rig.frame(f.captureTime, depth: depth), detectorMs: 0, shownAt: f.arrivalTime)
             return solver.handsWithSlots(at: f.arrivalTime)
         }
     }
@@ -68,7 +68,7 @@ final class TraceReplayTests: XCTestCase {
         var usedJoints = false
         for f in trace.frames {
             spy.medians = []; spy.nearests = []
-            solver.ingest(f.hands.map(\.rawHand), frame: Rig.frame(f.captureTime, depth: spy), detectorMs: 0)
+            solver.ingest(f.hands.map(\.rawHand), frame: Rig.frame(f.captureTime, depth: spy), detectorMs: 0, shownAt: f.arrivalTime)
             let points = f.hands.map { TraceDepthQueries.points(landmarks: $0.landmarks, width: Rig.width, height: Rig.height) }
             for q in spy.medians { XCTAssertTrue(points.contains { $0[0] == q }, "median read at an unrecorded point, frame \(f.captureMicros)") }
             for q in spy.nearests {

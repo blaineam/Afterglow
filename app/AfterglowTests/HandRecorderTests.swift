@@ -56,9 +56,9 @@ final class HandRecorderTests: XCTestCase {
         for i in first..<(first + count) {
             let t = 100 + Double(i) / 20
             let given = r.solverInput([hand(i, pinched: (20..<40).contains(i))], frame: context(t))
-            solver.ingest(given.seen, frame: given.frame, detectorMs: 1)
-            let arrival = TraceInput.time(t + 0.08)
-            r.tap(seen: given.seen, frame: given.frame, arrival: arrival, fused: solver.handsWithSlots(at: arrival), trackingState: "normal")
+            let arrival = TraceInput.time(t + 0.08), shownAt = TraceInput.time(t + 0.095)
+            solver.ingest(given.seen, frame: given.frame, detectorMs: 1, shownAt: shownAt)
+            r.tap(seen: given.seen, frame: given.frame, arrival: arrival, fused: solver.handsWithSlots(at: arrival), trackingState: "normal", shownAt: shownAt)
         }
     }
 
@@ -291,9 +291,9 @@ final class HandRecordingFlowTests: XCTestCase {
             let context = FrameContext(timestamp: t, width: 1920, height: 1440, focalLength: SIMD2(1384, 1384), principalPoint: SIMD2(960, 720),
                                        cameraToWorld: matrix_identity_float4x4)
             let given = r.solverInput([raw], frame: context)
-            solver.ingest(given.seen, frame: given.frame, detectorMs: 1)
-            let arrival = TraceInput.time(t + 0.08)
-            r.tap(seen: given.seen, frame: given.frame, arrival: arrival, fused: solver.handsWithSlots(at: arrival), trackingState: "normal")
+            let arrival = TraceInput.time(t + 0.08), shownAt = TraceInput.time(t + 0.095)
+            solver.ingest(given.seen, frame: given.frame, detectorMs: 1, shownAt: shownAt)
+            r.tap(seen: given.seen, frame: given.frame, arrival: arrival, fused: solver.handsWithSlots(at: arrival), trackingState: "normal", shownAt: shownAt)
         }
     }
 

@@ -17,6 +17,7 @@ import simd
 //           "fused":[{"slot":0,"p":true,"h":0.91,"cf":90,"d":0.4512,"pp":[x,y,z],"j":[63 numbers]}, ...],  (optional)
 //           "gt":[{"id":0,"r":true,"v":true,"p":false,"d":0.45,"j":[63 numbers]}, ...]}                    (sim only)
 //          t: capture time in seconds (6 decimals). dl: arrival minus capture, integer microseconds.
+//          sh: the time the hands were last drawn for, minus arrival, integer microseconds; left out when they are the same.
 //          lm: image pixels in whole tenths (11141 = 1114.1 px): the wrist's x,y, then each other landmark's x,y offset from the joint before it on its finger (the wrist for 1, 5, 9, 13, 17)
 //          ("lma": all absolute, null where non-finite, for a hand with a bad landmark). hc and lc: confidence in whole hundredths (87 = 0.87).
 //          c: "L", "R" or "U" (unknown). Depth values: metres, 3 decimals, null where unread; trailing nulls dropped (a short array is padded with nulls).
@@ -78,7 +79,9 @@ public enum TraceEncoder {
 
     /// A frame line as a stream writes it: tracking state, thermal state and the depth summary only when they changed.
     public static func line(_ frame: TraceFrame, carry: inout CarryState) -> String {
-        var s = "{\"type\":\"frame\",\"t\":\(TraceFixed.text(frame.captureMicros, 6)),\"dl\":\(frame.arrivalMicros - frame.captureMicros),\"pose\":"
+        var s = "{\"type\":\"frame\",\"t\":\(TraceFixed.text(frame.captureMicros, 6)),\"dl\":\(frame.arrivalMicros - frame.captureMicros),"
+        if let shown = frame.shownMicros { s += "\"sh\":\(shown - frame.arrivalMicros)," }
+        s += "\"pose\":"
         // An affine pose (bottom row 0 0 0 1, as ARKit's always is) is written as its 12 other numbers.
         let p = frame.cameraToWorld
         numbers(&s, p.count == 16 && p[3] == 0 && p[7] == 0 && p[11] == 0 && p[15] == 1 ? [p[0], p[1], p[2], p[4], p[5], p[6], p[8], p[9], p[10], p[12], p[13], p[14]] : p, 4)
@@ -402,11 +405,14 @@ public enum TraceReader {
             }
             truth = out
         }
+        // A few frames either way is all a display time can be; anything else is a damaged number and is left out.
+        let shown = num(o["sh"]).flatMap { $0.isFinite && abs($0) <= 1e6 ? $0 : nil }
         carry.tracking = o["track"] as? String ?? carry.tracking
         carry.thermal = o["thermal"] as? String ?? carry.thermal
         return TraceFrame(captureMicros: capture, arrivalMicros: capture + Int64(dl), cameraToWorld: pose,
                           trackingState: carry.tracking, thermalState: carry.thermal,
-                          depthSummary: summary, hands: hands, handDepth: depth, fused: fused, truth: truth)
+                          depthSummary: summary, hands: hands, handDepth: depth, fused: fused, truth: truth,
+                          shownMicros: shown.map { capture + Int64(dl) + Int64($0) })
     }
 
     static func decodeLabel(_ o: [String: Any]) -> TraceLabel? {

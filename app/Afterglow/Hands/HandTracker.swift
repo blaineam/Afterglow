@@ -7,7 +7,7 @@ import AfterglowTrackingCore
 /// Hands from Apple's Vision hand pose on the Neural Engine, the way the Unity app's `HandTracker`
 /// does it on the iPhone: each camera image goes to `VNDetectHumanHandPoseRequest` (up to two
 /// hands, 21 joints each, a confidence per joint and which hand it is), at most `handHz` images a
-/// second and one at a time, so no work queues up that cannot be used. Each result's landmarks are
+/// second (`ImageCadence`) and one at a time, so no work queues up that cannot be used. Each result's landmarks are
 /// placed in 3D by `HandGeometry` as a flat hand at the learned palm size; where the phone has
 /// LiDAR the scene depth at the palm teaches that size (25-70 cm, within the fit's trust). The
 /// joints are smoothed with One Euro filters, held for 0.6 s through a missed image, and moved on
@@ -20,12 +20,15 @@ final class HandTracker: @unchecked Sendable {
     private let request: VNDetectHumanHandPoseRequest
     private let lock = NSLock()
     private var busy = false
-    private var nextImageTime: Double = 0
-    /// Images a second, changeable while running.
+    /// Which images go to Vision; under `lock`.
+    private var cadence: ImageCadence
+    /// The latest time the hands were drawn for (`hands(at:)`), so the next result eases away from what was on the screen; under `lock`.
+    private var shownAt: Double = 0
+    /// Images a second, changeable while running (the renderer sets it every frame).
     var hertz: Int {
-        didSet { if hertz != oldValue { interval = 1.0 / Double(max(hertz, 1)) } }
+        get { lock.lock(); defer { lock.unlock() }; return cadence.hertz }
+        set { lock.lock(); defer { lock.unlock() }; cadence.hertz = newValue }
     }
-    private var interval: Double
     private let useDepth: Bool
     private var ciContext: CIContext?
     private var useCIImage = false
@@ -59,8 +62,7 @@ final class HandTracker: @unchecked Sendable {
     ]
 
     init(hertz: Int, useDepth: Bool) {
-        self.hertz = hertz
-        interval = 1.0 / Double(max(hertz, 1))
+        cadence = ImageCadence(hertz: hertz)
         self.useDepth = useDepth
         solver = HandSolver(log: { log($0) })
         request = VNDetectHumanHandPoseRequest()
@@ -72,6 +74,7 @@ final class HandTracker: @unchecked Sendable {
     func hands(at time: Double) -> [TrackedHandState] {
         lock.lock()
         defer { lock.unlock() }
+        shownAt = time
         return solver.hands(at: time)
     }
 
@@ -79,12 +82,11 @@ final class HandTracker: @unchecked Sendable {
     /// otherwise, so the AR delegate never waits.
     func submit(_ frame: HandImage) {
         lock.lock()
-        if busy || frame.timestamp < nextImageTime {
+        guard cadence.takes(imageAt: frame.timestamp, free: !busy) else {
             lock.unlock()
             return
         }
         busy = true
-        nextImageTime = frame.timestamp + interval
         lock.unlock()
         let boxed = Unchecked(frame)
         queue.async { [self] in
@@ -155,17 +157,22 @@ final class HandTracker: @unchecked Sendable {
             // so the file replays as exactly what the solver did, and the recorder gets the result and the output read at its arrival.
             // Landmarks and numbers only: the pixel buffer never leaves this method.
             let given = recorder.solverInput(seen, frame: context)
-            solver.ingest(given.seen, frame: given.frame, detectorMs: ms)
             let arrival = recorder.arrivalTime()
+            let shown = TraceInput.time(lastShown(arrival: arrival))
+            solver.ingest(given.seen, frame: given.frame, detectorMs: ms, shownAt: shown)
             let fused = solver.handsWithSlots(at: arrival)
             let state = frame.trackingState
-            tap = { recorder.tap(seen: given.seen, frame: given.frame, arrival: arrival, fused: fused, trackingState: state) }
+            tap = { recorder.tap(seen: given.seen, frame: given.frame, arrival: arrival, fused: fused, trackingState: state, shownAt: shown) }
         } else {
-            solver.ingest(seen, frame: context, detectorMs: ms)
+            solver.ingest(seen, frame: context, detectorMs: ms, shownAt: lastShown(arrival: CACurrentMediaTime()))
         }
         lock.unlock()
         tap?()
     }
+
+    /// The time the hands on the screen were drawn for, as a result arrives: the newest frame's, which is its display time and so a little
+    /// ahead of the arrival; the arrival when nothing has drawn them lately. Called under `lock`.
+    private func lastShown(arrival: Double) -> Double { min(max(shownAt, arrival), arrival + 0.1) }
 
     private func performThroughCoreImage(_ frame: HandImage) throws {
         if ciContext == nil { ciContext = CIContext(options: [.useSoftwareRenderer: false]) }

@@ -149,7 +149,7 @@ case "heldout":
     }
     var hz = 20
     if rest.contains("--hz") {
-        guard let text = option("--hz", in: rest), let value = Int(text), [10, 20, 30, 60].contains(value) else { fail("--hz is the detector rate: 10, 20, 30 or 60") }
+        guard let text = option("--hz", in: rest), let value = Int(text), [10, 15, 20, 30, 60].contains(value) else { fail("--hz is the detector rate: 10, 15, 20, 30 or 60") }
         hz = value
     }
     let rows = HandScorer.run(seeds: seeds, detectorHz: hz)

@@ -55,7 +55,7 @@ extension SIMD4 where Scalar == Float {
 /// Turns the hands a detector found in each camera image into tracked hands: matches them to
 /// slots, puts back a wrist Vision put on the wrong side, drops poses no hand can take, places a
 /// flat hand at the learned palm size (taught by scene depth where there is any), filters the
-/// joints with One Euro filters, holds a missed hand for a grace period, and runs the pinch
+/// joints with One Euro filters, draws them on between results without a step at each one, holds a missed hand for a grace period, and runs the pinch
 /// detector. Extracted unchanged from `HandTracker.process` (2026-12-16) so it runs without
 /// Vision, ARKit or a clock: time is the frame's timestamp. Not thread-safe; the caller locks.
 public final class HandSolver {
@@ -84,7 +84,14 @@ public final class HandSolver {
     private static let predictionGain: Float = 0.8
     private static let maxPredictionSeconds = 0.15
     private static let maxSpeedGapSeconds = 0.2
-    private static let speedBlend: Float = 0.5
+    /// The share of each result's speed that is taken, across the line of sight and along it: a landmark is good to a pixel or two
+    /// (half a millimetre at arm's length) and a depth to several millimetres, so the speed towards the camera is mostly noise.
+    private static let speedBlendAcross: Float = 0.9
+    private static let speedBlendAlong: Float = 0.2
+    /// Under about this speed (metres a second) a hand is drawn more and more as if it stood still: a tremor is not a move to carry on.
+    private static let stillSpeed: Float = 0.04
+    /// How quickly the drawn hand takes up a new result's correction (the time constant, seconds): half of it in 20 ms, nearly all within 60.
+    private static let easeSeconds: Float = 0.012
     /// Metres per axis a joint's smoothed value must move past the shown one before the shown one follows.
     private static let outputDeadband: Float = 0.0004
     private static let edgeMargin: Float = 0.04   // of the image's width, where a pinch may not start
@@ -106,7 +113,16 @@ public final class HandSolver {
         var imageTime: Double = 0
         var lastSeen: Double = 0
         var velocity = SIMD3<Float>.zero
-        var jointFilters = (0..<HandGeometry.jointCount).map { _ in OneEuroFilter(minCutoff: 1.5, beta: 8) }
+        /// The palm's place, and each joint's place from the palm. Apart, because they move apart: the whole hand sweeps at a metre a
+        /// second while its fingers keep their shape, so the sweep can be followed closely and the shape still held steady. One filter
+        /// a joint in the world had to choose, and a moving hand's fingers let all their noise through.
+        var palmFilter = OneEuroFilter(minCutoff: 1.2, beta: 40)
+        var shapeFilters = (0..<HandGeometry.jointCount).map { _ in OneEuroFilter(minCutoff: 0.8, beta: 8) }
+        /// The palm as the last result placed it, before smoothing, for its speed.
+        var placedPalm = SIMD3<Float>.zero
+        /// What is left of the step from what was drawn before the last result, per joint, as of `easeFrom` (empty: none).
+        var ease: [SIMD3<Float>] = []
+        var easeFrom: Double = 0
         var depthFilter = OneEuroFilter(minCutoff: 1, beta: 4)
         var pinch = PinchDetector()
         var handedness: Float = 0.5
@@ -132,6 +148,12 @@ public final class HandSolver {
         /// The widest the knuckle line has been against the wrist-to-knuckle length, for how far the palm is turned without a depth.
         var aspectSeen: Float = 0
         var rejectedRun = 0
+
+        func resetFilters() {
+            palmFilter.reset()
+            for j in shapeFilters.indices { shapeFilters[j].reset() }
+            depthFilter.reset()
+        }
     }
 
     /// Results that cannot be the same hand a few images later are dropped as a miss, and the
@@ -211,18 +233,30 @@ public final class HandSolver {
                 // that ended while the hand was out of sight stayed latched for the whole hold (1.7 s late
                 // in the scorer), and a pinch that goes on behind the other hand is the lesser loss.
                 state.pinched = false
+                Self.draw(slot, &state, at: slot.lastSeen + Self.graceSeconds)
                 result.append((slotIndex, state))
                 continue
             }
-            let dt = Float(min(max(time - slot.imageTime, 0), Self.maxPredictionSeconds)) * Self.predictionGain
-            let shift = slot.velocity * dt
-            if simd_length(shift) > 0 {
-                state.joints = state.joints.map { $0 + shift }
-                state.pinchPoint += shift
-            }
+            Self.draw(slot, &state, at: time)
             result.append((slotIndex, state))
         }
         return result
+    }
+
+    /// Moves a slot's last result on to `time`: by the palm's speed, plus what is left of the correction that result made.
+    private static func draw(_ slot: Slot, _ state: inout TrackedHandState, at time: Double) {
+        let ahead = Float(min(max(time - slot.imageTime, 0), maxPredictionSeconds)) * predictionGain
+        let squared = simd_length_squared(slot.velocity)
+        let shift = slot.velocity * (ahead * squared / (squared + stillSpeed * stillSpeed))
+        if slot.ease.count == state.joints.count {
+            // A critically damped return to zero: it starts at the whole offset and at rest, so the drawn hand neither jumps nor jerks.
+            let since = Float(max(time - slot.easeFrom, 0)) / easeSeconds
+            let left = (1 + since) * expf(-since)
+            for j in state.joints.indices { state.joints[j] += shift + slot.ease[j] * left }
+        } else {
+            for j in state.joints.indices { state.joints[j] += shift }
+        }
+        state.pinchPoint = (state.joints[HandGeometry.thumbTip] + state.joints[HandGeometry.indexTip]) / 2
     }
 
     /// Drops the slots whose grace (or overlap hold) has run out as of `now`, noting when.
@@ -264,7 +298,12 @@ public final class HandSolver {
     private static let sideOrderMinSeparation: Float = 0.08
 
     /// Takes one image's detections. `visionMs` is what the detector took, for the log only.
-    public func ingest(_ seen: [RawHand], frame: FrameContext, detectorMs ms: Double) {
+    ///
+    /// `shownAt` is the time the hands were last drawn for. Between results a hand is moved on by a guessed speed; the result corrects
+    /// the guess, and twenty corrections a second, each taken in one frame, are seen as shaking. The correction is measured at `shownAt`
+    /// and taken up over the next few frames instead. It is passed in, not noted when `hands(at:)` is read, because reading must not
+    /// change what the next result sees. nil: each result is shown at once.
+    public func ingest(_ seen: [RawHand], frame: FrameContext, detectorMs ms: Double, shownAt: Double? = nil) {
         let width = frame.width
         let height = frame.height
         let focal = frame.focalLength
@@ -333,7 +372,10 @@ public final class HandSolver {
                 if let s { assigned[i] = s; used.insert(s) }
             }
         }
+        // Slots given to a hand that was not being followed: it is drawn where it is at once, with nothing to ease from.
+        var started = Set<Int>()
         for i in seen.indices where assigned[i] == nil {
+            defer { if let s = assigned[i] { started.insert(s) } }
             let free = slots.indices.filter { !used.contains($0) && slots[$0].state == nil }
             // A hand lost moments ago, by preference the one Vision's chirality matches: back in
             // view with its pinch and handedness. Otherwise a fresh hand.
@@ -348,8 +390,7 @@ public final class HandSolver {
                 used.insert(back)
                 slots[back].acquiring = false
                 slots[back].velocity = .zero
-                for j in slots[back].jointFilters.indices { slots[back].jointFilters[j].reset() }
-                slots[back].depthFilter.reset()
+                slots[back].resetFilters()
                 slots[back].resumed = true
             } else if let fresh = free.first {
                 assigned[i] = fresh
@@ -367,8 +408,7 @@ public final class HandSolver {
                 // reset here broke a pinch carried quickly through the air, 2026-11-06) and only
                 // the filters start over at the new place.
                 slots[stale].state = nil
-                slots[stale].depthFilter.reset()
-                for j in slots[stale].jointFilters.indices { slots[stale].jointFilters[j].reset() }
+                slots[stale].resetFilters()
                 assigned[i] = stale
                 used.insert(stale)
             }
@@ -495,9 +535,11 @@ public final class HandSolver {
                     continue
                 }
             }
+            let placedPalm = HandGeometry.palm.reduce(SIMD3<Float>.zero) { $0 + rawJoints[$1] } / Float(HandGeometry.palm.count)
+            let palm = slot.palmFilter.filter(placedPalm, time: now)
             var joints: [SIMD3<Float>] = []
             for (j, world) in rawJoints.enumerated() {
-                var filtered = slot.jointFilters[j].filter(world, time: now)
+                var filtered = palm + slot.shapeFilters[j].filter(world - placedPalm, time: now)
                 // A hand's own tremor and the detector's sub-millimetre wobble should not move the drawn hand: each axis of a joint
                 // moves only once the smoothed value is past the shown one by the deadband, and then follows it, the deadband behind
                 // (M2b C). The shown pose is within the deadband of the smoothed one, a fraction of the 7-12 mm median error.
@@ -517,15 +559,27 @@ public final class HandSolver {
             slot.boneLengths = zip(slot.boneLengths, bones).map { $0 + ($1 - $0) * 0.1 }
             slot.boneResults += 1
 
-            // Speed from the palm, for moving the joints on between results.
-            let palmNow = HandGeometry.palm.reduce(SIMD3<Float>.zero) { $0 + joints[$1] } / Float(HandGeometry.palm.count)
-            if let previous = slot.state, now - slot.imageTime < Self.maxSpeedGapSeconds, now > slot.imageTime {
-                let palmBefore = HandGeometry.palm.reduce(SIMD3<Float>.zero) { $0 + previous.joints[$1] } / Float(HandGeometry.palm.count)
-                let v = (palmNow - palmBefore) / Float(now - slot.imageTime)
-                slot.velocity = simd_mix(slot.velocity, v, SIMD3(repeating: Self.speedBlend))
+            // The hand as drawn at `shownAt` by the results before this one (a hand missed past its grace stood still from then on):
+            // read before anything of this result goes into the slot.
+            var drawn: TrackedHandState?
+            let drawnAt = shownAt ?? now
+            if shownAt != nil, !started.contains(s), let previous = slot.state {
+                drawn = previous
+                Self.draw(slot, &drawn!, at: min(drawnAt, slot.lastSeen + Self.graceSeconds))
+            }
+
+            // The palm's speed, for moving the joints on between results: from where the palm was placed, not from the smoothed joints,
+            // which lag it, and with the part along the line of sight trusted less.
+            if slot.state != nil, now - slot.imageTime < Self.maxSpeedGapSeconds, now > slot.imageTime {
+                let step = (placedPalm - slot.placedPalm) / Float(now - slot.imageTime) - slot.velocity
+                let toHand = placedPalm - cameraToWorld.columns.3.xyz
+                let sight = toHand / max(simd_length(toHand), 1e-3)
+                let along = sight * simd_dot(step, sight)
+                slot.velocity += along * Self.speedBlendAlong + (step - along) * Self.speedBlendAcross
             } else {
                 slot.velocity = .zero
             }
+            slot.placedPalm = placedPalm
 
             // Handedness: Vision's chirality, blended over results.
             let seenRight: Float? = hand.chirality == .right ? 1 : hand.chirality == .left ? 0 : nil
@@ -636,6 +690,16 @@ public final class HandSolver {
             slot.state = TrackedHandState(joints: joints, pinched: pinched, pinchPoint: (thumb + index) / 2,
                                           handedness: slot.handedness, confidence: hand.confidence, distance: depth)
             slot.imageTime = now
+            slot.ease = []
+            if let drawn, var corrected = slot.state {
+                Self.draw(slot, &corrected, at: drawnAt)
+                let offsets = zip(drawn.joints, corrected.joints).map { $0 - $1 }
+                // A step too long for one hand's move is another place, not a correction: shown at once.
+                if (offsets.map { simd_length($0) }.max() ?? 0) <= Self.maxJointJump {
+                    slot.ease = offsets
+                    slot.easeFrom = drawnAt
+                }
+            }
             slot.lastSeen = now
             slot.acquiring = false
             confidenceMin = min(confidenceMin, hand.confidence)
