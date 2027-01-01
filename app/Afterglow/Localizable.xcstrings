@@ -18493,55 +18493,55 @@
         }
       }
     },
-    "Record tracker session": {
-      "comment": "Switch: record the own tracker's input for debugging; starts a recording",
+    "Record head tracking": {
+      "comment": "Switch: record the own head tracker's input for debugging; starts a recording (not the hands)",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tracker-Sitzung aufzeichnen"
+            "value": "Kopftracking aufzeichnen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grabar sesión"
+            "value": "Grabar la cabeza"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistrer la session"
+            "value": "Enregistrer la tête"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Registra sessione"
+            "value": "Registra la testa"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "トラッカーのセッションを記録"
+            "value": "頭の動きを記録"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "추적기 세션 기록"
+            "value": "머리 추적 기록"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gravar sessão"
+            "value": "Gravar a cabeça"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录制追踪器会话"
+            "value": "录制头部追踪"
           }
         }
       }
@@ -19235,55 +19235,55 @@
         }
       }
     },
-    "No recordings. Switch on Record tracker session to make one.": {
+    "No recordings. Switch on Record head tracking to make one.": {
       "comment": "Empty recordings list",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine Aufnahmen. Schalte „Tracker-Sitzung aufzeichnen“ ein, um eine zu machen."
+            "value": "Keine Aufnahmen. Schalte „Kopftracking aufzeichnen“ ein, um eine zu machen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin grabaciones. Activa «Grabar sesión del seguimiento» para hacer una."
+            "value": "Sin grabaciones. Activa «Grabar la cabeza» para hacer una."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucun enregistrement. Activez « Enregistrer la session de suivi » pour en faire un."
+            "value": "Aucun enregistrement. Activez « Enregistrer la tête » pour en faire un."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nessuna registrazione. Attiva «Registra sessione di tracciamento» per crearne una."
+            "value": "Nessuna registrazione. Attiva «Registra la testa» per crearne una."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "記録はありません。「トラッカーのセッションを記録」をオンにすると作成できます。"
+            "value": "記録はありません。「頭の動きを記録」をオンにすると作成できます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기록이 없습니다. ‘추적기 세션 기록’을 켜면 만들 수 있습니다."
+            "value": "기록이 없습니다. ‘머리 추적 기록’을 켜면 만들 수 있습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nenhuma gravação. Ative “Gravar sessão do rastreador” para fazer uma."
+            "value": "Nenhuma gravação. Ative “Gravar a cabeça” para fazer uma."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有录制。打开“录制追踪器会话”即可创建。"
+            "value": "没有录制。打开“录制头部追踪”即可创建。"
           }
         }
       }
@@ -19390,6 +19390,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "不含相机图像"
+          }
+        }
+      }
+    },
+    "Very short. 10 seconds or more helps most.": {
+      "comment": "Recording row: the recording is under 10 seconds",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sehr kurz. Ab 10 Sekunden hilft es am meisten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muy corta. 10 segundos o más ayudan mejor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Très court. 10 secondes ou plus aident le mieux."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Molto breve. Servono meglio 10 secondi o più."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "とても短い記録です。10秒以上が最も役立ちます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "매우 짧습니다. 10초 이상이 가장 도움이 됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muito curta. 10 segundos ou mais ajudam melhor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制很短。10 秒或更长最有帮助。"
           }
         }
       }
@@ -19549,6 +19602,112 @@
           "stringUnit": {
             "state": "translated",
             "value": "发送给开发者"
+          }
+        }
+      }
+    },
+    "Send hand trace to developer": {
+      "comment": "Settings row: review the newest hand recording, then a prefilled mail to the developer",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handspur an Entwickler senden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar traza al desarrollador"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer la trace au développeur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia traccia allo sviluppatore"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手のトレースを開発者に送信"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "손 추적을 개발자에게 보내기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar rastro ao desenvolvedor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将手部轨迹发送给开发者"
+          }
+        }
+      }
+    },
+    "Sent": {
+      "comment": "Value on the send row of a recording that was sent before",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesendet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inviata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보냄"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已发送"
           }
         }
       }
@@ -19973,6 +20132,112 @@
           "stringUnit": {
             "state": "translated",
             "value": "此录制不含相机图像。"
+          }
+        }
+      }
+    },
+    "It holds the shape and movement of your hands and the path your head took, as numbers. No images or sound.": {
+      "comment": "Review sheet text for a hand recording",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie enthält Form und Bewegung deiner Hände und den Weg deines Kopfes als Zahlen. Keine Bilder, kein Ton."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contiene la forma y el movimiento de tus manos y el recorrido de tu cabeza, en números. Sin imágenes ni sonido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il contient la forme et les mouvements de vos mains et le trajet de votre tête, en chiffres. Ni images ni son."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contiene la forma e il movimento delle tue mani e il percorso della testa, come numeri. Nessuna immagine o suono."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手の形と動き、頭が通った経路を数値で含みます。画像や音声は含みません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "손의 모양과 움직임, 머리가 지나간 경로가 숫자로 들어 있습니다. 이미지나 소리는 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contém a forma e o movimento das suas mãos e o caminho da sua cabeça, em números. Sem imagens nem som."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其中以数字形式包含双手的形状和动作，以及头部移动的路径。不含图像或声音。"
+          }
+        }
+      }
+    },
+    "This records head tracking, not hands. For hands, use Record hand traces in Settings.": {
+      "comment": "Review sheet and What is recorded page: which of the two recordings this is",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das zeichnet das Kopftracking auf, nicht die Hände. Für Hände nutze „Handspuren aufzeichnen“ in den Einstellungen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto graba el seguimiento de la cabeza, no las manos. Para las manos, usa «Grabar trazas de manos» en Ajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceci enregistre le suivi de la tête, pas les mains. Pour les mains, utilisez « Enregistrer les traces des mains » dans Réglages."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra il tracciamento della testa, non le mani. Per le mani usa «Registra tracce delle mani» in Impostazioni."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これは頭の動きの記録で、手の記録ではありません。手の記録には、設定の「手のトレースを記録」を使ってください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "머리 추적 기록이며 손 기록이 아닙니다. 손은 설정의 ‘손 추적 기록’을 사용하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isto grava o rastreamento da cabeça, não as mãos. Para as mãos, use “Gravar rastros das mãos” em Ajustes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里录制的是头部追踪，不是双手。要录制双手，请使用设置中的“录制手部轨迹”。"
           }
         }
       }
@@ -20652,6 +20917,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "请先完成已打开的发送"
+          }
+        }
+      }
+    },
+    "Stop the recording first": {
+      "comment": "Note on the send row while a hand recording is still running",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erst die Aufnahme beenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detén primero la grabación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrête d'abord l'enregistrement"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ferma prima la registrazione"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先に記録を停止してください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 기록을 중지하세요"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pare primeiro a gravação"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先停止录制"
           }
         }
       }

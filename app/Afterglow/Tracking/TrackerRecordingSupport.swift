@@ -39,7 +39,7 @@ enum RecordingSendOutcome: Equatable {
 /// has images, what is inside, an optional note), then the system share sheet with ONE zip. The
 /// person picks where it goes (Mail, AirDrop, Files...). The app opens no connection of its own
 /// and nothing is sent unless the person finishes the share sheet. With a developer address set
-/// in DeveloperContact (it is not, yet) "Send to developer" opens a prefilled mail instead.
+/// in DeveloperContact "Send to developer" opens a prefilled mail instead. Hand recordings go the same way.
 @MainActor
 final class TrackerRecordingSender: NSObject, MFMailComposeViewControllerDelegate {
     private let store: TrackerRecordingStore
@@ -68,24 +68,61 @@ final class TrackerRecordingSender: NSObject, MFMailComposeViewControllerDelegat
         busy = true
         var top = root
         while let next = top.presentedViewController { top = next }
-        let review = RecordingReviewController(summary: store.list().first { $0.id == id }, thumbnail: store.thumbnail(id: id).flatMap(Self.image(from:)))
-        review.onContinue = { [weak self, weak top] note in
-            guard let self, let top else { self?.finishSend(); return }
-            self.share(id: id, note: note, toDeveloper: toDeveloper, from: top)
-        }
-        review.onCancel = { [weak self] in self?.finishSend() }
-        top.present(review, animated: true)
+        let store = store
+        let job = Job(subject: DeveloperContact.subject, body: DeveloperContact.body, toDeveloper: toDeveloper,
+                      build: { note, folder in try store.buildArchive(id: id, note: note, into: folder) },
+                      shared: { [weak self] in store.markShared(id: id, now: Date()); self?.onShared?() })
+        let review = RecordingReviewController(contents: .head(image: store.thumbnail(id: id).flatMap(Self.image(from:))))
+        present(review, for: job, from: top)
         log("[VIO] Reviewing a tracker recording before sending")
         return .presented
     }
 
-    private func share(id: String, note: String?, toDeveloper: Bool, from top: UIViewController) {
+    /// Sends one hand recording (its parts, in order) to the developer: the same review sheet, which says that it is the shape of
+    /// the person's hands and the path of their head, and the same mail or share sheet.
+    func sendHands(parts: [URL], day: String, from root: UIViewController) -> RecordingSendOutcome {
+        guard !parts.isEmpty else { return .unavailable }
+        guard !busy else { return .busy }
+        busy = true
+        var top = root
+        while let next = top.presentedViewController { top = next }
+        let model = HandRecorder.deviceModel
+        let job = Job(subject: DeveloperContact.handSubject, body: DeveloperContact.handBody, toDeveloper: true,
+                      build: { note, folder in
+                          try HandRecordingArchive.build(parts: parts, day: day, deviceModel: model, osVersion: RecordingFacts.osVersion,
+                                                         appVersion: RecordingFacts.appVersion, note: note, into: folder)
+                      }, shared: {})
+        present(RecordingReviewController(contents: .hands), for: job, from: top)
+        log("[TrackRec] Reviewing a hand recording before sending (\(parts.count) part(s))")
+        return .presented
+    }
+
+    /// What one send does once the person has looked at it: build the archive, then mail or share it.
+    private struct Job: Sendable {
+        var subject: String
+        var body: String
+        var toDeveloper: Bool
+        var build: @Sendable (_ note: String?, _ folder: URL) throws -> URL
+        /// The mail was sent or the share sheet finished.
+        var shared: @MainActor @Sendable () -> Void
+    }
+
+    private func present(_ review: RecordingReviewController, for job: Job, from top: UIViewController) {
+        review.onContinue = { [weak self, weak top] note in
+            guard let self, let top else { self?.finishSend(); return }
+            self.share(job, note: note, from: top)
+        }
+        review.onCancel = { [weak self] in self?.finishSend() }
+        top.present(review, animated: true)
+    }
+
+    private func share(_ job: Job, note: String?, from top: UIViewController) {
         cleanUp(keepBusy: true)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("\(Self.scratchPrefix)\(UUID().uuidString)", isDirectory: true)
         scratch = folder
-        let store = store, suffix = String(UUID().uuidString.prefix(4)).lowercased()
+        let build = job.build
         Task.detached(priority: .userInitiated) {
-            let result = Result { try store.buildArchive(id: id, note: note, into: folder, suffix: suffix) }
+            let result = Result { try build(note, folder) }
             await MainActor.run { [weak self, weak top] in
                 guard let self else { return }
                 guard let top else { self.cleanUp(); return }
@@ -95,46 +132,47 @@ final class TrackerRecordingSender: NSObject, MFMailComposeViewControllerDelegat
                     self.cleanUp()
                     self.onFailed?()
                 case .success(let archive):
-                    self.present(archive: archive, id: id, toDeveloper: toDeveloper, from: top)
+                    self.present(archive: archive, for: job, from: top)
                 }
             }
         }
     }
 
-    private func present(archive: URL, id: String, toDeveloper: Bool, from top: UIViewController) {
+    private func present(archive: URL, for job: Job, from top: UIViewController) {
         let bytes = Int64((try? FileManager.default.attributesOfItem(atPath: archive.path)[.size] as? NSNumber)?.int64Value ?? 0)
         let offer = DeveloperContact.offer(archiveBytes: bytes)
-        if toDeveloper, let address = DeveloperContact.resolved(), offer.composeWithAttachment, MFMailComposeViewController.canSendMail(),
+        if job.toDeveloper, let address = DeveloperContact.resolved(), offer.composeWithAttachment, MFMailComposeViewController.canSendMail(),
            let data = try? Data(contentsOf: archive) {
             let mail = MFMailComposeViewController()
             mail.mailComposeDelegate = self
             mail.setToRecipients([address])
-            mail.setSubject(DeveloperContact.subject)
-            mail.setMessageBody(DeveloperContact.body, isHTML: false)
+            mail.setSubject(job.subject)
+            mail.setMessageBody(job.body, isHTML: false)
             mail.addAttachmentData(data, mimeType: "application/zip", fileName: archive.lastPathComponent)
-            sharedID = id
+            mailed = job
             top.present(mail, animated: true)
             return
         }
         var items: [Any] = [archive]
-        if toDeveloper, let address = DeveloperContact.resolved() { items.append("\(DeveloperContact.subject) - \(address)\n\(DeveloperContact.body)") }
+        if job.toDeveloper, let address = DeveloperContact.resolved() { items.append("\(job.subject) - \(address)\n\(job.body)") }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = top.view
         sheet.completionWithItemsHandler = { [weak self] _, completed, _, _ in
             Task { @MainActor in
-                if completed { self?.store.markShared(id: id, now: Date()); self?.onShared?() }
+                if completed { job.shared() }
                 self?.cleanUp()
             }
         }
         top.present(sheet, animated: true)
-        log("[VIO] Sharing one tracker recording archive (\(bytes >> 10) KB)")
+        log("[VIO] Sharing one recording archive (\(bytes >> 10) KB)")
     }
 
-    private var sharedID: String?
+    /// The send whose mail is open.
+    private var mailed: Job?
 
     nonisolated func mailComposeController(_ controller: MFMailComposeViewController, didFinishWith result: MFMailComposeResult, error: Error?) {
         Task { @MainActor in
-            if result == .sent, let id = self.sharedID { self.store.markShared(id: id, now: Date()); self.onShared?() }
+            if result == .sent { self.mailed?.shared() }
             controller.dismiss(animated: true)
             self.cleanUp()
         }
@@ -145,7 +183,7 @@ final class TrackerRecordingSender: NSObject, MFMailComposeViewControllerDelegat
     private func cleanUp(keepBusy: Bool = false) {
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
         scratch = nil
-        sharedID = nil
+        mailed = nil
         if !keepBusy { busy = false }
     }
 
@@ -158,25 +196,30 @@ final class TrackerRecordingSender: NSObject, MFMailComposeViewControllerDelegat
     }
 }
 
-/// The review sheet: what is about to be shared, one picture from the recording when it has
-/// images, an optional note, then Continue (to the share sheet) or Cancel.
+/// The review sheet: what is about to be shared (a head recording, with one picture from it when it
+/// has images, or a hand recording), an optional note, then Continue (to the share sheet) or Cancel.
 final class RecordingReviewController: UIViewController {
     var onContinue: ((String?) -> Void)?
     /// Called when the person cancels or swipes the sheet away without continuing.
     var onCancel: (() -> Void)?
     private var continued = false
-    private let summary: RecordingSummary?
-    private let thumbnail: UIImage?
+    enum Contents {
+        case head(image: UIImage?)
+        case hands
+    }
+    private let contents: Contents
     private let note = UITextField()
 
-    init(summary: RecordingSummary?, thumbnail: UIImage?) {
-        self.summary = summary
-        self.thumbnail = thumbnail
+    init(contents: Contents) {
+        self.contents = contents
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .pageSheet
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// People sent head recordings to help with the hands: both places that explain a recording say which it is.
+    static var headOnly: String { String(localized: "This records head tracking, not hands. For hands, use Record hand traces in Settings.") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -195,16 +238,21 @@ final class RecordingReviewController: UIViewController {
         }
         stack.addArrangedSubview(label(String(localized: "Send this recording"), .title2, bold: true))
         stack.addArrangedSubview(label(String(localized: "You will see one archive with a manifest.json that lists what is inside. Nothing is sent until you finish the share sheet and pick where it goes."), .body))
-        if let thumbnail {
-            let v = UIImageView(image: thumbnail)
+        switch contents {
+        case .hands:
+            stack.addArrangedSubview(label(String(localized: "It holds the shape and movement of your hands and the path your head took, as numbers. No images or sound."), .footnote))
+        case .head(let image?):
+            let v = UIImageView(image: image)
             v.contentMode = .scaleAspectFit
             v.layer.cornerRadius = 12
             v.clipsToBounds = true
             v.heightAnchor.constraint(equalToConstant: 180).isActive = true
             stack.addArrangedSubview(v)
             stack.addArrangedSubview(label(String(localized: "This is one of the grayscale camera images in the recording. They can show your surroundings and people."), .footnote))
-        } else {
+            stack.addArrangedSubview(label(Self.headOnly, .footnote))
+        case .head(.none):
             stack.addArrangedSubview(label(String(localized: "This recording has no camera images."), .footnote))
+            stack.addArrangedSubview(label(Self.headOnly, .footnote))
         }
         note.borderStyle = .roundedRect
         note.placeholder = String(localized: "Optional note for the developer")

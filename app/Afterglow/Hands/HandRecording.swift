@@ -19,6 +19,8 @@ enum TraceShareOutcome: Equatable {
     case presented
     case nothingToShare
     case unavailable
+    /// Another send is still open on the phone's screen.
+    case busy
 }
 
 /// Where the recording pill hangs and how big its type is, so the angles the docs quote are computed, not asserted.
@@ -130,10 +132,20 @@ final class HandRecording {
         }
     }
 
+    /// The lens a recording's header and file name say: the one the pose source has open ("wide", "ultra-wide"), which is not always
+    /// what the DoF setting says (the own tracker opens the ultra-wide whatever the setting). The setting answers while no camera runs.
+    static func lens(camera: String?, degreesOfFreedom: Int) -> String {
+        switch camera {
+        case "ultra-wide": return "ultrawide"
+        case "wide": return "wide"
+        default: return degreesOfFreedom == 3 ? "ultrawide" : "wide"
+        }
+    }
+
     /// Every frame, from the renderer: follows the setting, keeps the badge and the Settings numbers current, hangs the badge in front of the head.
-    func tick(now: Double, head: simd_float4x4) {
+    func tick(now: Double, head: simd_float4x4, camera: String? = nil) {
         let want = settings.trackRecording && tracker != nil
-        let wantSource = settings.degreesOfFreedom == 3 ? "ultrawide" : "wide"
+        let wantSource = Self.lens(camera: camera, degreesOfFreedom: settings.degreesOfFreedom)
         if want, recorder == nil { start(source: wantSource) }
         else if !want, recorder != nil { stop() }
         else if want, wantSource != source { stop(); start(source: wantSource) }   // the lens changed: a new file, with its own header
@@ -254,6 +266,9 @@ final class HandRecording {
 
     /// Every trace on the phone, oldest first, for sharing.
     func files() -> [URL] { TraceStore.list(in: directory).map(\.url) }
+
+    /// The newest finished recording, for "Send hand trace to developer"; nil when there is none.
+    func latestSession() -> (day: String, parts: [URL])? { TraceStore.latestSession(in: directory, writing: recorder?.currentFile) }
 
     /// Deletes the traces (not the file being written); returns how many went.
     @discardableResult

@@ -1,5 +1,16 @@
 # Changelog: AfterglowPoseSeam
 
+## 2027-01-01, recordings that help the hands (branch claude/steadier-hands)
+
+A tester sent "hand tracking recordings" that were four archives of the head tracker: two recordings of a few seconds, one of them three times, with nothing about the hands in them.
+
+- `HandRecordingArchive` and `HandRecordingManifest`: one zip of a hand recording's parts with a manifest that says what it is (the shape of the person's hands, the path of their head), names without the time of day, a fixed list of keys under test. The app's Settings > Send hand trace to developer uses it.
+- An archive's name ends in a mark made from the recording's bytes (`contentMark`), not a random one: the same recording sent again has the same name. `buildArchive` lost its `suffix`.
+- `RecordingMeta.camera` and the manifest's `camera`: "wide" or "ultra-wide". The received recordings report a focal length that fits the wide camera (1438 px on a 1920 px image, about 67 degrees) where the own tracker should open the ultra-wide, and nothing in them could settle it.
+- `TrackerRecordingRules.shortSeconds` (10 s): shorter recordings are kept and can be sent; the list says that longer helps more.
+- Not changed, and checked: the features per frame are counts only, by the promise in `capturedItems` ("not where they were"). The 2.25 s before full position in both received recordings is the display rule working: 1.25 s until the tracker's health is good, then the 1 s it must stay good (`VioDisplayGate.enterS`).
+- App: the row is "Record head tracking" (was "Record tracker session"); the details page and the review sheet say that it is not the hands.
+
 ## 2026-12-19, review repairs (branch debugshare)
 
 - Rebased onto the current main (the license files are no longer touched by the branch).

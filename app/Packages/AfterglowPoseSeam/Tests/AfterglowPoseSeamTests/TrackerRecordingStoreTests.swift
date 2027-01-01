@@ -155,9 +155,9 @@ final class TrackerRecordingStoreTests: XCTestCase {
     func testTheArchiveHoldsTheManifestTheTraceAndImagesOnlyWhenIncluded() throws {
         let plain = try record(at: t0, images: false), withImages = try record(at: t0.addingTimeInterval(60), images: true)
         let out = root.appendingPathComponent("share", isDirectory: true)
-        let zipA = try store.buildArchive(id: plain.id, note: nil, into: out, suffix: "ab12")
-        let zipB = try store.buildArchive(id: withImages.id, note: nil, into: out, suffix: "cd34")
-        XCTAssertEqual(zipA.lastPathComponent, "afterglow-recording-20270115-ab12.zip")
+        let zipA = try store.buildArchive(id: plain.id, note: nil, into: out)
+        let zipB = try store.buildArchive(id: withImages.id, note: nil, into: out.appendingPathComponent("b"))
+        XCTAssertNotNil(zipA.lastPathComponent.range(of: #"^afterglow-recording-20270115-[0-9a-f]{8}\.zip$"#, options: .regularExpression), zipA.lastPathComponent)
         let namesA = try StoredZip.entries(of: Data(contentsOf: zipA)).map(\.name)
         XCTAssertEqual(namesA, ["afterglow-recording/manifest.json", "afterglow-recording/trace.jsonl", "afterglow-recording/health.jsonl"])
         let namesB = try StoredZip.entries(of: Data(contentsOf: zipB)).map(\.name)
@@ -168,8 +168,43 @@ final class TrackerRecordingStoreTests: XCTestCase {
         XCTAssertEqual(thumb.width * thumb.height, thumb.pixels.count)
     }
 
+    /// One recording reached the developer three times under three names, with nothing to say it was the same one.
+    func testSendingOneRecordingAgainGivesTheSameNameAndTheSameBytes() throws {
+        let one = try record(at: t0, images: false)
+        let a = try store.buildArchive(id: one.id, note: nil, into: root.appendingPathComponent("a")), b = try store.buildArchive(id: one.id, note: nil, into: root.appendingPathComponent("b"))
+        XCTAssertEqual(a.lastPathComponent, b.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: a), try Data(contentsOf: b))
+        store.markShared(id: one.id, now: t0.addingTimeInterval(30))
+        XCTAssertEqual(store.list().first?.sentAt, t0.addingTimeInterval(30).timeIntervalSince1970, "what the list shows as sent")
+        XCTAssertEqual(try store.buildArchive(id: one.id, note: "again", into: root.appendingPathComponent("c")).lastPathComponent, a.lastPathComponent, "a note does not make it another recording")
+    }
+
+    func testTwoRecordingsGetTwoNames() throws {
+        let one = try record(at: t0, images: false)
+        let made = try store.create(now: t0.addingTimeInterval(60), imagesIncluded: false, deviceModel: "iPhone15,2", osVersion: "26.1", appVersion: "1.0")
+        let w = TrackerRecordingWriter(folder: made.folder, images: false, meta: made.meta)
+        w.begin(device: "iPhone15,2", camera: camera)
+        w.frame(tNs: 7_000_000_000, exposureNs: 1)
+        w.finish(reason: .user)
+        store.setActive(nil)
+        XCTAssertNotEqual(try store.buildArchive(id: one.id, note: nil, into: root.appendingPathComponent("a")).lastPathComponent,
+                          try store.buildArchive(id: made.meta.id, note: nil, into: root.appendingPathComponent("a")).lastPathComponent)
+    }
+
+    /// A received recording could not be told apart by lens: the calibration said one thing and the rule for choosing a camera another.
+    func testTheManifestNamesTheCameraAndNothingButACamera() throws {
+        for (i, (given, want)) in ([("ultra-wide", "ultra-wide"), ("wide", "wide"), ("none", nil), ("someone's phone", nil)] as [(String, String?)]).enumerated() {
+            let made = try store.create(now: t0.addingTimeInterval(Double(i)), imagesIncluded: false, deviceModel: "iPhone15,2", osVersion: "26.1", appVersion: "1.0", camera: given)
+            store.setActive(nil)
+            XCTAssertEqual(try store.manifest(for: made.meta.id, note: nil).camera, want, given)
+        }
+        // A recording made by a version that did not keep it still opens.
+        let old = Data(#"{"id":"rec-20270115-080000","createdAt":1,"durationSeconds":1,"imagesIncluded":false,"imageCount":0,"frames":1,"imuSamples":1,"stoppedBecause":"user","deviceModel":"iPhone15,2","osVersion":"26.1","appVersion":"1.0"}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(RecordingMeta.self, from: old).camera)
+    }
+
     func testAnIdThatIsNotAFolderNameBuildsNothing() throws {
-        XCTAssertThrowsError(try store.buildArchive(id: "../../x", note: nil, into: root, suffix: "a"))
+        XCTAssertThrowsError(try store.buildArchive(id: "../../x", note: nil, into: root))
         XCTAssertNil(store.folder(for: "rec-1"))
     }
 
@@ -260,7 +295,7 @@ final class TrackerRecordingStoreTests: XCTestCase {
         XCTAssertEqual(manifest.frames, 5)
         XCTAssertEqual(manifest.imuSamples, 5)
         XCTAssertEqual(manifest.stoppedBecause, "interrupted")
-        let zip = try store.buildArchive(id: made.meta.id, note: nil, into: root.appendingPathComponent("out"), suffix: "k")
+        let zip = try store.buildArchive(id: made.meta.id, note: nil, into: root.appendingPathComponent("out"))
         XCTAssertGreaterThan((try FileManager.default.attributesOfItem(atPath: zip.path)[.size] as? NSNumber)?.intValue ?? 0, 0)
     }
 

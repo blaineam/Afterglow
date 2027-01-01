@@ -61,7 +61,7 @@ zsh Tools/vio_score.sh cost [--seeds 1]                                         
 
 ## Replaying a user recording
 
-The app can make a tracker recording that a person chooses to send (Settings > Own tracker options > Record tracker session, then Recordings > Send; what it holds and the rules are in `docs/TRACKER-RECORDING.md`). It arrives as one zip. The archive is somebody's data (head motion, and room images if they opted in): treat it as private, keep it out of the repo and out of anything public, and delete it when the bug is understood.
+The app can make a tracker recording that a person chooses to send (Settings > Own tracker options > Record head tracking, then Recordings > Send; what it holds and the rules are in `docs/TRACKER-RECORDING.md`). It arrives as one zip. The archive is somebody's data (head motion, and room images if they opted in): treat it as private, keep it out of the repo and out of anything public, and delete it when the bug is understood.
 
 ```
 zsh Tools/vio_replay_recording.sh ~/Downloads/afterglow-recording-20261219-ab12.zip [--out /some/new/folder]

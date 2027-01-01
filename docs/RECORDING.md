@@ -4,7 +4,7 @@ Afterglow can record what its hand tracker sees and decides, so the owner's real
 
 ## What is recorded, and what is not
 
-For every detector result (about 20 a second): the 21 landmarks of each hand in image pixels, their confidences, which hand Vision says it is and how sure, the camera's pose and intrinsics and image size, the five scene-depth readings the solver takes per hand (the answers it was actually given), the phone's thermal state, ARKit's tracking state, the arrival delay, and what the solver made of it (the fused hands, pinch flags). Plus your pinch labels.
+For every detector result (about 20 a second): the 21 landmarks of each hand in image pixels, their confidences, which hand Vision says it is and how sure, the camera's pose and intrinsics and image size, the five scene-depth readings the solver takes per hand (the answers it was actually given), the phone's thermal state, ARKit's tracking state, the arrival delay, the time the hands were last drawn for, and what the solver made of it (the fused hands, pinch flags). Plus your pinch labels.
 
 **Never recorded: any image, depth map, audio, location, name or account.** The recorder's code takes only landmarks and numbers (it has no pixel-buffer or image parameter), the file format has no field for them, and a test checks a recording holds nothing but numbers and short tags. Nothing is uploaded: the app has no network code for this, and files leave the phone only when you copy or share them yourself. `Info.plist` and `PrivacyInfo.xcprivacy` are unchanged for the same reason (no new permission, no new data collected; the volume-button label needs none).
 
@@ -85,7 +85,7 @@ After each recording, glance at Settings > Saved traces to see it landed.
 
 ## Where the files are, and how much
 
-`Documents/HandTraces/handtrace-<yyyyMMdd-HHmmss>-<phone>-<lens>-pNN.jsonl`, one file per session part: for example `handtrace-20261216-101500-iPhone18-2-wide-p01.jsonl`. The phone is its model identifier, the lens is `wide` or `ultrawide`, and `pNN` counts parts: a file is closed and a new part opened after 24 MB or 15 minutes, and each part is a whole trace with its own header. A second session that starts in the same second as the first takes the next free part number: it never replaces a file.
+`Documents/HandTraces/handtrace-<yyyyMMdd-HHmmss>-<phone>-<lens>-pNN.jsonl`, one file per session part: for example `handtrace-20261216-101500-iPhone18-2-wide-p01.jsonl`. The phone is its model identifier, the lens is `wide` or `ultrawide` (the one the camera really has open, also with the own tracker on), and `pNN` counts parts: a file is closed and a new part opened after 24 MB or 15 minutes, and each part is a whole trace with its own header. A second session that starts in the same second as the first takes the next free part number: it never replaces a file.
 
 **Size** (measured on the recorder's own output, with depth and the fused hands): about **55 KB a minute for each result per second with one hand, and 100 KB with two** (1.05 MB a minute with one hand and 1.95 MB with two at 20 Hz; 30 Hz is about 1.6 and 3 MB). Thirty minutes of two hands at 20 Hz is about 60 MB; the programme above is well inside the cap.
 
@@ -98,6 +98,7 @@ The recorder never blocks the camera or the render loop: rounding and encoding a
 Any of these; nothing is sent anywhere by the app itself.
 
 - **Files app:** On My iPhone > Afterglow > HandTraces (the app shares its Documents folder, as for `session.log`). Copy or AirDrop from there.
+- **Settings > Send hand trace to developer** (for anyone who wants to help): the newest finished recording, all its parts, as **one zip** in a mail to the developer that you still have to send yourself (the share sheet if the phone has no mail set up or the zip is over 20 MB). First a sheet says plainly that it holds the shape and movement of your hands and the path your head took; you can add a note, or cancel. The zip has a `manifest.json` listing what is inside, and the files are renamed so that the time of day is not in it. Switch the recording off first: while it runs the row says "Stop the recording first". Sending the same recording twice gives the same file name.
 - **Settings > Share traces:** the system share sheet for all the traces (AirDrop, Files, Mail). **It shows on the phone's screen, not in the viewer**: the row tells you so for a moment ("Sheet is on the phone screen", or "No traces yet"), so take the phone out of the viewer first.
 - **Mac:** Finder > the phone > Files > Afterglow, drag the HandTraces folder out. Or Xcode > Window > Devices and Simulators > Afterglow > Download Container.
 

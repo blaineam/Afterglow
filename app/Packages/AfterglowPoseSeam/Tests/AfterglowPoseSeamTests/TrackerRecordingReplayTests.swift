@@ -54,7 +54,7 @@ final class TrackerRecordingReplayTests: XCTestCase {
         }
         w.finish(reason: .user)
         store.setActive(nil)
-        let archive = try store.buildArchive(id: made.meta.id, note: nil, into: root.appendingPathComponent("share", isDirectory: true), suffix: "test")
+        let archive = try store.buildArchive(id: made.meta.id, note: nil, into: root.appendingPathComponent("share", isDirectory: true))
         // For Tools/vio_replay_recording.sh by hand: keep a copy of the archive when asked.
         if let keep = ProcessInfo.processInfo.environment["AFTERGLOW_KEEP_RECORDING_ARCHIVE"] {
             let dest = URL(fileURLWithPath: keep).appendingPathComponent(images ? "with-images.zip" : "no-images.zip")

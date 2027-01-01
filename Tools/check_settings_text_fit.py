@@ -111,7 +111,7 @@ def main():
         if total > PAGE_HEIGHT - 20:
             problems.append(f"{lang}: tracker page needs {total:.0f} px of {PAGE_HEIGHT:.0f}")
         # Row labels with their values must fit one line at full size.
-        rows = [("Show tracker status", "Off"), ("Record tracker session", "Off"), ("Tap again to confirm", "Off"),
+        rows = [("Show tracker status", "Off"), ("Record head tracking", "Off"), ("Tap again to confirm", "Off"),
                 ("Include camera images", "Off"), ("What is recorded", "›"), ("Recordings", "9 · 512 MB"), ("Next", "1/2")]
         for label, value in rows:
             w = em(tr(label, lang)) + em(tr(value, lang) if value in catalog else value) + (0.4 if value else 0)
@@ -119,8 +119,12 @@ def main():
                 # Rows (a name and a value on one line) may scale down a little in a long translation, as
                 # every row in the app does; the notes above never do. Reported, not failed.
                 warnings.append(f"{lang}: row {label!r} needs {w:.1f} em of {ROW_CAPACITY_EM:.1f}: it will scale to {ROW_CAPACITY_EM / w * 60:.0f} px")
+        for label in ["Send hand trace to developer", "Own tracker options", "Saved traces"]:
+            if em(tr(label, lang)) > ROW_CAPACITY_EM:
+                warnings.append(f"{lang}: row {label!r} needs {em(tr(label, lang)):.1f} em of {ROW_CAPACITY_EM:.1f}")
         # Details: every note fits a page alone, and the pages are few.
         details = [
+            "This records head tracking, not hands. For hands, use Record hand traces in Settings.",
             "Records: motion sensor data, when each camera frame arrived, the tracker's health and how many features it followed, your phone model, iOS and app version.",
             "Optional and separate: small grayscale camera images. They can show your room and people.",
             "Never recorded: your name, accounts, serial numbers, location, Wi-Fi or network details, audio or colour.",
@@ -141,7 +145,8 @@ def main():
         if pages > 3:
             problems.append(f"{lang}: details need {pages} pages")
         # A recording's one-line caption must fit the note width in few lines.
-        for k in ["Recording now. It can be sent when it ends.", "Ended early. What was saved can still be sent.", "Includes camera images"]:
+        for k in ["Recording now. It can be sent when it ends.", "Ended early. What was saved can still be sent.", "Includes camera images",
+                  "Very short. 10 seconds or more helps most."]:
             if lines(tr(k, lang)) > 3:
                 problems.append(f"{lang}: {k!r} needs more than 3 lines")
     for w in warnings:

@@ -99,6 +99,29 @@ final class PoseSourceSettingsTests: XCTestCase {
         XCTAssertEqual(window.page, .main, "the page closes with the own tracker")
     }
 
+    /// One recording reached the developer three times: a sent one says so, and a very short one says that longer helps.
+    func testTheRecordingsListSaysWhatWasSentAndWhatIsVeryShort() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("list-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = TrackerRecordingStore(root: root, availableBytes: { 1 << 40 })
+        let made = try store.create(now: Date(), imagesIncluded: false, deviceModel: "iPhone15,2", osVersion: "26.1", appVersion: "1.0")
+        var meta = made.meta
+        meta.durationSeconds = 2.7
+        meta.stoppedBecause = TrackerRecordingRules.StopReason.user.rawValue
+        try store.write(meta)
+        store.setActive(nil)
+        let window = SettingsWindow(device: try XCTUnwrap(MTLCreateSystemDefaultDevice()), settings: Settings(launchOptions: ["ownTracker": "1"], persist: false))
+        window.store = store
+        window.press("nav:recordings")
+        func row(_ id: String) throws -> ScenePanel.Button { try XCTUnwrap(window.panel.buttons.first { $0.id == "\(id):\(meta.id)" }, id) }
+        XCTAssertEqual(try row("rec:what").label, String(localized: "Very short. 10 seconds or more helps most."))
+        XCTAssertEqual(try row("rec:dev").value, "")
+        store.markShared(id: meta.id, now: Date())
+        window.refreshRecordings(synchronously: true)
+        window.layout()
+        XCTAssertEqual(try row("rec:dev").value, String(localized: "Sent"))
+    }
+
     /// A scripted motion source drives the predictor: the attitude it reports and the taps it
     /// reads come from the injected readings, with no CoreMotion.
     func testPredictorRunsOnAnInjectedMotionSource() throws {

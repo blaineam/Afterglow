@@ -81,6 +81,13 @@ final class TrackerRecordingRulesTests: XCTestCase {
         }
     }
 
+    func testAShortRecordingIsAllowedAndSaidToBeShort() {
+        XCTAssertTrue(R.isShort(seconds: 2.7))
+        XCTAssertTrue(R.isShort(seconds: 9.9))
+        XCTAssertFalse(R.isShort(seconds: 10))
+        XCTAssertLessThan(R.shortSeconds, R.maxSecondsWithImages)
+    }
+
     func testDeveloperAddressIsConfiguredAndThePlainShareSheetIsTheFallbackWithoutOne() {
         XCTAssertEqual(DeveloperContact.address, "apps@wemiller.com", "the one place the address is set")
         XCTAssertNotNil(DeveloperContact.resolved(), "the configured address has the shape of one")

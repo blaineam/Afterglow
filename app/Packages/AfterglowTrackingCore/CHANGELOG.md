@@ -28,6 +28,8 @@ evidence until recorded phone traces agree.
   steps, and a jump onto the hand read as no lag; `trailMs` has neither fault and is gated now. Same caveat as always: this is the
   simulator ("optimistic detector v0"), nothing here ran on a phone, and dropouts are the detector's, which no solver change moves.
 
+- **`TraceStore.latestSession`:** the newest finished recording's parts, in order, for the app's "Send hand trace to developer".
+
 - **`ImageCadence`: the detector gets the images a second it is asked for.** "Not before the last one plus 50 ms" asked three 60 Hz
   images to take at least 50 ms, which hangs on a hair: a recording a tester sent has an image every 16.673 ms (the third at 50.019 ms,
   taken), and a camera 0.06 % quicker than 60 would have had its third refused and given 15 a second instead of 20. It also gave 20 for 25, and

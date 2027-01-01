@@ -53,6 +53,19 @@ public enum TraceStore {
 
     public static func totalBytes(in directory: URL) -> Int64 { list(in: directory).reduce(0) { $0 + $1.bytes } }
 
+    /// The newest session in a folder that is finished (not the one `writing` names a file of) and holds something: its parts, in
+    /// order, and the day it was made ("yyyyMMdd", from its name). What "send the last recording" sends.
+    public static func latestSession(in directory: URL, writing: String? = nil) -> (day: String, parts: [URL])? {
+        let busy = writing.flatMap { parse(name: $0)?.stem }
+        var sessions: [String: [(part: Int, url: URL)]] = [:]
+        for entry in list(in: directory) where entry.bytes > 0 {
+            guard let s = parse(name: entry.name), s.stem != busy else { continue }
+            sessions[s.stem, default: []].append((s.part, entry.url))
+        }
+        guard let newest = sessions.keys.max(), let parts = sessions[newest] else { return nil }
+        return (String(newest.dropFirst(namePrefix.count).prefix(8)), parts.sorted { $0.part < $1.part }.map(\.url))
+    }
+
     /// Deletes the oldest traces, never one named in `keeping`, until the rest (those not kept) add up to at most `budget` bytes.
     /// Returns the names deleted. A file that cannot be deleted is skipped.
     @discardableResult

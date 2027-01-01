@@ -38,7 +38,7 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "afterglow.vio", qos: .userInteractive)
     private let imu = ImuCapture()
-    // The person's tracker recording (Settings > Own tracker > Record tracker session): only while
+    // The person's tracker recording (Settings > Own tracker options > Record head tracking): only while
     // their switch is on, started and stopped here on the capture queue. nil when nothing records.
     private var recorder: TrackerRecordingWriter?
     private var recordingRequested = false          // under `lock`
@@ -180,7 +180,7 @@ final class VIOController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         guard recorder == nil else { return }
         do {
             let made = try TrackerRecordingStore.app.create(now: Date(), imagesIncluded: images, deviceModel: deviceName,
-                                                            osVersion: RecordingFacts.osVersion, appVersion: RecordingFacts.appVersion)
+                                                            osVersion: RecordingFacts.osVersion, appVersion: RecordingFacts.appVersion, camera: cameraName)
             recorder = TrackerRecordingWriter(folder: made.folder, images: images, meta: made.meta, log: { log($0) })
             lock.lock(); recordingShown = (0, images); lock.unlock()
         } catch {

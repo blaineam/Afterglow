@@ -2,12 +2,14 @@
 
 Afterglow's own head tracker is experimental and off by default. If you switch it on and it misbehaves on your phone, the app can record what the tracker was fed so the developer can replay the problem on a computer. This is entirely your choice, at every step, and nothing leaves your phone unless you send it.
 
+**This records the head tracker, not your hands.** If hand tracking is what misbehaves, use Settings > Record hand traces instead (`docs/RECORDING.md`), then Settings > Send hand trace to developer. The app says so in "What is recorded" and on the sheet before sending.
+
 ## What it is
 
 Settings > Own tracker options (the row exists only while the own tracker is on):
 
 - **Show tracker status**: a small light and a word for the tracker's health. A debugging aid, off by default. It is saved.
-- **Record tracker session**: on starts a recording, off stops it. A line directly above the switch says what it saves and that nothing is sent unless you send it. It is never saved: every launch starts with it off. While it runs a small red pill with the time floats in view (it takes no space from anything). A release build does not start a recording from a launch option.
+- **Record head tracking** (called "Record tracker session" before): on starts a recording, off stops it. A line directly above the switch says what it saves and that nothing is sent unless you send it. It is never saved: every launch starts with it off. While it runs a small red pill with the time floats in view (it takes no space from anything). A release build does not start a recording from a launch option.
 - **Include camera images**: a separate, second choice, off by default and off again after every recording. Switching it on asks twice (the row says "Tap again to confirm"), every time, because the images can show your room and people. It can only be changed before a recording starts.
 - **What is recorded** (a page, in as many short pages as the language needs, with a Next row; it also states the time and size limits and the 14 days) and **Recordings** (the list).
 - When a recording ends by itself (time or size limit, the camera stopping, no free space or a failed write) the switch turns off and a note on the page says why.
@@ -18,7 +20,7 @@ Text on these pages is set at the Settings window's usual 60-pixel type floor an
 
 - Motion sensor data (gyroscope and accelerometer) with its times.
 - For every camera frame: its time and exposure, how many feature tracks the tracker held and followed, and its health, as counts and a word (not where the features were).
-- The camera's reported image size and calibration numbers, the phone's thermal level, how long the tracker took per frame.
+- Which back camera was used (wide or ultra-wide), its reported image size and calibration numbers, the phone's thermal level, how long the tracker took per frame.
 - The phone's model identifier (for example iPhone15,2), the iOS version and the app version.
 - Only if you switch on **Include camera images**: small grayscale pictures, at most 480 pixels wide, one per frame. They can show your room and the people in it. Colour is never kept.
 - The recording day (not the time of day) in the manifest, and a note only if you type one when sending.
@@ -38,7 +40,9 @@ Never recorded: your name, Apple ID or any account, the device serial number, UD
 
 Settings > Recordings > **Send** opens a sheet on the phone's screen: one picture from the recording if it has images, what is inside, and an optional note. **Continue** opens the system share sheet with ONE zip file. You choose where it goes (Mail, AirDrop, Files, anything else) or you cancel. The zip holds `manifest.json` (open it to see exactly what is inside), `trace.jsonl`, `health.jsonl` and, only if you included them, `trace-cam0/` with the pictures.
 
-The app makes no network connection for any of this: no upload, no analytics, no server address, nothing automatic. `app/Packages/AfterglowPoseSeam/Sources/AfterglowPoseSeam/DeveloperContact.swift` holds the one place a developer mail address can be set; it is set to the developer's mailbox, and a **Send to developer** row prefills a mail to it, which you still have to send yourself. You can also use the plain share sheet to send it anywhere else.
+The app makes no network connection for any of this: no upload, no analytics, no server address, nothing automatic. `app/Packages/AfterglowPoseSeam/Sources/AfterglowPoseSeam/DeveloperContact.swift` holds the one place a developer mail address can be set; it is set to the developer's mailbox, and a **Send to developer** row prefills a mail to it, which you still have to send yourself. You can also use the plain share sheet to send it anywhere else. Once sent, the row says **Sent**. The zip's name ends in a mark made from the recording's own data, so the same recording sent again has the same name.
+
+A recording of any length can be sent. Under 10 seconds the list says it is very short: the tracker needs about a second of steady health before it gives a full position, so a few seconds show little else.
 
 `PrivacyInfo.xcprivacy` is unchanged: the app collects nothing; a file only leaves the phone when you hand it to the share sheet.
 

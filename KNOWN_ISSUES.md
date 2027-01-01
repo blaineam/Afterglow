@@ -29,6 +29,14 @@
   and the flat, at-infinity passthrough shows there, so an object's outline can shimmer. The
   depth map is 256 × 192, so thin things (chair legs, fingers) may float on their background.
 
+- **Hands drawn in small jumps (2027-01-01, fixed in the solver, not yet tried on a phone).** Twenty times
+  a second the detector's result moved the drawn hand in one frame, by up to a couple of centimetres on a
+  moving hand. Results are now eased in over about 60 ms and the palm and the hand's shape are filtered
+  apart; the numbers, all from the simulator, are in `app/Packages/AfterglowTrackingCore/CHANGELOG.md`.
+  To look at on a phone: a slow and a fast sweep, a wave as fast as you can (it is placed about 7 % less
+  well there), a hand held still, and the same in a WebXR page, where `afterglow-webxr.js` smooths the
+  hands a second time and may now lag more than it needs to. Dropouts come from Vision and are unchanged.
+
 - **The browser's two crosshairs disagree.** The gaze reticle (the ring the app draws at the
   centre of each eye) and the page's own crosshair (the dot the helper script draws where the
   app says the gaze is) sit a little apart on the window, the page's higher, and a tap lands

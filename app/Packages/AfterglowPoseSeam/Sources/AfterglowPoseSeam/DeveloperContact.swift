@@ -13,6 +13,10 @@ public enum DeveloperContact {
     public static let subject = "Afterglow tracker recording"
     public static let body = "This is a tracker recording I chose to send. The archive holds a manifest.json that lists exactly what is inside."
 
+    /// The same for a hand recording.
+    public static let handSubject = "Afterglow hand recording"
+    public static let handBody = "This is a hand recording I chose to send. The archive holds a manifest.json that lists exactly what is inside."
+
     /// The address when it is set and has the shape of one (one "@", text either side, no spaces).
     public static func resolved(_ candidate: String? = address) -> String? {
         guard let c = candidate?.trimmingCharacters(in: .whitespaces), !c.isEmpty, !c.contains(" "),

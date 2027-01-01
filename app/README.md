@@ -45,7 +45,8 @@ app is no longer in the tree, only in git history.
   phone has LiDAR, ARKit's scene depth at the palm places the hand where the sensor saw it and
   teaches the palm size for when there is no depth. The joints are smoothed with One Euro filters
   (the Unity app's settings), held for 0.6 s through a missed image, and moved on by the palm's
-  speed for the time since their image.
+  speed for the time since their image; a new result's correction is eased in over about 60 ms, so the
+  hands do not step each time one arrives.
 - **Pinch**: the thumb and index tips within 2 cm for 0.1 s (about three results), open again past 4.5 cm for
   0.1 s, the distance being the tips' distance in the image over the knuckle line's width (so a hand turned
   to the side or of another size keeps its ratio; with LiDAR the 3D distance must agree too), never started with a tip at the image's edge, and held as it is while a tip is hidden
@@ -455,7 +456,8 @@ it reaches the camera's edge.
   head prediction as rows with − and +; passthrough, hands, 6DoF/3DoF, surfaces, occlusion and
   the passcode as toggles. Hand-trace recording (see [docs/RECORDING.md](../docs/RECORDING.md)):
   **Record hand traces** (a toggle, off at each launch), **Saved traces** (how many files and
-  how big), **Share traces** (the share sheet, which shows on the phone's screen: the row says so)
+  how big), **Share traces** (the share sheet, which shows on the phone's screen: the row says so),
+  **Send hand trace to developer** (the newest finished one as one zip, in a mail the person sends)
   and **Delete traces** (press twice within 3 seconds; it spares the file being written).
 - **Lock** (`Home/AppLock.swift`): a six-digit passcode kept as `salt$hash` in the Keychain (the
   Unity app's format); asked for at launch, after a minute in the background, and when the

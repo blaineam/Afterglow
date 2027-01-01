@@ -78,7 +78,7 @@ public final class TrackerRecordingStore: @unchecked Sendable {
 
     /// Makes room (deleting expired recordings, then the oldest until the folder with one more
     /// recording stays under the cap) and creates the new recording's folder. Returns its id.
-    public func create(now: Date, imagesIncluded: Bool, deviceModel: String, osVersion: String, appVersion: String) throws -> (meta: RecordingMeta, folder: URL) {
+    public func create(now: Date, imagesIncluded: Bool, deviceModel: String, osVersion: String, appVersion: String, camera: String? = nil) throws -> (meta: RecordingMeta, folder: URL) {
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         Self.excludeFromBackup(root)
         Self.protect(root)
@@ -95,7 +95,7 @@ public final class TrackerRecordingStore: @unchecked Sendable {
         let folder = root.appendingPathComponent(id, isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let meta = RecordingMeta(id: id, createdAt: now.timeIntervalSince1970, imagesIncluded: imagesIncluded,
-                                 deviceModel: deviceModel, osVersion: osVersion, appVersion: appVersion)
+                                 deviceModel: deviceModel, osVersion: osVersion, appVersion: appVersion, camera: camera)
         Self.protect(folder)
         try write(meta)
         setActive(id)
@@ -247,14 +247,15 @@ public final class TrackerRecordingStore: @unchecked Sendable {
     }
 
     /// Builds the zip a person shares into `directory` (a fresh temporary folder the app owns) and
-    /// returns its URL. `suffix` makes the name unique without carrying anything personal.
-    public func buildArchive(id: String, note: String?, into directory: URL, suffix: String) throws -> URL {
+    /// returns its URL. The name ends in a mark made from the recording's own data, so sending one recording again gives the
+    /// same name (the person who gets it sees that it is the same one) and it carries nothing personal.
+    public func buildArchive(id: String, note: String?, into directory: URL) throws -> URL {
         guard let f = folder(for: id) else { throw StoredZip.Failure(message: "no such recording") }
         let manifest = try manifest(for: id, note: note)
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let day = manifest.recordedOn.replacingOccurrences(of: "-", with: "")
-        let safe = suffix.filter { $0.isLetter || $0.isNumber }.prefix(8)
-        let url = directory.appendingPathComponent("afterglow-recording-\(day)-\(safe).zip")
+        let mark = try Self.contentMark(of: [f.appendingPathComponent(TrackerRecordingWriter.traceName)])
+        let url = directory.appendingPathComponent("afterglow-recording-\(day)-\(mark).zip")
         try? fm.removeItem(at: url)
         let top = "afterglow-recording"
         let zip = try StoredZip.Writer(url: url)
@@ -267,6 +268,14 @@ public final class TrackerRecordingStore: @unchecked Sendable {
         }
         try zip.finish()
         return url
+    }
+
+    /// Eight hex digits from the files' bytes: the same recording always has the same ones. Not made from the recording's id,
+    /// which holds the time of day and could be guessed back from them.
+    static func contentMark(of files: [URL]) throws -> String {
+        var crc: UInt32 = 0
+        for file in files { crc = StoredZip.crc32(try Data(contentsOf: file, options: .mappedIfSafe), from: crc) }
+        return String(format: "%08x", crc)
     }
 
     /// One grayscale picture from the middle of the recording, for the person to look at before

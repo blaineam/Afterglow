@@ -1,6 +1,6 @@
 # Hand tracking reliability, and the ultra-wide pose lane
 
-Status: plan, 2026-12-16. Project stays open source (AGPL-3.0-or-later) and free. No monetisation design here.
+Status: plan, 2026-12-16; M1 and M2 are in the core package. 2027-01-01: results are eased in and palm and shape filtered apart (the speed fix M2 had to leave out; see the package's CHANGELOG), and a person can send the developer a hand recording. Still missing: real recordings to check the simulator against (M1b). Project stays open source (AGPL-3.0-or-later) and free. No monetisation design here.
 
 ## 1. Goal
 

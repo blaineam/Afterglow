@@ -92,7 +92,7 @@ final class Settings: ObservableObject {
     /// The tracker's health pill is a debugging aid: hidden unless this is on (saved, off by
     /// default), and its row exists only while the own tracker is on. The rule is the seam's.
     @Published var showTrackerStatus: Bool { didSet { if !loading && persists { TrackerStatusSetting.write(showTrackerStatus, defaults: .standard) } } }
-    /// The opt-in tracker recording (Settings > Own tracker > Record tracker session): on starts
+    /// The opt-in tracker recording (Settings > Own tracker options > Record head tracking): on starts
     /// one, off stops it. NEVER saved: every launch starts with it off, so a recording only ever
     /// starts by the person turning it on. (A developer build may start it from the launch option
     /// `vioTrace 1`; a release build ignores the option, see TrackerRecordingRules.initialSwitch.)

@@ -23,6 +23,8 @@ final class SettingsWindow {
     var recording: HandRecording?
     /// Shares the traces and says what happened (the share sheet shows on the phone's screen, not in the viewer).
     var onShareTraces: (() -> TraceShareOutcome)?
+    /// Sends the newest finished trace to the developer (review sheet, then a mail the person sends) and says what happened.
+    var onSendTrace: (() -> TraceShareOutcome)?
     /// Seconds, for the arming timeout and the note; tests give their own.
     var now: () -> Double = { CACurrentMediaTime() }
     /// Delete takes two presses within `confirmWindow`: the first asks, the next does it; any other press, or the time running out, cancels.
@@ -32,6 +34,9 @@ final class SettingsWindow {
     /// What the Share row says for a moment after it was pressed (the sheet is on the phone's screen, which the viewer hides).
     private var shareNote: String?
     private var shareNoteAt = 0.0
+    /// The same for the row that sends the newest trace.
+    private var sendNote: String?
+    private var sendNoteAt = 0.0
     static let noteSeconds = 3.0
 
     /// The panel's size in pixels: the rows below are laid out in these units (they were fractions of 1100 before the recording rows).
@@ -80,6 +85,8 @@ final class SettingsWindow {
     func sendFailed() {
         recordingNote = String(localized: "Could not prepare the archive")
         recordingNoteAt = now()
+        sendNote = recordingNote
+        sendNoteAt = recordingNoteAt
         layout()
     }
 
@@ -102,6 +109,7 @@ final class SettingsWindow {
         // a window closed meanwhile is covered by the time check in `press`).
         if confirmingDelete, now() - armedAt > Self.confirmWindow { confirmingDelete = false }
         if shareNote != nil, now() - shareNoteAt > Self.noteSeconds { shareNote = nil }
+        if sendNote != nil, now() - sendNoteAt > Self.noteSeconds { sendNote = nil }
         var m: [ScenePanel.Button] = []
         let rows: [(String, String, String, String)] = [
             ("renderScale", String(localized: "Render scale"), "\(settings.renderScalePercent)%", "sparkles.tv"),
@@ -156,12 +164,16 @@ final class SettingsWindow {
         m.append(.init(id: "traces:delete", rect: CGRect(x: 0.03 + 0.485, y: y(660 + 7 * 104.5), width: 0.465, height: y(96.8)),
                        label: confirmingDelete ? String(localized: "Tap again to delete") : String(localized: "Delete traces"), wide: true, icon: "trash",
                        style: .row, accent: confirmingDelete))
+        if DeveloperContact.resolved() != nil {
+            m.append(.init(id: "traces:dev", rect: CGRect(x: 0.03, y: y(660 + 8 * 104.5), width: 0.95, height: y(96.8)),
+                           label: sendNote ?? String(localized: "Send hand trace to developer"), wide: true, icon: "envelope", style: .row, accent: sendNote != nil))
+        }
         // The own tracker's page (its status pill and the opt-in recording), only while it is on.
         if settings.ownTracker {
-            m.append(.init(id: "nav:tracker", rect: CGRect(x: 0.03, y: y(660 + 8 * 104.5), width: 0.95, height: y(96.8)),
+            m.append(.init(id: "nav:tracker", rect: CGRect(x: 0.03, y: y(660 + 9 * 104.5), width: 0.95, height: y(96.8)),
                            label: String(localized: "Own tracker options"), wide: true, icon: "scope", style: .row, value: "›"))
         }
-        panel.set(buttons: m, version: "settings|\(rows.map { $0.2 }.joined())|\(toggles.map { "\($0.2)" }.joined())|\(settings.ownTracker)|\(allows(.ultraWideTracking))\(allows(.passcodeLock))|\(saved)|\(confirmingDelete)|\(shareNote ?? "")")
+        panel.set(buttons: m, version: "settings|\(rows.map { $0.2 }.joined())|\(toggles.map { "\($0.2)" }.joined())|\(settings.ownTracker)|\(allows(.ultraWideTracking))\(allows(.passcodeLock))|\(saved)|\(confirmingDelete)|\(shareNote ?? "")|\(sendNote ?? "")")
     }
 
     // MARK: Own tracker page
@@ -207,7 +219,7 @@ final class SettingsWindow {
         // 2. The recording (on starts one, off stops it; never saved, off at every launch). What it
         // does is said directly above the switch, so it is read before the first recording.
         addNote("note:record", String(localized: "Saves motion data, tracker health and phone model, on this phone only. Nothing is sent unless you send it."))
-        m.append(row("toggle:record", String(localized: "Record tracker session"), onOff(recording), top: top, icon: "record.circle", accent: recording))
+        m.append(row("toggle:record", String(localized: "Record head tracking"), onOff(recording), top: top, icon: "record.circle", accent: recording))
         top += 104
         if !recording, let reason = settings.recordingStopReason.flatMap(TrackerRecordingRules.StopReason.init(rawValue:)) {
             addNote("note:stopped", Self.stopNote(reason))
@@ -242,6 +254,7 @@ final class SettingsWindow {
     static func detailTexts() -> [String] {
         let minutes = Int(TrackerRecordingRules.maxSecondsWithoutImages / 60), imageMinutes = Int(TrackerRecordingRules.maxSecondsWithImages / 60)
         return [
+            RecordingReviewController.headOnly,
             String(localized: "Records: motion sensor data, when each camera frame arrived, the tracker's health and how many features it followed, your phone model, iOS and app version."),
             String(localized: "Optional and separate: small grayscale camera images. They can show your room and people."),
             String(localized: "Never recorded: your name, accounts, serial numbers, location, Wi-Fi or network details, audio or colour."),
@@ -297,7 +310,7 @@ final class SettingsWindow {
         let shown = Array(recordings.prefix(developer ? 3 : Self.visibleRecordings))
         var top: CGFloat = 156
         if recordings.isEmpty {
-            let n = note("note:none", String(localized: "No recordings. Switch on Record tracker session to make one."), y: top)
+            let n = note("note:none", String(localized: "No recordings. Switch on Record head tracking to make one."), y: top)
             m.append(n.button)
             top += n.height
         }
@@ -308,7 +321,11 @@ final class SettingsWindow {
                            icon: r.imagesIncluded ? "camera.fill" : "waveform.path", style: .row, value: "\(seconds / 60):\(seconds % 60 < 10 ? "0" : "")\(seconds % 60) · \(Self.megabytes(r.bytes))"))
             let what = r.isRecording ? String(localized: "Recording now. It can be sent when it ends.")
                 : r.incomplete ? String(localized: "Ended early. What was saved can still be sent.")
-                : r.imagesIncluded ? String(localized: "Includes camera images") : String(localized: "No camera images")
+                : r.imagesIncluded ? String(localized: "Includes camera images")
+                : TrackerRecordingRules.isShort(seconds: r.durationSeconds) ? String(localized: "Very short. 10 seconds or more helps most.")
+                : String(localized: "No camera images")
+            // A recording that was sent says so on the row that sends it: one reached the developer three times.
+            let sent = r.sentAt == nil ? "" : String(localized: "Sent")
             let n = note("rec:what:\(r.id)", what, y: top + 100, accent: r.imagesIncluded || r.isRecording)
             m.append(n.button)
             let actionTop = top + 100 + n.height
@@ -319,13 +336,14 @@ final class SettingsWindow {
             }
             let deleting = confirmingRecording == r.id
             m.append(.init(id: "rec:send:\(r.id)", rect: CGRect(x: 0.03, y: Self.y(actionTop), width: 0.465, height: Self.y(96.8)),
-                           label: recordingNote ?? String(localized: "Send"), wide: true, icon: "square.and.arrow.up", style: .row, accent: recordingNote != nil))
+                           label: recordingNote ?? String(localized: "Send"), wide: true, icon: "square.and.arrow.up", style: .row,
+                           value: developer || recordingNote != nil ? "" : sent, accent: recordingNote != nil))
             m.append(.init(id: "rec:delete:\(r.id)", rect: CGRect(x: 0.515, y: Self.y(actionTop), width: 0.465, height: Self.y(96.8)),
                            label: deleting ? String(localized: "Tap again to delete") : String(localized: "Delete"), wide: true, icon: "trash", style: .row, accent: deleting))
             top = actionTop + 110
             if developer {
                 m.append(.init(id: "rec:dev:\(r.id)", rect: CGRect(x: 0.03, y: Self.y(top - 8), width: 0.95, height: Self.y(96.8)),
-                               label: String(localized: "Send to developer"), wide: true, icon: "envelope", style: .row))
+                               label: String(localized: "Send to developer"), wide: true, icon: "envelope", style: .row, value: sent))
                 top += 104
             }
         }
@@ -339,7 +357,7 @@ final class SettingsWindow {
                            label: confirmingAll ? String(localized: "Tap again to delete all") : String(localized: "Delete all"), wide: true, icon: "trash", style: .row, accent: confirmingAll))
         }
         if now() - recordingsAt > 5 { refreshRecordings() }
-        panel.set(buttons: m, version: "recordings|\(recordings.map { "\($0.id)\($0.bytes)\($0.isRecording)" }.joined())|\(confirmingRecording ?? "")|\(confirmingAll)|\(recordingNote ?? "")|\(developer)")
+        panel.set(buttons: m, version: "recordings|\(recordings.map { "\($0.id)\($0.bytes)\($0.isRecording)\($0.sentAt ?? 0)" }.joined())|\(confirmingRecording ?? "")|\(confirmingAll)|\(recordingNote ?? "")|\(developer)")
     }
 
     func press(_ id: String) {
@@ -374,9 +392,20 @@ final class SettingsWindow {
             switch onShareTraces?() {
             case .presented: shareNote = String(localized: "Sheet is on the phone screen")
             case .nothingToShare: shareNote = String(localized: "No traces yet")
+            case .busy: shareNote = String(localized: "Finish the open send first")
             case .unavailable, nil: shareNote = String(localized: "Share is not available here")
             }
             shareNoteAt = now()
+        case "traces:dev":
+            // With the switch still on, the newest trace is the one being written, and an older one is not what was meant.
+            if settings.trackRecording { sendNote = String(localized: "Stop the recording first"); sendNoteAt = now(); break }
+            switch onSendTrace?() {
+            case .presented: sendNote = String(localized: "Sheet is on the phone screen")
+            case .nothingToShare: sendNote = String(localized: "No traces yet")
+            case .busy: sendNote = String(localized: "Finish the open send first")
+            case .unavailable, nil: sendNote = String(localized: "Share is not available here")
+            }
+            sendNoteAt = now()
         case "traces:delete":
             if confirmingDelete, now() - armedAt <= Self.confirmWindow {
                 recording?.deleteTraces()

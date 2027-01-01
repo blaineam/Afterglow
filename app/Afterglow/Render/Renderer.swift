@@ -288,6 +288,7 @@ final class Renderer {
         settingsWindow.onRemovePasscode = { [weak self] in self?.lock?.removePasscode() }
         settingsWindow.recording = handRecording
         settingsWindow.onShareTraces = { [weak self] in self?.shareTraces() ?? .unavailable }
+        settingsWindow.onSendTrace = { [weak self] in self?.sendLatestTrace() ?? .unavailable }
         settingsWindow.onSendRecording = { [weak self] id, toDeveloper in
             guard let self, let root = self.uiWindow?.rootViewController else { return .unavailable }
             return self.recordingSender.send(id: id, toDeveloper: toDeveloper, from: root)
@@ -497,6 +498,18 @@ final class Renderer {
         top.present(sheet, animated: true)
         log("[TrackRec] Sharing \(files.count) trace file(s)")
         return .presented
+    }
+
+    /// Settings > Send hand trace to developer: the newest finished hand recording as one zip, after a review sheet that says what is
+    /// in it, in a mail to the developer that the person still has to send (or the share sheet when the phone has no mail set up).
+    func sendLatestTrace() -> TraceShareOutcome {
+        guard let handRecording, let root = uiWindow?.rootViewController else { return .unavailable }
+        guard let session = handRecording.latestSession() else { log("[TrackRec] Nothing to send: no finished trace yet"); return .nothingToShare }
+        switch recordingSender.sendHands(parts: session.parts, day: session.day, from: root) {
+        case .presented: return .presented
+        case .busy: return .busy
+        case .unavailable: return .unavailable
+        }
     }
 
     func closeApp() {
@@ -1485,7 +1498,7 @@ final class Renderer {
         var quadBuffer: MTLBuffer?
         if lockedNow, let t = lock?.panel.texture { toolbarQuads.append((t, 23)) }
         if let handRecording {
-            handRecording.tick(now: t2, head: headInWorld)
+            handRecording.tick(now: t2, head: headInWorld, camera: source.cameraName)
             if let t = handRecording.badgeTexture { toolbarQuads.append((t, 29)) }
         }
         if sourceKind == .vio, let vio = source as? VIOController {

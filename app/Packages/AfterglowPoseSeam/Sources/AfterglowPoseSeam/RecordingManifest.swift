@@ -16,12 +16,14 @@ public struct RecordingMeta: Codable, Equatable, Sendable {
     public var deviceModel: String
     public var osVersion: String
     public var appVersion: String
+    /// "wide" or "ultra-wide"; nil in recordings made before this was kept.
+    public var camera: String?
     /// Seconds since 1970 when the person last shared it (the share sheet completed), if ever.
     public var sentAt: Double?
 
     public init(id: String, createdAt: Double, durationSeconds: Double = 0, imagesIncluded: Bool, imageCount: Int = 0, frames: Int = 0,
                 imuSamples: Int = 0, stoppedBecause: String = TrackerRecordingRules.StopReason.interrupted.rawValue,
-                deviceModel: String, osVersion: String, appVersion: String, sentAt: Double? = nil) {
+                deviceModel: String, osVersion: String, appVersion: String, camera: String? = nil, sentAt: Double? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.durationSeconds = durationSeconds
@@ -33,6 +35,7 @@ public struct RecordingMeta: Codable, Equatable, Sendable {
         self.deviceModel = TrackerRecordingRules.sanitizedModel(deviceModel)
         self.osVersion = TrackerRecordingRules.sanitizedVersion(osVersion)
         self.appVersion = TrackerRecordingRules.sanitizedVersion(appVersion)
+        self.camera = TrackerRecordingRules.sanitizedCamera(camera)
         self.sentAt = sentAt
     }
 }
@@ -64,6 +67,8 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
     public var deviceModel: String
     public var osVersion: String
     public var appVersion: String
+    /// Which back camera the tracker used: "wide" or "ultra-wide".
+    public var camera: String?
     /// What the person typed, if they chose to; nothing else is free text.
     public var note: String?
     public var captured: [String]
@@ -76,7 +81,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
     /// Every key the manifest may ever have. A test fails if the encoded manifest has another.
     public static let allowedKeys: Set<String> = [
         "about", "format", "traceFormat", "recordedOn", "durationSeconds", "stoppedBecause", "imagesIncluded", "imageCount",
-        "imageWidth", "imageHeight", "frames", "imuSamples", "deviceModel", "osVersion", "appVersion", "note", "captured",
+        "imageWidth", "imageHeight", "frames", "imuSamples", "deviceModel", "osVersion", "appVersion", "camera", "note", "captured",
         "notIncluded", "files", "name", "bytes", "what",
     ]
 
@@ -100,6 +105,7 @@ public struct RecordingManifest: Codable, Equatable, Sendable {
         deviceModel = meta.deviceModel
         osVersion = meta.osVersion
         appVersion = meta.appVersion
+        camera = TrackerRecordingRules.sanitizedCamera(meta.camera)
         self.note = TrackerRecordingRules.sanitizedNote(note)
         captured = TrackerRecordingRules.capturedItems
         notIncluded = TrackerRecordingRules.excludedItems

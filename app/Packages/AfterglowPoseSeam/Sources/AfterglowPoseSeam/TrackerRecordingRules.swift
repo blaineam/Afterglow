@@ -46,7 +46,7 @@ public enum TrackerRecordingRules {
         "Motion sensor readings (gyroscope and accelerometer) with their times.",
         "For every camera frame: its time and exposure.",
         "For every camera frame: the tracker's health and how many feature tracks it had, as counts only (not where they were).",
-        "The camera's reported size and calibration numbers, and how hot the phone was.",
+        "Which of the phone's back cameras was used (wide or ultra-wide), its reported size and calibration numbers, and how hot the phone was.",
         "How long the tracker took per frame.",
         "The phone's model identifier (for example iPhone15,2), the iOS version and the app version.",
         "Only if you separately chose it: small grayscale copies of the camera images.",
@@ -61,6 +61,12 @@ public enum TrackerRecordingRules {
         "Audio.",
         "Anything you did not type yourself: the only free text is the optional note you may add when sending.",
     ]
+
+    /// The tracker needs a few seconds to settle before a recording shows how it follows a head, so one shorter
+    /// than this is kept and may be sent, and the list says that longer helps more.
+    public static let shortSeconds = 10.0
+
+    public static func isShort(seconds: Double) -> Bool { seconds < shortSeconds }
 
     // MARK: Decisions
 
@@ -134,6 +140,11 @@ public enum TrackerRecordingRules {
     /// host name, a custom string) can slip into a manifest through this field.
     public static func sanitizedModel(_ s: String) -> String {
         s.range(of: #"^(iPhone|iPad)\d{1,3},\d{1,2}$"#, options: .regularExpression) != nil ? s : "unknown"
+    }
+
+    /// The camera's name as the tracker gives it ("wide", "ultra-wide"), else nil.
+    public static func sanitizedCamera(_ s: String?) -> String? {
+        s.flatMap { TrackerCamera(rawValue: $0) }?.rawValue
     }
 
     /// A dotted version such as "26.1" or "1.0.4 (7)", else "unknown".

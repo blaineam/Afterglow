@@ -455,6 +455,59 @@ final class HandRecordingFlowTests: XCTestCase {
         XCTAssertEqual(try button(window, "traces:share").label, String(localized: "Share traces"))
     }
 
+    /// The row that sends the newest hand recording to the developer: it never sends an older one while another is being made.
+    func testTheSendRowSendsOnlyAFinishedTrace() throws {
+        let (recording, settings) = make(tracker: StubTracker())
+        let window = SettingsWindow(device: device, settings: settings)
+        window.recording = recording
+        var clock = 10.0
+        window.now = { clock }
+        var sends = 0
+        window.onSendTrace = { sends += 1; return recording.latestSession() == nil ? .nothingToShare : .presented }
+        window.press("traces:dev")
+        XCTAssertEqual(try button(window, "traces:dev").label, String(localized: "No traces yet"))
+        clock += 4
+        window.layout()
+        XCTAssertEqual(try button(window, "traces:dev").label, String(localized: "Send hand trace to developer"))
+        settings.trackRecording = true
+        recording.tick(now: 1, head: matrix_identity_float4x4)
+        feed(try XCTUnwrap(recording.recorder), count: 10)
+        window.press("traces:dev")
+        XCTAssertEqual(try button(window, "traces:dev").label, String(localized: "Stop the recording first"))
+        XCTAssertEqual(sends, 1, "nothing is sent while one is being made")
+        settings.trackRecording = false
+        recording.tick(now: 2, head: matrix_identity_float4x4)
+        queue.sync {}
+        XCTAssertEqual(recording.latestSession()?.parts.count, 1)
+        window.press("traces:dev")
+        XCTAssertEqual(try button(window, "traces:dev").label, String(localized: "Sheet is on the phone screen"))
+    }
+
+    func testTheSendRowAndTheOwnTrackerRowBothFitThePage() throws {
+        let settings = Settings(launchOptions: ["ownTracker": "1"], persist: false)
+        let window = SettingsWindow(device: device, settings: settings)
+        window.layout()
+        let rows = window.panel.buttons
+        XCTAssertNotNil(rows.first { $0.id == "traces:dev" })
+        XCTAssertNotNil(rows.first { $0.id == "nav:tracker" })
+        XCTAssertTrue(rows.allSatisfy { $0.rect.maxY <= 1 }, "every row is on the panel")
+        for (i, a) in rows.enumerated() { for b in rows[(i + 1)...] { XCTAssertTrue(a.rect.intersection(b.rect).isEmpty, "\(a.id) and \(b.id) overlap") } }
+    }
+
+    /// The own tracker opens the ultra-wide whatever the DoF setting says; a file that said "wide" would be scored against the wrong lens.
+    func testTheFileNamesTheLensThatIsOpen() throws {
+        XCTAssertEqual(HandRecording.lens(camera: "ultra-wide", degreesOfFreedom: 6), "ultrawide")
+        XCTAssertEqual(HandRecording.lens(camera: "wide", degreesOfFreedom: 3), "wide")
+        XCTAssertEqual(HandRecording.lens(camera: "none", degreesOfFreedom: 3), "ultrawide", "no camera yet: the setting answers")
+        XCTAssertEqual(HandRecording.lens(camera: nil, degreesOfFreedom: 6), "wide")
+        let (recording, settings) = make(options: ["dof": "6"], tracker: StubTracker())
+        settings.trackRecording = true
+        recording.tick(now: 1, head: matrix_identity_float4x4, camera: "ultra-wide")
+        feed(try XCTUnwrap(recording.recorder), count: 3)
+        recording.stop()
+        XCTAssertEqual(try headers().map(\.source), ["ultrawide"])
+    }
+
     func testTheRecordSwitchToggles() throws {
         let settings = Settings(launchOptions: [:], persist: false)
         let window = SettingsWindow(device: device, settings: settings)
