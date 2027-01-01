@@ -88,7 +88,7 @@ targets:
         AFTERGLOW_SUITE_ICLOUD: $(AFTERGLOW_SUITE_ICLOUD_$(DEVELOPMENT_TEAM))
         SWIFT_OBJC_BRIDGING_HEADER: Afterglow/Render/ShaderTypes.h
         MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "34"
+        CURRENT_PROJECT_VERSION: "35"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
   AfterglowTests:
@@ -117,6 +117,19 @@ targets:
         # Apple's own StoreKitTest headers use a deprecated name, which warnings-as-errors would refuse.
         GCC_TREAT_WARNINGS_AS_ERRORS: NO
         OTHER_SWIFT_FLAGS: "$(inherited) -Xcc -Wno-deprecated-declarations"
+  AfterglowUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: AfterglowUITests
+        excludes:
+          - "**/* 2.*"
+    dependencies:
+      - target: Afterglow
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.wemiller.afterglow.uitests
+        GENERATE_INFOPLIST_FILE: YES
   AfterglowWatch:
     type: application
     platform: watchOS
@@ -130,7 +143,7 @@ targets:
         PRODUCT_NAME: AfterglowWatch
         INFOPLIST_FILE: AfterglowWatch/Info.plist
         MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "34"
+        CURRENT_PROJECT_VERSION: "35"
         SWIFT_VERSION: "6.0"
         TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: YES
@@ -145,9 +158,11 @@ schemes:
       targets:
         Afterglow: all
         AfterglowTests: [test]
+        AfterglowUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
         - AfterglowTests
+        - AfterglowUITests

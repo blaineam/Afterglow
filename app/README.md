@@ -408,8 +408,8 @@ viewer, as the Unity app had: one eye at the camera, a symmetric frustum the scr
 58 degrees tall (the wide camera's, so passthrough is life-size), no lens warp, drawn full
 screen through the blit pipeline. The head is still tracked, so the phone is a window moved
 around the room. A tap selects what it lands on (the tap's pixel becomes the pointer ray for
-that frame), a double tap brings up the system keyboard (the view is a `UIKeyInput`; text goes
-where dictation goes, Return is Go), a drag scrolls the page or swipes between pictures in the
+that frame), typing is on the scene's own keyboard (the system one is never shown; a Bluetooth
+keyboard types while the scene's is up), a drag scrolls the page or swipes between pictures in the
 viewer, and a three-second press ends a WebXR session. The cog in the top-right corner drops down
 Passthrough, 3DoF and Phone view as checked items. A single tap selects what the cursor at the screen's centre is on (the phone is
 aimed like a torch; `tapAtPoint 1` selects where the tap lands instead).

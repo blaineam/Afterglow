@@ -23,6 +23,7 @@
 		15ABF46890760A0AF897089C /* AfterglowWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C733774A6D18BA201F8F99F1 /* AfterglowWatchApp.swift */; };
 		167E35647A5D2224DC7C73C3 /* PlusStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9E8036E1A396789654BCB0 /* PlusStoreTests.swift */; };
 		16D3E9D0732259261E2D92C5 /* PosePredictor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9966FF18394C15E0D6C282F /* PosePredictor.swift */; };
+		1B11DEA705CEFF97884627F6 /* KeyboardUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F44CF1C55AD8EBE3F159EB53 /* KeyboardUITests.swift */; };
 		1C7E6B56FEE2873026D56C48 /* RhythmGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F6B9BCCCC55995285EE0920 /* RhythmGame.swift */; };
 		1D902A725EF3300FF36A28A2 /* beach-bungalows-sunset.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B3A196F31F5FF25325F5EEF5 /* beach-bungalows-sunset.jpg */; };
 		20BF2639851F97EBCC15164D /* PlusWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7467F96C5D6D9968F85A0425 /* PlusWindow.swift */; };
@@ -35,6 +36,7 @@
 		3720F035D5F83000098B192C /* baroque-church.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C24522852A68EEFCA5D68816 /* baroque-church.jpg */; };
 		394A0218C3895C0013CC40EC /* WatchReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B577727CAF3A49AE4D41D83 /* WatchReceiver.swift */; };
 		3A9F4891C6C4D686BE8F5017 /* country-kitchen.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 8F16A4AEA3051438B872ACAF /* country-kitchen.jpg */; };
+		3AA2B6C977E4C3BCAA682E8B /* SceneKeyboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8DAE90FB8576574BD5AB45C /* SceneKeyboardTests.swift */; };
 		3B611AB1D9B01C012F739B97 /* WebBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C758612B9495CD314D59EF61 /* WebBridge.swift */; };
 		3B6654D555D99C41596E76C7 /* ExperienceCatalogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE5A4D395B9EB6B20D030149 /* ExperienceCatalogStore.swift */; };
 		3C5D52A1580439FA628A5336 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1558F78E920E5997115FF985 /* ContentView.swift */; };
@@ -156,6 +158,13 @@
 			remoteGlobalIDString = A0902AD11CA646B49C201ADC;
 			remoteInfo = Afterglow;
 		};
+		6C5E6043038ED35C78FD090C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B2DB3C43A750CB236E73B8A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A0902AD11CA646B49C201ADC;
+			remoteInfo = Afterglow;
+		};
 		CA130574CECADDA2954F71BF /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 4B2DB3C43A750CB236E73B8A /* Project object */;
@@ -243,6 +252,7 @@
 		6DB0F8C26E7004832B7038F0 /* mountain-lake-dawn.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "mountain-lake-dawn.jpg"; sourceTree = "<group>"; };
 		6E8B1F5F8C5D77706D7F04B9 /* AfterglowPlus */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AfterglowPlus; path = Packages/AfterglowPlus; sourceTree = SOURCE_ROOT; };
 		7291847587017DB8C7F755D6 /* PlusCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlusCapture.swift; sourceTree = "<group>"; };
+		737A9D8E96B8969BFEC269C3 /* AfterglowUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AfterglowUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7467F96C5D6D9968F85A0425 /* PlusWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlusWindow.swift; sourceTree = "<group>"; };
 		7854AEB3ED92FB2970560611 /* HandOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandOverlay.swift; sourceTree = "<group>"; };
 		78CB3840B546321CC750220F /* stone-village-street.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "stone-village-street.jpg"; sourceTree = "<group>"; };
@@ -277,6 +287,7 @@
 		B6AC401557A336764D2FF405 /* pink-beach-town.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "pink-beach-town.jpg"; sourceTree = "<group>"; };
 		B81BBB54C49B3845F94E2832 /* Toolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Toolbar.swift; sourceTree = "<group>"; };
 		B8B3564A698DE6CBC60A74CF /* VideoPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPlayer.swift; sourceTree = "<group>"; };
+		B8DAE90FB8576574BD5AB45C /* SceneKeyboardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneKeyboardTests.swift; sourceTree = "<group>"; };
 		BA39D35C6F2C71D52E01C46D /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		BB1258CEE15BE1B0F0A68046 /* ViewerParams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerParams.swift; sourceTree = "<group>"; };
 		BB5BD4CD52BF44A8460DA506 /* afterglow-webxr.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "afterglow-webxr.js"; sourceTree = "<group>"; };
@@ -316,6 +327,7 @@
 		F03EB15525A4EC358532B829 /* UltraWideController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UltraWideController.swift; sourceTree = "<group>"; };
 		F3791EB1A750663D58286739 /* Shaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders.metal; sourceTree = "<group>"; };
 		F383C9716F8214D0A4E65E7D /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
+		F44CF1C55AD8EBE3F159EB53 /* KeyboardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardUITests.swift; sourceTree = "<group>"; };
 		F9423C371E42B4C272012AA5 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
 		F985A23AB158BB227036EFC0 /* GamesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamesTests.swift; sourceTree = "<group>"; };
 		FAB94AE0EA3C711E3817F2E2 /* MillerSuite */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MillerSuite; path = Packages/MillerSuite; sourceTree = SOURCE_ROOT; };
@@ -383,6 +395,7 @@
 				A86F2D075AD6F791D542F73A /* PoseSourceSettingsTests.swift */,
 				0B63A1614D4F43EDCE3D80DF /* PrivacyManifestTests.swift */,
 				4001DAD0B6652511C3752626 /* RoomModelTests.swift */,
+				B8DAE90FB8576574BD5AB45C /* SceneKeyboardTests.swift */,
 				D7CFB0FCB6B20D082FCC6022 /* TourTests.swift */,
 				E14D1E5241D66D35D1F7E856 /* WatchLinkTests.swift */,
 			);
@@ -418,6 +431,7 @@
 				9BFC2DC2C15F790660B215F4 /* Afterglow */,
 				F95164F99F7AEB622525CE32 /* Afterglow */,
 				1AFE8A8B31701757B0E378F8 /* AfterglowTests */,
+				9A4EF4BC1A9F2BAE2E074BE1 /* AfterglowUITests */,
 				E14A0E1DFFDF7DA488C6205C /* AfterglowWatch */,
 				210B85BDE9816B0D93FDFE9D /* Packages */,
 				B9BDD00DF717B7759B21B2AC /* Products */,
@@ -554,6 +568,14 @@
 			path = Places;
 			sourceTree = "<group>";
 		};
+		9A4EF4BC1A9F2BAE2E074BE1 /* AfterglowUITests */ = {
+			isa = PBXGroup;
+			children = (
+				F44CF1C55AD8EBE3F159EB53 /* KeyboardUITests.swift */,
+			);
+			path = AfterglowUITests;
+			sourceTree = "<group>";
+		};
 		9BFC2DC2C15F790660B215F4 /* Afterglow */ = {
 			isa = PBXGroup;
 			children = (
@@ -590,6 +612,7 @@
 			children = (
 				06F0D4D6403D9E0E7319F313 /* Afterglow.app */,
 				38B30CD74969D37109A6EC5B /* AfterglowTests.xctest */,
+				737A9D8E96B8969BFEC269C3 /* AfterglowUITests.xctest */,
 				C2CBEB733EE8BDABEA32779E /* AfterglowWatch.app */,
 			);
 			name = Products;
@@ -742,6 +765,24 @@
 			productReference = C2CBEB733EE8BDABEA32779E /* AfterglowWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
+		93E1CCC2D27D9DE01120F991 /* AfterglowUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F43D41211BBBBE43055CECEC /* Build configuration list for PBXNativeTarget "AfterglowUITests" */;
+			buildPhases = (
+				52EE43126A5C943B5FB5B283 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				47F5FB67BF3CBEF1357FDC8D /* PBXTargetDependency */,
+			);
+			name = AfterglowUITests;
+			packageProductDependencies = (
+			);
+			productName = AfterglowUITests;
+			productReference = 737A9D8E96B8969BFEC269C3 /* AfterglowUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		A0902AD11CA646B49C201ADC /* Afterglow */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = F5A1FADBF0E80FD073F6DB25 /* Build configuration list for PBXNativeTarget "Afterglow" */;
@@ -786,6 +827,11 @@
 						DevelopmentTeam = 8ZVSPZYSVF;
 						ProvisioningStyle = Automatic;
 					};
+					93E1CCC2D27D9DE01120F991 = {
+						DevelopmentTeam = 8ZVSPZYSVF;
+						ProvisioningStyle = Automatic;
+						TestTargetID = A0902AD11CA646B49C201ADC;
+					};
 					A0902AD11CA646B49C201ADC = {
 						DevelopmentTeam = 8ZVSPZYSVF;
 						ProvisioningStyle = Automatic;
@@ -822,6 +868,7 @@
 			targets = (
 				A0902AD11CA646B49C201ADC /* Afterglow */,
 				09AF2787337D30883BD5EB0D /* AfterglowTests */,
+				93E1CCC2D27D9DE01120F991 /* AfterglowUITests */,
 				1CAF7B1CC1AB3A908C7FBB28 /* AfterglowWatch */,
 			);
 		};
@@ -945,6 +992,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		52EE43126A5C943B5FB5B283 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1B11DEA705CEFF97884627F6 /* KeyboardUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CB1FB0B0660E7FE02621D00E /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -963,6 +1018,7 @@
 				5222C04B8983FBB29D25E11B /* PoseSourceSettingsTests.swift in Sources */,
 				48912FA2C7330249FF895DC8 /* PrivacyManifestTests.swift in Sources */,
 				5148AA7B6DE0D2061F6416DC /* RoomModelTests.swift in Sources */,
+				3AA2B6C977E4C3BCAA682E8B /* SceneKeyboardTests.swift in Sources */,
 				83A50E927C77038BA9B3460B /* TourTests.swift in Sources */,
 				D3E556F704DAFE5891FA18ED /* WatchLinkTests.swift in Sources */,
 			);
@@ -1054,6 +1110,11 @@
 			target = A0902AD11CA646B49C201ADC /* Afterglow */;
 			targetProxy = 05B38E9EFDF5071110952205 /* PBXContainerItemProxy */;
 		};
+		47F5FB67BF3CBEF1357FDC8D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A0902AD11CA646B49C201ADC /* Afterglow */;
+			targetProxy = 6C5E6043038ED35C78FD090C /* PBXContainerItemProxy */;
+		};
 		7A489266CEB74301BA95BAC1 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 1CAF7B1CC1AB3A908C7FBB28 /* AfterglowWatch */;
@@ -1062,6 +1123,23 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		3809111236BF4A7D6AD4EDCE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.wemiller.afterglow.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Afterglow;
+			};
+			name = Debug;
+		};
 		69742BA4ABB49075619F8392 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1152,6 +1230,23 @@
 			};
 			name = Release;
 		};
+		7EACBFBBB0979212913574B7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.wemiller.afterglow.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Afterglow;
+			};
+			name = Release;
+		};
 		8BD4B527E3150FA9E7067FCF /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1161,7 +1256,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(AFTERGLOW_ENTITLEMENTS_$(DEVELOPMENT_TEAM))";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 34;
+				CURRENT_PROJECT_VERSION = 35;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = Afterglow/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1252,7 +1347,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(AFTERGLOW_ENTITLEMENTS_$(DEVELOPMENT_TEAM))";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 34;
+				CURRENT_PROJECT_VERSION = 35;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = Afterglow/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1291,7 +1386,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CURRENT_PROJECT_VERSION = 34;
+				CURRENT_PROJECT_VERSION = 35;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AfterglowWatch/Info.plist;
 				MARKETING_VERSION = 1.1.0;
@@ -1310,7 +1405,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CURRENT_PROJECT_VERSION = 34;
+				CURRENT_PROJECT_VERSION = 35;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AfterglowWatch/Info.plist;
 				MARKETING_VERSION = 1.1.0;
@@ -1350,6 +1445,15 @@
 			buildConfigurations = (
 				69742BA4ABB49075619F8392 /* Debug */,
 				90145677E7AA51CE7EE5EEC9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F43D41211BBBBE43055CECEC /* Build configuration list for PBXNativeTarget "AfterglowUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3809111236BF4A7D6AD4EDCE /* Debug */,
+				7EACBFBBB0979212913574B7 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

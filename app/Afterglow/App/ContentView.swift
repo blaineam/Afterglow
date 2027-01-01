@@ -190,19 +190,15 @@ final class MetalLayerView: UIView, UIKeyInput {
     private var gesturesInstalled = false
     private var lastPan = CGPoint.zero
 
-    // A tap selects where it lands (the phone view) or at the gaze, a double tap brings up the
-    // system keyboard for typing, a long press ends an immersive session, a drag turns the head
-    // when nothing tracks it (the Simulator) and otherwise scrolls the page or swipes between
-    // pictures.
+    // A tap selects where it lands (the phone view) or at the gaze, a long press ends an immersive
+    // session, a drag turns the head when nothing tracks it (the Simulator) and otherwise scrolls
+    // the page or swipes between pictures. Typing is on the scene's own keyboard: the system one is
+    // never shown, since in the viewer or over the windows there is no way to put it away.
     private func installGestures() {
         guard !gesturesInstalled else { return }
         gesturesInstalled = true
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
-        doubleTap.numberOfTapsRequired = 2
-        addGestureRecognizer(doubleTap)
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         tap.cancelsTouchesInView = false
-        tap.require(toFail: doubleTap)
         addGestureRecognizer(tap)
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
         hold.minimumPressDuration = 3.0
@@ -222,11 +218,6 @@ final class MetalLayerView: UIView, UIKeyInput {
         }
     }
 
-    @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
-        if isFirstResponder { resignFirstResponder() } else { becomeFirstResponder() }
-        log("[Phone] Keyboard \(isFirstResponder ? "shown" : "hidden")")
-    }
-
     @objc private func held(_ gesture: UILongPressGestureRecognizer) {
         if gesture.state == .began { model?.renderer?.screenHeld() }
     }
@@ -239,16 +230,30 @@ final class MetalLayerView: UIView, UIKeyInput {
         model?.renderer?.panned(dx: dx, dy: dy, ended: gesture.state == .ended, totalDx: Float(point.x))
     }
 
-    // The system keyboard's text, for the phone view's double tap.
+    // A Bluetooth keyboard reaches a view only while it is the first responder, so this one is while
+    // the scene's keyboard shows. Its input view is empty: the system keyboard never comes with it.
+    private let noSystemKeyboard = UIView(frame: .zero)
+    override var inputView: UIView? { noSystemKeyboard }
     override var canBecomeFirstResponder: Bool { true }
     var hasText: Bool { true }
     var keyboardType: UIKeyboardType = .webSearch
     var autocorrectionType: UITextAutocorrectionType = .no
     var autocapitalizationType: UITextAutocapitalizationType = .none
     func insertText(_ text: String) {
-        if text == "\n" { model?.renderer?.typedKey("Enter"); resignFirstResponder() } else { model?.renderer?.typed(text) }
+        if text == "\n" { model?.renderer?.typedKey("Enter") } else { model?.renderer?.typed(text) }
     }
     func deleteBackward() { model?.renderer?.typedKey("Backspace") }
+
+    /// Takes the hardware keyboard while the scene's keyboard shows and lets it go with it. A view
+    /// that already holds it (a page's field in the browser) keeps it: taking it would blur the field.
+    private func followSceneKeyboard(shown: Bool) {
+        if !shown { if isFirstResponder { resignFirstResponder() } }
+        else if !isFirstResponder, let window, !Self.holdsFirstResponder(window) { becomeFirstResponder() }
+    }
+
+    private static func holdsFirstResponder(_ view: UIView) -> Bool {
+        view.isFirstResponder || view.subviews.contains(where: holdsFirstResponder)
+    }
 
     private func startDisplayLink() {
         displayLink?.invalidate()
@@ -273,5 +278,6 @@ final class MetalLayerView: UIView, UIKeyInput {
         guard let renderer = model?.renderer else { return }
         applyFrameRate()
         renderer.draw(to: metalLayer, timestamp: link.timestamp, targetTimestamp: link.targetTimestamp)
+        followSceneKeyboard(shown: renderer.sceneKeyboardShown)
     }
 }

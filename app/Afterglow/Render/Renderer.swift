@@ -479,6 +479,8 @@ final class Renderer {
     }
 
     var isPromptingForPlace: Bool { promptingForPlace }
+    /// Whether the last frame drew the scene's keyboard (browser, Files search or a place's prompt).
+    private(set) var sceneKeyboardShown = false
     func endPlacePrompt() { promptingForPlace = false }
     func appBackgrounded() { lock?.backgrounded(); handRecording?.appBackgrounded(); Plus.shared.leftApp() }
     func appForegrounded() { lock?.foregrounded(); Plus.shared.returnedToApp() }
@@ -530,7 +532,7 @@ final class Renderer {
     func screenTapped() { tapRequests.value = 2 }
     /// A tap at a point on the screen (0-1 across and down): the phone view's select.
     func screenTapped(at point: SIMD2<Float>) { pendingTapPoint = point; tapRequests.value = 2 }
-    /// Text from the system keyboard (the phone view's double tap) goes where dictation does.
+    /// Text from a Bluetooth keyboard goes where dictation does.
     func typed(_ text: String) {
         if places != nil, promptingForPlace { placeEdit.insert(text); return }
         if let media, media.isFiles { media.type(text) } else { browser?.type(text) }
@@ -1033,6 +1035,7 @@ final class Renderer {
         }
         // The lock: while locked only the keypad draws and takes the gaze.
         var lockedNow = false
+        sceneKeyboardShown = false
         if let lock, lock.locked {
             lockedNow = true
             if lock.panel.pane.centre == .zero || simd_distance(lock.panel.pane.centre, headInWorld.columns.3.xyz) > 3 {
@@ -1212,6 +1215,7 @@ final class Renderer {
                 }
                 keyboard.setField(before: placeEdit.before, after: placeEdit.after)
                 keyboard.render()
+                sceneKeyboardShown = true
                 if let t = keyboard.panel.texture { toolbarQuads.append((t, 2)) }
             }
         }
@@ -1419,6 +1423,7 @@ final class Renderer {
                 }
                 keyboard.setField(before: media.queryEdit.before, after: media.queryEdit.after)
                 keyboard.render()
+                sceneKeyboardShown = true
                 if let t = keyboard.panel.texture { toolbarQuads.append((t, 2)) }
                 if hit == nil, let keyHit { hit = keyHit; _ = keyHit }
             }
@@ -1470,6 +1475,7 @@ final class Renderer {
                 if let texture = browser.current?.texture { quads.append((nil, texture, SIMD4(1, 1, 1, 1), 0)) }
                 if let texture = chrome.panel.texture { quads.append((nil, texture, SIMD4(1, 1, 1, 1), 1)) }
                 if showKeyboard, let texture = keyboard.panel.texture { quads.append((nil, texture, SIMD4(1, 1, 1, 1), 2)) }
+                if showKeyboard { sceneKeyboardShown = true }
                 // The reticle: a small ring where the gaze lands, on the page or a panel, else ahead.
                 let reticleAt: SIMD3<Float>
                 if let (panel, uv) = panelHit {

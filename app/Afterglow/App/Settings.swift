@@ -65,7 +65,7 @@ final class Settings: ObservableObject {
     @Published var handHzLive: Int { didSet { save("handHz", handHzLive) } }
     @Published var textScaleLive: Int { didSet { save("textScale", textScaleLive) } }
     /// Phone view: one eye, the screen's shape, no lens warp, for the phone in the hand instead
-    /// of the viewer; taps select where they land and a double tap brings the system keyboard.
+    /// of the viewer; taps select where they land.
     @Published var phoneView: Bool { didSet { save("view", phoneView ? 1 : 0) } }
     /// An experiment: open the ultra-wide camera through AVFoundation this many seconds after
     /// ARKit starts, to see whether ARKit keeps tracking beside it (0: never).

@@ -370,6 +370,7 @@
       t.dispatchEvent(new MouseEvent('mousemove', up(o)));
       t.dispatchEvent(new PointerEvent('pointerdown', po));
       t.dispatchEvent(new MouseEvent('mousedown', o));
+      quiet(t);
       if (t.focus) t.focus({ preventScroll: true });
       t.dispatchEvent(new PointerEvent('pointerup', up(po)));
       t.dispatchEvent(new MouseEvent('mouseup', up(o)));
@@ -524,6 +525,14 @@
            value: el ? valueOf(el) : '' });
     if (el) reportField();
   }
+  // A focused field must never raise the system keyboard over the scene: typing is on the scene's own.
+  function quiet(el) {
+    if (el && el.setAttribute && el.getAttribute('inputmode') !== 'none') el.setAttribute('inputmode', 'none');
+  }
+  document.addEventListener('focusin', function (e) {
+    var path = e.composedPath ? e.composedPath() : [];
+    quiet(path[0] || e.target);
+  }, true);
   document.addEventListener('focusin', reportFocus, true);
   // After the fact: at focusout the old element is still the active one.
   document.addEventListener('focusout', function () { setTimeout(reportFocus, 0); }, true);

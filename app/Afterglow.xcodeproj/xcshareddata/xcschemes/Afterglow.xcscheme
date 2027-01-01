@@ -36,6 +36,20 @@
                ReferencedContainer = "container:Afterglow.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "93E1CCC2D27D9DE01120F991"
+               BuildableName = "AfterglowUITests.xctest"
+               BlueprintName = "AfterglowUITests"
+               ReferencedContainer = "container:Afterglow.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -62,6 +76,17 @@
                BlueprintIdentifier = "09AF2787337D30883BD5EB0D"
                BuildableName = "AfterglowTests.xctest"
                BlueprintName = "AfterglowTests"
+               ReferencedContainer = "container:Afterglow.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "93E1CCC2D27D9DE01120F991"
+               BuildableName = "AfterglowUITests.xctest"
+               BlueprintName = "AfterglowUITests"
                ReferencedContainer = "container:Afterglow.xcodeproj">
             </BuildableReference>
          </TestableReference>
