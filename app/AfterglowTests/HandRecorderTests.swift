@@ -65,7 +65,8 @@ final class HandRecorderTests: XCTestCase {
     private func read(_ name: String) throws -> TraceReadResult { try TraceReader.read(url: dir.appendingPathComponent(name)) }
 
     func testRecordingIsAReplayableTraceOfLandmarksAndPoses() throws {
-        let r = recorder()
+        // 80 results in an instant, where the app takes four seconds: room for all of them, or a slow writer drops what is past 64.
+        let r = recorder(limits: TraceRecorderLimits(maxPendingFrames: 200))
         feed(r, count: 80)
         r.stop()
         let name = try XCTUnwrap(r.currentFile)
