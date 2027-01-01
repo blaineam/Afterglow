@@ -481,6 +481,27 @@ final class Renderer {
     var isPromptingForPlace: Bool { promptingForPlace }
     /// Whether the last frame drew the scene's keyboard (browser, Files search or a place's prompt).
     private(set) var sceneKeyboardShown = false
+
+    /// Whether a screen tap has nothing under it: neither the cursor nor, in the phone view, the
+    /// point touched is on a window, a panel or the dock, and no game or immersive page is taking taps.
+    func isEmptyScene(at point: SIMD2<Float>?) -> Bool {
+        if games?.current != nil || browser?.isImmersive == true || lock?.locked == true { return false }
+        let origin = lastHead.columns.3.xyz
+        var rays = [-lastHead.columns.2.xyz]
+        if let point {
+            let local = simd_normalize(SIMD3((point.x * 2 - 1) * phoneFov.x, (1 - point.y * 2) * phoneFov.y, -1))
+            rays.append(simd_normalize((lastHead * SIMD4(local, 0)).xyz))
+        }
+        var panes = (windows?.visible ?? []).flatMap { $0.barHidden ? [$0.pane] : [$0.titleBar.pane, $0.pane] }
+        if let toolbar {
+            if toolbar.dockShown { panes.append(toolbar.panel.pane) }
+            if toolbar.trayShown { panes.append(toolbar.tray.pane) }
+            if !toolbar.dockShown { panes.append(toolbar.menu.pane) }
+        }
+        if sceneKeyboardShown, let keyboard { panes.append(keyboard.panel.pane) }
+        if let chrome, windows?.window(.browser)?.minimized == false { panes.append(chrome.panel.pane) }
+        return !rays.contains { ray in panes.contains { $0.hit(origin: origin, direction: ray) != nil } }
+    }
     func endPlacePrompt() { promptingForPlace = false }
     func appBackgrounded() { lock?.backgrounded(); handRecording?.appBackgrounded(); Plus.shared.leftApp() }
     func appForegrounded() { lock?.foregrounded(); Plus.shared.returnedToApp() }
@@ -532,7 +553,7 @@ final class Renderer {
     func screenTapped() { tapRequests.value = 2 }
     /// A tap at a point on the screen (0-1 across and down): the phone view's select.
     func screenTapped(at point: SIMD2<Float>) { pendingTapPoint = point; tapRequests.value = 2 }
-    /// Text from a Bluetooth keyboard goes where dictation does.
+    /// Text from the system keyboard or a Bluetooth one goes where dictation does.
     func typed(_ text: String) {
         if places != nil, promptingForPlace { placeEdit.insert(text); return }
         if let media, media.isFiles { media.type(text) } else { browser?.type(text) }
