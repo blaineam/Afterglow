@@ -144,6 +144,8 @@
 		F6FFC447E3208CC29FA6EAB3 /* HandTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 135AAF215BBE3C9874DB7911 /* HandTracker.swift */; };
 		F98681DB370A24ADDDA848A7 /* AfterglowPoseSeam in Frameworks */ = {isa = PBXBuildFile; productRef = 00BD66E525BEB4FC710C2966 /* AfterglowPoseSeam */; };
 		FDA0CA56E074D3123695F385 /* MediaLibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBECCDA84161A053FE0CD2B6 /* MediaLibraryTests.swift */; };
+		C7285F64CF0ECF88BCA1077D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0EB550C5DC5775974435CBFC /* PrivacyInfo.xcprivacy */; };
+		F483C374C47D058F18C03325 /* PrivacyManifestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7DFD32858814AB8820E75D0 /* PrivacyManifestTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -317,6 +319,8 @@
 		FAB94AE0EA3C711E3817F2E2 /* MillerSuite */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MillerSuite; path = Packages/MillerSuite; sourceTree = SOURCE_ROOT; };
 		FCC83EA17C676F2D8C04C833 /* space-station.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "space-station.jpg"; sourceTree = "<group>"; };
 		FEE60E9A650ED08F40A8993E /* PlusPaywall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlusPaywall.swift; sourceTree = "<group>"; };
+		0EB550C5DC5775974435CBFC /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B7DFD32858814AB8820E75D0 /* PrivacyManifestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyManifestTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -380,6 +384,7 @@
 				4001DAD0B6652511C3752626 /* RoomModelTests.swift */,
 				D7CFB0FCB6B20D082FCC6022 /* TourTests.swift */,
 				E14D1E5241D66D35D1F7E856 /* WatchLinkTests.swift */,
+				B7DFD32858814AB8820E75D0 /* PrivacyManifestTests.swift */,
 			);
 			path = AfterglowTests;
 			sourceTree = "<group>";
@@ -632,6 +637,7 @@
 				DB726C448FF24E5BD33CEF68 /* Assets.xcassets */,
 				AB1DC4E70B80488B9E5CCA30 /* Info.plist */,
 				BA39D35C6F2C71D52E01C46D /* Localizable.xcstrings */,
+				0EB550C5DC5775974435CBFC /* PrivacyInfo.xcprivacy */,
 			);
 			path = AfterglowWatch;
 			sourceTree = "<group>";
@@ -828,6 +834,7 @@
 			files = (
 				AA4124763EA8066921050E7A /* Assets.xcassets in Resources */,
 				3EED057EC73F471DAD79DE07 /* Localizable.xcstrings in Resources */,
+				C7285F64CF0ECF88BCA1077D /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -957,6 +964,7 @@
 				5148AA7B6DE0D2061F6416DC /* RoomModelTests.swift in Sources */,
 				83A50E927C77038BA9B3460B /* TourTests.swift in Sources */,
 				D3E556F704DAFE5891FA18ED /* WatchLinkTests.swift in Sources */,
+				F483C374C47D058F18C03325 /* PrivacyManifestTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
