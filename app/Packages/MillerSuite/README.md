@@ -1,5 +1,5 @@
 # Miller Suite (library copy)
 
 The shared purchase code of the owner's apps, copied from [Ark](https://github.com/blaineam/ark)
-(`MillerSuite/`, commit 509b98d: shared purchases, the showcase paywall, the plans button and the store time limit). Library only:
+(`MillerSuite/`, commit 83c054b: shared purchases, the showcase paywall, the plans button and the store time limit). Library only:
 its tests run there. Don't edit it here; refresh it with `Tools/sync_miller_suite.sh`.
