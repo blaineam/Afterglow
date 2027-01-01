@@ -31,13 +31,23 @@ final class PlusStoreTests: XCTestCase {
 
     private func plus() -> Plus { Plus(defaults: defaults, forced: nil) }
 
+    /// The test store names a purchase, and takes one back, a moment after the call that made it returns. Asks again
+    /// until the answer is the expected one, for at most fifteen seconds; the assertion after it still has to hold.
+    private func look(_ plus: Plus, until paid: Bool) async throws {
+        for _ in 0..<150 {
+            await plus.refresh()
+            if plus.isPaid == paid { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     func testEachPlanUnlocksEverything() async throws {
         for product in PlusProducts.all {
             let plus = plus()
             await plus.refresh()
             XCTAssertFalse(plus.isPaid, product)
             _ = try await session.buyProduct(identifier: product)
-            await plus.refresh()
+            try await look(plus, until: true)
             XCTAssertTrue(plus.isPaid, product)
             for feature in PlusFeature.allCases { XCTAssertTrue(plus.allows(feature)) }
             // The next launch knows it before the App Store has said anything.
@@ -51,10 +61,10 @@ final class PlusStoreTests: XCTestCase {
     func testAnEndedSubscriptionLocksAgain() async throws {
         let plus = plus()
         _ = try await session.buyProduct(identifier: PlusProducts.monthly)
-        await plus.refresh()
+        try await look(plus, until: true)
         XCTAssertTrue(plus.isPaid)
         try session.expireSubscription(productIdentifier: PlusProducts.monthly)
-        await plus.refresh()
+        try await look(plus, until: false)
         XCTAssertFalse(plus.isPaid)
         XCTAssertFalse(plus.allows(.filesPlayer))
     }
@@ -62,11 +72,11 @@ final class PlusStoreTests: XCTestCase {
     func testARefundLocksAgain() async throws {
         let plus = plus()
         _ = try await session.buyProduct(identifier: PlusProducts.lifetime)
-        await plus.refresh()
+        try await look(plus, until: true)
         XCTAssertTrue(plus.isPaid)
         let bought = try XCTUnwrap(session.allTransactions().first)
         try session.refundTransaction(identifier: UInt(bought.identifier))
-        await plus.refresh()
+        try await look(plus, until: false)
         XCTAssertFalse(plus.isPaid)
     }
 
