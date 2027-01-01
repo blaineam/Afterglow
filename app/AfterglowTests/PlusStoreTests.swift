@@ -44,7 +44,8 @@ final class PlusStoreTests: XCTestCase {
     func testEachPlanUnlocksEverything() async throws {
         for product in PlusProducts.all {
             let plus = plus()
-            await plus.refresh()
+            // The last round's purchase is taken back just as late.
+            try await look(plus, until: false)
             XCTAssertFalse(plus.isPaid, product)
             _ = try await session.buyProduct(identifier: product)
             try await look(plus, until: true)
