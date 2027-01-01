@@ -28,7 +28,7 @@ It turns a recent Pro iPhone and a viewer you 3D print into a headset. Lean in a
 - **Browse the 3D web.** The built-in browser opens WebXR pages and, if you allow it, lets them follow your hands.
 - **Play.** Twelve games, from mini golf on your floor to a roller coaster that's new on every ride.
 
-Your photos, your room and your hands stay on the phone. There are no accounts and no analytics.
+Your photos, your room and your hands are never uploaded by the app. There are no accounts and no analytics.
 
 ## Get it
 

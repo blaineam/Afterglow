@@ -111,9 +111,7 @@ in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Privacy and the network
 
-Everything runs on the phone. The network is used only by the browser, by Apple Music through
-MusicKit when you play it, and by the rhythm game's lookup of a song's tempo, which sends only its
-title and artist to audiometa.io, and only when the song's own audio can't be read. Nothing is sent
+Everything runs on the phone. The network is used by the browser, by Apple Music through MusicKit when you play it, and by the lookup of a playing song's tempo, which sends only its title to audiometa.io, and only when the song's own audio can't be read. Words typed in the address bar are searched with DuckDuckGo, dictation goes through Apple where the phone can't do it alone, and a place made with your own Blockade Labs key sends Blockade Labs the words you type. Nothing is sent
 anywhere else, except that the browser's start page looks for a newer WebXR catalog on
 wemiller.com, once a day at most and with nothing about you in the request, and that the App Store
 is asked whether you have Afterglow Plus.
