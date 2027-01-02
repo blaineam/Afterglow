@@ -6,6 +6,8 @@ const dd = (suite) => `${homedir()}/Library/Developer/Afterglow/soren-${suite}`;
 
 export default {
   name: 'Afterglow XR',
+  // GitHub's Macs run the same suites (.github/pipeline.json); `soren pull` brings the results to the QA page.
+  github: { repo: 'blaineam/Afterglow', workflow: 'pipeline.yml' },
   suites: {
     unit: {
       type: 'xcodebuild-test',

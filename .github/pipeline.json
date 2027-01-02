@@ -1,0 +1,25 @@
+{
+  "app": "Afterglow XR",
+  "xcodegen": true,
+  "prepare": ".github/ci/prepare.sh",
+  "lint": [
+    {"name": "strings", "suites": ["l10n"], "on": "linux", "timeout": 10}
+  ],
+  "unit": [
+    {"name": "core", "suites": ["plus", "tracking-core", "hands-scorer", "video-mirror"]},
+    {"name": "iphone", "suites": ["unit"], "timeout": 150}
+  ],
+  "qa": [
+    {"name": "browser", "suites": ["webxr-layer"]},
+    {"name": "languages", "suites": ["languages"]}
+  ],
+  "e2e": "the app is driven through its windows and games by the tour tests, which are part of the unit stage",
+  "cross-device": [
+    {"name": "watch", "suites": ["watch-link"]}
+  ],
+  "changes": [
+    {"paths": ["*.md", "LICENSE", "docs/**", "appstore-creative/**", "AppStore/**", "screenshots/**", ".local-ci.conf", ".local-screenshots.conf", "knox.config.mjs", ".github/workflows/semgrep.yml", ".github/dependabot.yml"], "jobs": []},
+    {"paths": ["Hardware/**", "LICENSES/**"], "jobs": []},
+    {"paths": ["Tools/webxr/**"], "jobs": ["qa/browser"]}
+  ]
+}
